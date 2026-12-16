@@ -26,12 +26,15 @@ export const API_ROUTES: Array<{ method: string; path: string }> = [
 const CheckBody = z.object({ done: z.boolean(), doneAt: z.iso.datetime().optional() });
 const NoteBody = z.object({ stopId: z.string().min(1).nullable(), body: z.string().min(1).max(2000) });
 const PatchBody = z.object({
-  title: z.string().min(1).max(200).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
   startTime: HHMM.nullable().optional(),
   endTime: HHMM.nullable().optional(),
   timeLabel: z.string().max(100).nullable().optional(),
 });
 const StopIdsBody = z.object({ stopIds: z.array(z.string().min(1)) });
+
+/** Keeps revision summaries under the 200-char limit. */
+const short = (t: string): string => (t.length > 150 ? `${t.slice(0, 149)}…` : t);
 
 async function readJson(c: { req: { json: () => Promise<unknown> } }): Promise<unknown> {
   try {
@@ -71,7 +74,8 @@ export function apiRoutes(db: Db): Hono<AppEnv> {
     const tripId = c.req.param("tripId");
     const stopId = c.req.param("stopId");
     const body = CheckBody.parse(await readJson(c));
-    if (!findStop(requirePlan(tripId), stopId)) throw new NotFoundError("Tappa non trovata");
+    const known = findStop(requirePlan(tripId), stopId);
+    if (body.done && !known) throw new NotFoundError("Tappa non trovata");
     setCheck(db, tripId, stopId, body.done, c.get("user").id, body.doneAt);
     return c.body(null, 204);
   });
@@ -89,7 +93,7 @@ export function apiRoutes(db: Db): Hono<AppEnv> {
     const patch = PatchBody.parse(await readJson(c));
     const current = requirePlan(tripId);
     const title = findStop(editStop(current, stopId, patch), stopId)!.title;
-    const plan = changePlan(db, tripId, c.get("user").id, `Modificata tappa «${title}»`, (p) => editStop(p, stopId, patch));
+    const plan = changePlan(db, tripId, c.get("user").id, `Modificata tappa «${short(title)}»`, (p) => editStop(p, stopId, patch));
     return c.json(plan);
   });
 
@@ -99,7 +103,7 @@ export function apiRoutes(db: Db): Hono<AppEnv> {
     const stop = findStop(requirePlan(tripId), stopId);
     if (!stop) throw new NotFoundError("Tappa non trovata");
     return c.json(
-      changePlan(db, tripId, c.get("user").id, `Eliminata tappa «${stop.title}»`, (p) => deleteStop(p, stopId)),
+      changePlan(db, tripId, c.get("user").id, `Eliminata tappa «${short(stop.title)}»`, (p) => deleteStop(p, stopId)),
     );
   });
 
@@ -110,7 +114,7 @@ export function apiRoutes(db: Db): Hono<AppEnv> {
     const day = requirePlan(tripId).days.find((d) => d.id === dayId);
     if (!day) throw new NotFoundError("Giorno non trovato");
     return c.json(
-      changePlan(db, tripId, c.get("user").id, `Riordinate le tappe di ${day.title}`, (p) => setDayStops(p, dayId, stopIds)),
+      changePlan(db, tripId, c.get("user").id, `Riordinate le tappe di ${short(day.title)}`, (p) => setDayStops(p, dayId, stopIds)),
     );
   });
 

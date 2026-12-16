@@ -6,7 +6,7 @@ import { closeDb, openDb, type Db } from "../../../src/server/db/index.js";
 import { API_ROUTES } from "../../../src/server/http/api.js";
 import { createWebApp } from "../../../src/server/http/app.js";
 import { upsertUser } from "../../../src/server/users.js";
-import { listRevisions } from "../../../src/server/trips/revisions.js";
+import { changePlan, createTrip, listRevisions } from "../../../src/server/trips/revisions.js";
 import { loadPlan } from "../../../src/server/trips/plan-store.js";
 import { loadTripDoc } from "../../../src/server/trips/diary.js";
 import { runImport } from "../../../scripts/import-dublino/main.js";
@@ -167,5 +167,48 @@ describe("write api", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).days[0].stops[0].title).toBe(s.title);
     expect(listRevisions(db, T)).toHaveLength(3);
+  });
+
+  it("restore rejects a revision of another trip", async () => {
+    const src = plan();
+    const pre = (id: string) => `x-${id}`;
+    const other = {
+      ...src, id: "altro", slug: "altro",
+      days: src.days.map((d) => ({ ...d, id: pre(d.id), stops: d.stops.map((s) => ({ ...s, id: pre(s.id), bookingId: s.bookingId && pre(s.bookingId), places: s.places.map((pl) => ({ ...pl, id: pre(pl.id) })) })) })),
+      guide: src.guide.map((g) => ({ ...g, id: pre(g.id) })),
+      bookings: src.bookings.map((b) => ({ ...b, id: pre(b.id) })),
+    };
+    createTrip(db, "antonio", "Creato", other);
+    changePlan(db, "altro", "antonio", "Cambio", (p) => ({ ...p, title: "Altro!" }));
+    const rev = listRevisions(db, "altro")[0]!;
+    const before = JSON.stringify(plan());
+    const n = listRevisions(db, T).length;
+    const res = await send("POST", `/api/trips/${T}/revisions/${rev.id}/restore`);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("La revisione appartiene a un altro viaggio");
+    expect(JSON.stringify(plan())).toBe(before);
+    expect(listRevisions(db, T)).toHaveLength(n);
+  });
+
+  it("handles 200-char titles in summaries", async () => {
+    const long = "T".repeat(200);
+    const s = plan().days[0]!.stops[0]!;
+    let res = await send("PATCH", `/api/trips/${T}/stops/${s.id}`, { title: long });
+    expect(res.status).toBe(200);
+    expect(listRevisions(db, T)[0]!.summary).toBe(`Modificata tappa «${"T".repeat(149)}…»`);
+    res = await send("DELETE", `/api/trips/${T}/stops/${s.id}`);
+    expect(res.status).toBe(200);
+    expect(listRevisions(db, T)[0]!.summary.length).toBeLessThanOrEqual(200);
+    expect((await send("PATCH", `/api/trips/${T}/stops/${plan().days[0]!.stops[0]!.id}`, { title: "   " })).status).toBe(400);
+  });
+
+  it("allows removing a check left on a deleted stop", async () => {
+    const s = plan().days[0]!.stops[0]!;
+    await send("PUT", `/api/trips/${T}/checks/${s.id}`, { done: true });
+    await send("DELETE", `/api/trips/${T}/stops/${s.id}`);
+    expect((await send("PUT", `/api/trips/${T}/checks/${s.id}`, { done: true })).status).toBe(404);
+    expect((await send("PUT", `/api/trips/${T}/checks/${s.id}`, { done: false })).status).toBe(204);
+    expect(loadTripDoc(db, T)!.checks).toEqual([]);
+    expect((await send("PUT", `/api/trips/nope/checks/${s.id}`, { done: false })).status).toBe(404);
   });
 });
