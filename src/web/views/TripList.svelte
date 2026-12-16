@@ -24,7 +24,7 @@
 
   const today = localISODate();
   const featured = $derived(trips ? featuredTrip<TripSummary>(trips, today) : null);
-  const sections = $derived(trips ? tripSections<TripSummary>(trips, featured?.trip.id ?? null) : []);
+  const sections = $derived(trips ? tripSections<TripSummary>(trips, featured?.trip.id ?? null, today) : []);
 </script>
 
 <header class="home-head">

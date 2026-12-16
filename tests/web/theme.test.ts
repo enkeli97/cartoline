@@ -7,6 +7,8 @@ import {
   DEFAULT_PAPER,
   ensureDisplayFont,
   fontStack,
+  isUsableTheme,
+  themed,
   stripeGradient,
 } from "../../src/web/lib/theme.js";
 
@@ -119,5 +121,24 @@ describe("ensureDisplayFont", () => {
     const links = [...document.head.querySelectorAll<HTMLLinkElement>("link[data-display-font]")];
     expect(links).toHaveLength(1);
     expect(links[0]!.href).toMatch(/^https:\/\/fonts\.googleapis\.com\/css2\?family=Playfair\+Display/);
+  });
+});
+
+describe("themed", () => {
+  it("applies a usable theme", () => {
+    const el = document.createElement("div");
+    themed(el, { primary: "#1a6b3c", accent: "#c9a227", eyebrow: "x" });
+    expect(v(el, "--c-primary")).toBe("#1a6b3c");
+  });
+  it("does not throw on a missing or broken theme and sets nothing", () => {
+    const el = document.createElement("div");
+    expect(() => themed(el, undefined as never)).not.toThrow();
+    expect(() => themed(el, { primary: "green", accent: "", eyebrow: "x" })).not.toThrow();
+    expect(v(el, "--c-primary")).toBe("");
+  });
+  it("isUsableTheme needs two hex colours", () => {
+    expect(isUsableTheme({ primary: "#112233", accent: "#445566", eyebrow: "" })).toBe(true);
+    expect(isUsableTheme({ primary: "#112233" })).toBe(false);
+    expect(isUsableTheme(null)).toBe(false);
   });
 });

@@ -53,14 +53,27 @@ const SECTIONS: { title: string; status: TripPlan["status"] }[] = [
   { title: "Idee", status: "idea" },
 ];
 
+/**
+ * The section a trip belongs to. A trip still marked "planned" whose dates
+ * have passed is shown as past, and one whose dates are running as in progress.
+ */
+export function effectiveStatus(t: Dated, today: string): TripPlan["status"] {
+  if (t.status === "planned") {
+    if (t.endDate < today) return "done";
+    if (t.startDate <= today) return "ongoing";
+  }
+  return t.status;
+}
+
 /** Non-empty sections in a fixed order, without the featured trip; upcoming trips nearest first, past ones newest first. */
 export function tripSections<T extends Dated>(
   trips: T[],
   featuredId: string | null,
+  today: string = localISODate(),
 ): { title: string; status: TripPlan["status"]; trips: T[] }[] {
   return SECTIONS.map((s) => {
-    const list = trips.filter((t) => t.status === s.status && t.id !== featuredId);
-    if (s.status === "planned") list.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const list = trips.filter((t) => effectiveStatus(t, today) === s.status && t.id !== featuredId);
+    if (s.status === "planned" || s.status === "ongoing") list.sort((a, b) => a.startDate.localeCompare(b.startDate));
     if (s.status === "done") list.sort((a, b) => b.startDate.localeCompare(a.startDate));
     return { ...s, trips: list };
   }).filter((s) => s.trips.length > 0);
