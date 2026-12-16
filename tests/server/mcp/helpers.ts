@@ -61,3 +61,30 @@ export function revisionCount(db: Db): number {
 }
 
 export const LISBON_THEME = { primary: "#1d3557", accent: "#e9c46a", eyebrow: "Lisbona · 2027" };
+
+/** A two-day Lisbon skeleton for create_trip. */
+export const LISBON = {
+  summary: "Creato lo scheletro di Lisbona",
+  title: "Lisbona 2027",
+  destination: "Lisbona",
+  startDate: "2027-04-10",
+  endDate: "2027-04-11",
+  timezone: "Europe/Lisbon",
+  theme: LISBON_THEME,
+  homeBase: { name: "Hotel Baixa", lat: 38.711, lng: -9.139 },
+  days: [
+    {
+      date: "2027-04-10",
+      title: "Alfama e Baixa",
+      stops: [
+        { title: "Castelo de São Jorge", startTime: "10:00", endTime: "11:30", lat: 38.7139, lng: -9.1335 },
+        { title: "Sé de Lisboa", startTime: "12:00", endTime: "12:45", lat: 38.7097, lng: -9.1326, badgeType: "walkin" },
+      ],
+    },
+    {
+      date: "2027-04-11",
+      title: "Belém",
+      stops: [{ title: "Torre de Belém", timeLabel: "mattina", lat: 38.6916, lng: -9.216 }],
+    },
+  ],
+};
