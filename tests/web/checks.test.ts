@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createCheckQueue } from "../../src/web/lib/checks.js";
 
 
@@ -61,5 +61,18 @@ describe("createCheckQueue", () => {
     await q.enqueue("x", async () => void sent.push("ok"), () => void failed.push("2"));
     expect(failed).toEqual(["1"]);
     expect(sent).toEqual(["ok"]);
+  });
+
+  it("a throwing recovery callback does not block later requests for the stop", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const q = createCheckQueue();
+    await q.enqueue("x", () => Promise.reject(new Error("1")), () => {
+      throw new Error("callback");
+    });
+    const sent: string[] = [];
+    await q.enqueue("x", async () => void sent.push("ok"), () => {});
+    expect(sent).toEqual(["ok"]);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

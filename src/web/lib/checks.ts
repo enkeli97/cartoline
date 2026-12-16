@@ -32,7 +32,14 @@ export function createCheckQueue() {
         try {
           await send();
         } catch (e) {
-          if (latest.get(stopId) === id) await onLatestFailed(e);
+          if (latest.get(stopId) === id) {
+            // The callback must never reject: that would poison this stop's tail.
+            try {
+              await onLatestFailed(e);
+            } catch (cbErr) {
+              console.error("check recovery failed", cbErr);
+            }
+          }
         }
       });
       tails.set(stopId, run);
