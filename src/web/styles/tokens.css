@@ -1,0 +1,69 @@
+/*
+ * Design tokens that do not depend on the trip. Trip colours, stripe and
+ * display font are theme variables (defaults in base.css, set by applyTheme).
+ *
+ * Breakpoints (plain media queries, CSS variables cannot be used in them):
+ *   phone    < 768px             top bar + bottom tab bar + sheets
+ *   tablet   768px – 1023px      phone navigation, wider content
+ *            min-width: 900px    tablet landscape: day list and map side by side
+ *   desktop  min-width: 1024px   sidebar + content (+ map column on the day view)
+ * In script: new MediaQuery("min-width: 1024px") from svelte/reactivity.
+ */
+:root {
+  /* Spacing scale (4 px steps). */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* Type scale. */
+  --fs-2xs: 0.72rem;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.85rem;
+  --fs-md: 0.94rem;
+  --fs-lg: 1.15rem;
+  --fs-xl: 1.4rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2.2rem;
+
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+
+  /* Radii. */
+  --r-sm: 10px;
+  --r-md: 12px;
+  --radius: 14px;
+  --r-lg: 18px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+
+  /* Shadows. */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.12);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.14);
+  --shadow-lg: 0 -10px 40px rgba(0, 0, 0, 0.28);
+
+  /* Stacking order. */
+  --z-map: 1;
+  --z-topbar: 900;
+  --z-tabbar: 950;
+  --z-sheet: 1500;
+  --z-lightbox: 2000;
+  --z-confirm: 2500;
+  --z-toast: 3000;
+
+  /* Shell sizes. */
+  --sidebar-w: 264px;
+  --topbar-h: 72px;
+  --tabbar-h: 64px;
+
+  /* Safe areas (iPhone notch and home indicator). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}

@@ -1,0 +1,105 @@
+/* App shells: trip pages (desktop grid, phone bars) and the generic page column. */
+
+main {
+  /* 1080 px of content plus side padding. */
+  max-width: 1108px;
+  margin: 0 auto;
+  padding: 22px max(14px, var(--safe-right)) calc(56px + var(--safe-bottom)) max(14px, var(--safe-left));
+}
+
+body.no-scroll { overflow: hidden; }
+
+/* ---------- Trip shell: phone and tablet (< 1024px) ---------- */
+.trip-shell { min-height: 100dvh; }
+
+.trip-topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+}
+
+.trip-shell .trip-content {
+  --content-px: max(14px, var(--safe-left));
+  max-width: 760px;
+  margin: 0 auto;
+  /* Bottom padding keeps the last card clear of the fixed tab bar. */
+  padding: 18px max(14px, var(--safe-right)) calc(var(--tabbar-h) + var(--safe-bottom) + 12px) max(14px, var(--safe-left));
+}
+
+/* Stops scrolled into view stop below the sticky top bar. */
+.trip-shell .stop-card { scroll-margin-top: calc(var(--topbar-h) + var(--safe-top) + 16px); }
+
+/* Toast sits above the tab bar. */
+.trip-shell .toast { bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px); }
+
+/* Tablet: same navigation, wider content column. */
+@media (min-width: 768px) {
+  .trip-shell .trip-content {
+    --content-px: 28px;
+    max-width: 960px;
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+}
+
+/* ---------- Trip shell: desktop (>= 1024px) ---------- */
+@media (min-width: 1024px) {
+  .trip-shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    align-items: start;
+  }
+  /* Pages without the sidebar (load error) span the whole width. */
+  .trip-shell > .trip-error { grid-column: 1 / -1; width: 100%; }
+  /* Day view: a third column for the map / stop detail (filled by the day view). */
+  .trip-shell.has-aside { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) minmax(360px, 42%); }
+
+  .trip-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+  }
+
+  .trip-shell .trip-content {
+    --content-px: 40px;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0 var(--content-px) 56px;
+  }
+  /* Compact header bleeds to the column edges; running text keeps a readable width. */
+  .trip-shell .trip-content > .trip-header { margin: 0 calc(var(--content-px) * -1) 24px; }
+  .trip-shell .trip-content > :not(.trip-header) { max-width: 1180px; }
+
+  .trip-aside {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    min-width: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  .trip-shell .stop-card { scroll-margin-top: 16px; }
+  .trip-shell .toast { bottom: calc(20px + var(--safe-bottom)); }
+}
+
+/* Loading placeholders of the shell. */
+.skeleton-bar { height: calc(var(--topbar-h) + var(--safe-top)); border-radius: 0; border-width: 0 0 1px; }
+@media (min-width: 1024px) {
+  .skeleton-bar { height: 100dvh; border-width: 0 1px 0 0; }
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(20px + var(--safe-bottom));
+  z-index: var(--z-toast);
+  background: var(--c-primary-deep);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  max-width: 90vw;
+}
