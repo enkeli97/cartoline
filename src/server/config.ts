@@ -53,7 +53,7 @@ function isPublicHttpsRedirect(uri: string): boolean {
     return false;
   }
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.hash !== "") return false;
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
   if (host.startsWith("[") || /^[\d.]+$/.test(host)) return false; // IPv6 or IPv4 literal
   if (host === "localhost" || host.endsWith(".localhost")) return false;
   return true;

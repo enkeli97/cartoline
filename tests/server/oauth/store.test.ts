@@ -157,6 +157,19 @@ describe("refresh rotation", () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("refresh_retry"));
   });
 
+  it("A to B, B to B2, A retried at +10 s, then B2 presented revokes the grant", () => {
+    const c = client();
+    const { pair: a, redeemed } = flow(c);
+    const b = rf(a, c, at(T0, 100));
+    const b2 = rf(b, c, at(T0, 105));
+    const c2 = rf(a, c, at(T0, 110)); // within grace of A's first use: whole descendant chain dies
+    expect(auth(b2.accessToken, at(T0, 111))).toBeNull();
+    expect(auth(c2.accessToken, at(T0, 111))).not.toBeNull();
+    expect(errCode(() => rf(b2, c, at(T0, 112)))).toBe("invalid_grant");
+    expect(grantRow(redeemed.grantId).revokedReason).toBe("refresh_reuse");
+    expect(auth(c2.accessToken, at(T0, 113))).toBeNull();
+  });
+
   it("retry within grace from another client revokes", () => {
     const c = client();
     const other = client("Altro");
@@ -319,10 +332,38 @@ describe("clients", () => {
 
   it("caps at 20 clients, pruning grantless clients older than 24 h", () => {
     for (let i = 0; i < 20; i++) client(`c${i}`);
-    expect(errCode(() => client("21"))).toBe("invalid_client_metadata");
     // all 20 are older than 24 h and without grants: pruned, registration succeeds
     client("late", at(T0, DAY + 1));
     expect(db.select().from(schema.oauthClients).all()).toHaveLength(1);
+  });
+
+  it("at the cap evicts the oldest idle grantless client, never a fresh or granted one", () => {
+    const granted = client("granted", at(T0, -5000));
+    flow(granted, "antonio", at(T0, -5000));
+    const ids: string[] = [];
+    for (let i = 0; i < 19; i++) ids.push(client(`c${i}`, at(T0, i)));
+    // c0 is oldest and idle (> 10 min) but "granted" is older still and has a grant: c0 goes
+    const fresh = client("fresh", at(T0, 700));
+    expect(getClient(db, ids[0]!)).toBeNull();
+    expect(getClient(db, granted)).not.toBeNull();
+    expect(getClient(db, fresh)).not.toBeNull();
+    expect(db.select().from(schema.oauthClients).all()).toHaveLength(20);
+  });
+
+  it("at the cap refuses when every grantless client is recent", () => {
+    const g = client("granted");
+    flow(g);
+    for (let i = 0; i < 19; i++) client(`c${i}`, at(T0, 100));
+    expect(errCode(() => client("x", at(T0, 200)))).toBe("invalid_client_metadata");
+  });
+
+  it("a client with a recent code is not evicted", () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) ids.push(client(`c${i}`, at(T0, i)));
+    issueCode(db, { clientId: ids[0]!, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, at(T0, 650));
+    client("new", at(T0, 700));
+    expect(getClient(db, ids[0]!)).not.toBeNull();
+    expect(getClient(db, ids[1]!)).toBeNull();
   });
 
   it("prune keeps clients that have a grant", () => {

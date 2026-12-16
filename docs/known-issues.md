@@ -24,6 +24,9 @@ When the MCP SDK rejects tool arguments, the message starts with "MCP error -326
 ### Restored snapshots skip the MCP URL checks
 `gmapsUrl` must be http(s) when written through MCP (`src/server/mcp/tools/common.ts`), but `revertToRevision` parses snapshots only with `TripPlan`, where it is any string. The web app shows a link only for http(s) URLs (`safeHttpUrl`), so nothing unsafe is rendered. Tracked in #22.
 
+### Stolen refresh grant can outlive a re-login
+If an attacker wins the 30 s refresh retry race and the victim then signs in again instead of refreshing, the stolen grant survives until it is revoked or expires (365 days). Mitigation: `npm run oauth:revoke`.
+
 ### Rapid repeated check toggles
 Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
 
