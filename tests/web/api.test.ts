@@ -41,4 +41,15 @@ describe("api client", () => {
     await api.restore("t", 3);
     await api.setDayStops("t", "d/1", ["a"]);
   });
+  it("marks every write as same-origin JSON, including the bodiless restore and delete", async () => {
+    const f = mockFetch(200, {});
+    await api.restore("t", 3);
+    await api.deleteStop("t", "s");
+    await api.addNote("t", null, "x");
+    for (const call of f.mock.calls as unknown as [string, RequestInit][]) {
+      const headers = new Headers(call[1].headers);
+      expect(headers.get("Content-Type")).toBe("application/json");
+      expect(call[1].credentials).toBe("same-origin");
+    }
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkStopTimes,
   actorLabel,
   deleteMessage,
   diaryDays,
@@ -102,5 +103,18 @@ describe("heroHeading", () => {
     expect(heroHeading({ title: "Dublino", status: "done" }, "diary")).toEqual({ title: "Dublino", eyebrowOverride: "Diario di viaggio" });
     expect(heroHeading({ title: "Dublino", status: "done" }, "food")).toEqual({ title: "Dublino", eyebrowOverride: null });
     expect(heroHeading({ title: "Dublino", status: "planned" }, "diary")).toEqual({ title: "Dublino", eyebrowOverride: null });
+  });
+});
+
+describe("checkStopTimes", () => {
+  it("rejects an end time before the start, in Italian", () => {
+    expect(checkStopTimes("11:00", "10:30")).toBe("L'orario di fine è prima dell'inizio");
+  });
+  it("accepts equal, ordered or partial times", () => {
+    expect(checkStopTimes("10:00", "10:00")).toBeNull();
+    expect(checkStopTimes("09:30", "10:00")).toBeNull();
+    expect(checkStopTimes("", "08:00")).toBeNull();
+    expect(checkStopTimes("08:00", "")).toBeNull();
+    expect(checkStopTimes("", "")).toBeNull();
   });
 });

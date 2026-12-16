@@ -15,6 +15,13 @@ export class ConflictError extends Error {
   }
 }
 
+export class UnsupportedMediaTypeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnsupportedMediaTypeError";
+  }
+}
+
 export class BadRequestError extends Error {
   constructor(message: string) {
     super(message);

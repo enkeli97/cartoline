@@ -4,7 +4,7 @@
   import type { Day, Note } from "../../shared/trip.js";
   import { formatStopTime } from "../lib/format.js";
   import { api, type StopPatch } from "../lib/api.js";
-  import { actorLabel, deleteMessage, formatWhen, moveToDayIds, stopNotes, type UserInfo } from "../lib/editing.js";
+  import { actorLabel, checkStopTimes, deleteMessage, formatWhen, moveToDayIds, stopNotes, type UserInfo } from "../lib/editing.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dialogFocus } from "../lib/focus.js";
   import ImgFrame from "../components/ImgFrame.svelte";
@@ -75,6 +75,11 @@
     const title = fTitle.trim();
     if (!title) {
       error = "Il titolo non può essere vuoto";
+      return;
+    }
+    const timeError = checkStopTimes(fStart, fEnd);
+    if (timeError) {
+      error = timeError;
       return;
     }
     if (title !== stop.title) patch.title = title;

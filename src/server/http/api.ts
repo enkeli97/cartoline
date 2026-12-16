@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { HHMM } from "../../shared/trip.js";
 import type { Db } from "../db/index.js";
-import { BadRequestError, NotFoundError } from "../errors.js";
+import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from "../errors.js";
 import { addNote, loadTripDoc, setCheck } from "../trips/diary.js";
 import { listUsers } from "../users.js";
 import { listTrips, loadPlan } from "../trips/plan-store.js";
@@ -38,7 +38,14 @@ const StopIdsBody = z.object({ stopIds: z.array(z.string().min(1)) });
 /** Keeps revision summaries under the 200-char limit. */
 const short = (t: string): string => (t.length > 150 ? `${t.slice(0, 149)}…` : t);
 
-async function readJson(c: { req: { json: () => Promise<unknown> } }): Promise<unknown> {
+/**
+ * Parses a JSON body. Content-Type must be application/json: Hono would parse
+ * JSON whatever the type, and text/plain is what a cross-site no-cors form or
+ * fetch can send without a preflight.
+ */
+async function readJson(c: { req: { json: () => Promise<unknown>; header: (name: string) => string | undefined } }): Promise<unknown> {
+  const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (type !== "application/json") throw new UnsupportedMediaTypeError("Il corpo della richiesta deve essere JSON");
   try {
     return await c.req.json();
   } catch {
@@ -86,7 +93,9 @@ export function apiRoutes(db: Db): Hono<AppEnv> {
   api.post("/trips/:tripId/notes", async (c) => {
     const tripId = c.req.param("tripId");
     const body = NoteBody.parse(await readJson(c));
-    requirePlan(tripId);
+    const plan = requirePlan(tripId);
+    // A note on an unknown stop would be stored but never shown anywhere.
+    if (body.stopId !== null && !findStop(plan, body.stopId)) throw new BadRequestError("Tappa non trovata");
     return c.json(addNote(db, tripId, { stopId: body.stopId, author: c.get("user").id, body: body.body }), 201);
   });
 

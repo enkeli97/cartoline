@@ -43,6 +43,11 @@ export function heroHeading(trip: { title: string; status: string }, section: st
   return { title: trip.title, eyebrowOverride: trip.status === "done" && section === "diary" ? "Diario di viaggio" : null };
 }
 
+/** Italian error when both times are set and the end comes before the start, else null. */
+export function checkStopTimes(start: string, end: string): string | null {
+  return start && end && end < start ? "L'orario di fine è prima dell'inizio" : null;
+}
+
 export function sameOrder(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }

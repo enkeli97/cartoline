@@ -75,6 +75,15 @@ describe("write api", () => {
     expect((await send("POST", `/api/trips/nope/notes`, { stopId: null, body: "a" })).status).toBe(404);
   });
 
+  it("refuses a note for a stop that is not in the trip", async () => {
+    const res = await send("POST", `/api/trips/${T}/notes`, { stopId: "not-a-stop", body: "persa" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Tappa non trovata");
+    expect(loadTripDoc(db, T)!.notes).toHaveLength(0);
+    const stopId = plan().days[1]!.stops[0]!.id;
+    expect((await send("POST", `/api/trips/${T}/notes`, { stopId, body: "ok" })).status).toBe(201);
+  });
+
   it("patch writes one revision with the exact summary", async () => {
     const s = plan().days[0]!.stops[0]!;
     const res = await send("PATCH", `/api/trips/${T}/stops/${s.id}`, { title: "Nuovo titolo" });

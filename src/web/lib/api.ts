@@ -20,9 +20,12 @@ export type StopPatch = {
 };
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // Writes always declare JSON (the server refuses other types) and stay same-origin.
+  const write = method !== "GET" && method !== "HEAD";
   const res = await fetch(path, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    headers: write ? { "Content-Type": "application/json" } : undefined,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
