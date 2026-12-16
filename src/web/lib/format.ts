@@ -39,3 +39,22 @@ export function formatBookingWhen(startsAt: string | null): string {
   const { weekday, day } = parts(startsAt.slice(0, 10));
   return `${weekday} ${day} · ${startsAt.slice(11, 16)}`;
 }
+
+export type MapMarker = { lat: number; lng: number; label: string; kind: "home" | "stop" };
+
+/** Home marker first when present, then stops numbered from 1. */
+export function stopMarkers(day: Pick<Day, "stops">, homeBase: TripDoc["homeBase"]): MapMarker[] {
+  const out: MapMarker[] = [];
+  if (homeBase) out.push({ lat: homeBase.lat, lng: homeBase.lng, label: "H", kind: "home" });
+  day.stops.forEach((s, i) => out.push({ lat: s.lat, lng: s.lng, label: String(i + 1), kind: "stop" }));
+  return out;
+}
+
+export function routeLatLngs(day: Pick<Day, "stops">, homeBase: TripDoc["homeBase"]): [number, number][] {
+  const pts: [number, number][] = day.stops.map((s) => [s.lat, s.lng]);
+  return homeBase ? [[homeBase.lat, homeBase.lng], ...pts] : pts;
+}
+
+export function markerState(stop: Pick<Stop, "id">, checks: { stopId: string }[]): "done" | "todo" {
+  return checks.some((c) => c.stopId === stop.id) ? "done" : "todo";
+}

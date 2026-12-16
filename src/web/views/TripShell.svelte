@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
   import { formatDayChip, progress } from "../lib/format.js";
@@ -10,6 +10,7 @@
   import Drawer from "../components/Drawer.svelte";
   import Hero from "../components/Hero.svelte";
   import Lightbox from "../components/Lightbox.svelte";
+  import DayView from "./DayView.svelte";
   import GuideFood from "./GuideFood.svelte";
   import GuideArt from "./GuideArt.svelte";
   import GuideHistory from "./GuideHistory.svelte";
@@ -22,6 +23,7 @@
   let error = $state("");
   let drawerOpen = $state(false);
   let lightbox = $state(null as { src: string; caption: string } | null);
+  let focusStop = $state(null as string | null);
   let shell: HTMLElement | undefined = $state();
 
   onMount(() => {
@@ -79,8 +81,36 @@
   function home() {
     location.hash = toHash({ name: "trips" });
   }
-  function jump(dayId: string) {
+  function jump(dayId: string, stopId: string) {
     go(`day:${dayId}`);
+    focusStop = null;
+    tick().then(() => (focusStop = stopId));
+  }
+
+  let toast = $state("");
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  function showToast(msg: string) {
+    toast = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = ""), 3500);
+  }
+
+  // Optimistic check: apply locally, revert only this stop if the server refuses.
+  async function toggleCheck(stopId: string, done: boolean) {
+    if (!trip) return;
+    const t = trip;
+    const had = t.checks.find((c) => c.stopId === stopId);
+    t.checks = done
+      ? [...t.checks.filter((c) => c.stopId !== stopId), { stopId, doneAt: new Date().toISOString(), doneBy: "" }]
+      : t.checks.filter((c) => c.stopId !== stopId);
+    try {
+      await api.setCheck(tripId, stopId, done);
+    } catch (e) {
+      console.error("setCheck failed", e);
+      t.checks = t.checks.filter((c) => c.stopId !== stopId);
+      if (had) t.checks = [...t.checks, had];
+      showToast("Impossibile salvare la spunta, riprova");
+    }
   }
 
   function onMainClick(e: MouseEvent) {
@@ -122,11 +152,9 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <main onclick={onMainClick}>
       {#if day}
-        <div class="section-head">
-          <div class="section-kicker">{day.kicker}</div>
-          <h2>{day.title}</h2>
-        </div>
-        <p class="empty-note">In arrivo</p>
+        {#key day.id}
+          <DayView {day} homeBase={trip.homeBase} checks={trip.checks} {focusStop} ontoggle={toggleCheck} />
+        {/key}
       {:else if section === "food"}
         <GuideFood guide={trip.guide} />
       {:else if section === "art"}
@@ -144,6 +172,7 @@
     </main>
 
     <footer class="site-footer">{trip.title} · Antonio &amp; Francesca</footer>
+    {#if toast}<div class="toast" role="alert">{toast}</div>{/if}
     {#if lightbox}
       <Lightbox src={lightbox.src} caption={lightbox.caption} onclose={() => (lightbox = null)} />
     {/if}

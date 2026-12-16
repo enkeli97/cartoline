@@ -483,7 +483,7 @@
     }
     .day-map {
       width: 100%;
-      height: 245px;
+      height: 260px;
       isolation: isolate;
       z-index: 1;
       position: relative;
@@ -508,7 +508,8 @@
       justify-content: center;
       box-shadow: 0 2px 6px rgba(0,0,0,0.3);
     }
-    .map-pin.hotel { background: #E06D2B; font-size: 0.78rem; }
+    .map-pin.hotel { background: var(--c-accent); font-size: 0.78rem; }
+    .map-pin.done { opacity: 0.55; }
     .popup-jump {
       margin-top: 6px;
       display: inline-block;
@@ -1117,3 +1118,27 @@
 .piano-b { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 0.83rem; }
 .piano-b strong { color: var(--brick); }
 .nav-link, .dropdown-trigger, .dropdown-item, .nav-chip, .filter-btn, .jump-tag { min-height: 44px; }
+
+/* Day map extras */
+.map-actions { display: flex; gap: 6px; }
+.map-btn {
+  min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--card); color: var(--c-primary-deep); font-family: var(--font-mono); font-size: 0.76rem; font-weight: 600; cursor: pointer;
+}
+.day-map-wrap { position: relative; }
+.map-notice {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; padding: 8px 12px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--border); color: var(--muted); font-size: 0.82rem; text-align: center;
+}
+.day-map.active { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+.stop-open { all: unset; cursor: pointer; display: inline; }
+.stop-open:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.check-hit { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -10px; cursor: pointer; }
+.stop-card { scroll-margin-top: 130px; }
+.day-intro { margin: 0 0 16px; color: var(--muted); font-size: 0.92rem; }
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 3000;
+  background: var(--c-primary-deep); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; max-width: 90vw;
+}
+.map-pin { position: relative; }
+.map-pin::before { content: ""; position: absolute; inset: -9px; }
