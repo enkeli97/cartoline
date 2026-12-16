@@ -1,6 +1,6 @@
 # Viaggi — frontend redesign (desktop and phone)
 
-Date: 2026-12-16. Owner: Antonio. Status: approved direction, to be planned.
+Date: 2026-12-16. Owner: Antonio. Status: approved direction; controls audit added; to be planned.
 
 ## Intent
 
@@ -15,6 +15,7 @@ The goal is a frontend that is structured properly and works and looks good on b
 - A tablet range (768–1023 px) that degrades sensibly (see Layout).
 - Clean styling structure: shared tokens and layout rules, component styles next to their components.
 - Every existing function keeps working the same way: checks, notes, reorder, edit and delete of stops, history and restore, diary, guide filters, map, "Dove sono".
+- One entry point per function and per layout: no duplicate or useless buttons (Antonio: "togli i bottoni doppioni e inutili"). See Controls.
 
 ## Non-goals
 
@@ -60,23 +61,53 @@ Desktop (≥ 1024 px), trip pages:
 └──────────────┴───────────────────────────────┴──────────────────┘
 ```
 
-- Left sidebar (fixed width, full height, sticky): trip title, dates, progress, then groups **Giorni** (each day), **Guida** (Cibo, Arte, Storia, Consigli), **Viaggio** (Info & prenotazioni, Diario, Storico), and a link back to all trips. This replaces the top links, the pill row and the drawer.
-- Day view: stops in the centre column, the map in a right column that is sticky and fills the viewport height. Hovering or focusing a stop highlights its marker; clicking a marker scrolls to and highlights the stop.
-- Stop detail on desktop: opens in the right column over the map (panel with a close button), so the list stays visible; the map comes back on close.
-- Other sections (guide, info, diary, history): content column with a comfortable maximum width; guide cards in a grid of 3–4 columns depending on width.
+- Left sidebar (fixed width, full height, sticky): trip title, dates, progress, then groups **Giorni** (each day, with its title; a long list scrolls inside the sidebar), **Guida** (Cibo, Arte, Storia, Consigli), **Viaggio** (Info & prenotazioni, Diario, Modifiche), and a **Tutti i viaggi** link. Title and dates are plain text; the link is the only way home. Progress lives here only. This replaces the top links, the pill row and the drawer.
+- Day view: stops in the centre column, the map in a right column that is sticky and fills the viewport height. Hovering or focusing a stop highlights its marker; clicking a marker scrolls to and highlights the stop (it does not open the detail). A day with no stops on the map shows the map column with a short notice.
+- Stop detail on desktop: opens in the right column over the map (panel with ✕ and Esc, not modal, no focus trap), so the list stays visible; the map comes back on close. Edit mode lives in the same panel. One `StopDetail` component, presented as a panel on desktop and as a bottom sheet on the phone.
+- Other sections (guide, info, diary, history): no map column; the content takes the centre and right space, with a comfortable maximum width for running text; guide cards in a grid of 3–4 columns depending on width.
 - The trip hero (title, theme stripe, motif) becomes a compact header at the top of the content column on desktop.
 
 Phone (< 768 px), trip pages:
 
-- Top bar: trip title (tap returns to all trips) and the current section/day name.
-- Bottom tab bar, within thumb reach and above the safe area: **Oggi** (today's day if the trip is ongoing, otherwise the first day), **Giorni** (sheet listing the days), **Guida** (sheet: Cibo, Arte, Storia, Consigli), **Altro** (sheet: Info & prenotazioni, Diario, Storico, Tutti i viaggi).
-- Day view: compact map at the top that expands to full screen and collapses again; stops as cards below. The map never captures the page scroll when collapsed.
+- Top bar: trip title and the current section/day name, plus progress. Plain text, not a button.
+- Bottom tab bar, within thumb reach and above the safe area: **Oggi** (today's day, by the device's local date; the tab exists only while the trip is ongoing, so a planned or finished trip has three tabs), **Giorni** (sheet listing the days with their titles), **Guida** (sheet: Cibo, Arte, Storia, Consigli), **Altro** (sheet: Info & prenotazioni, Diario, Modifiche, Tutti i viaggi — the only way home on the phone).
+- Day view: compact map at the top that expands to full screen and collapses again (a CSS state with an explicit close button; the Back button is not involved); stops as cards below. Collapsed, the map is static (no pan, no tap-to-activate); expanded, it pans and zooms. Tapping a marker opens the stop detail.
 - Stop detail: bottom sheet as today.
-- Reorder: a visible drag handle on each card (fixes the `touch-action` problem noted in #29).
+- Reorder: same on every layout. A **Riordina** button in the day header switches to a light list with a drag handle per row (`touch-action: none` on the handle only, fixes the problem noted in #29); **Fine riordino** leaves it. While reordering, markers and cards do not open the detail.
 
-Tablet (768–1023 px): phone navigation pattern (bottom bar), content wider with guide cards in 2 columns; on the day view list and map side by side only in landscape (≥ 900 px wide), otherwise stacked like the phone.
+Tablet (768–1023 px): phone navigation pattern (bottom bar), content wider with guide cards in 2 columns; on the day view list and map side by side only in landscape (≥ 900 px wide) as a plain two-column grid with a non-sticky map, otherwise stacked like the phone.
 
-Home (all trips): featured trip on top; other trips in a grid (1 column on phone, 2 on tablet, 3 on desktop), grouped as today (in corso / prossimi / passati).
+Home (all trips): featured trip on top; other trips in a grid (1 column on phone, 2 on tablet, 3 on desktop), grouped as today (in corso / prossimi / idee / passati). Each trip appears once. The card says **Apri il viaggio**; it opens today's day for an ongoing trip and Info & prenotazioni otherwise.
+
+### Controls
+
+What stays, what goes and what changes, from an audit of every button checked against the code (Antonio: remove duplicate and useless buttons).
+
+Removed:
+- Top-bar section links and the "Itinerario" dropdown, the pill row (`ChipBar`), the hamburger "Menu" and the `Drawer`: three copies of the same navigation, replaced by one per layout.
+- Map header row "Mappa del giorno" (text only, costs a row).
+- In the stop detail, the place tabs and "Vedi tutti": all places are shown one after another, and the place-name chips at the top jump to each.
+- On desktop, "← Precedente / Successiva →" in the stop detail (the list is next to the panel).
+- A guide filter row with only "Tutti" (shown only when there are at least two categories).
+- Image zoom on stop cards (it stays in the detail).
+
+Moved:
+- "Elimina tappa" goes inside edit mode, at the bottom of the form, styled as a danger action and still confirmed with `ConfirmDialog`.
+- "Centra" and "Dove sono" become icon buttons (≥ 44 px, Italian aria-labels) over the map; on the phone the expand/collapse button joins them.
+- "Apri percorso in Google Maps" goes in the day header as "Percorso in Google Maps".
+- The revision log leaves the content row and goes into the Viaggio group (desktop) and Altro (phone). It is the only undo, so it must stay one tap from the menu.
+
+Renamed (one label per destination, everywhere):
+- "Storico" / "Storico modifiche" → **Modifiche** (page heading "Modifiche al piano"); the delete confirmation says "Potrai ripristinarla da Modifiche". Route id `history-log` stays.
+- "Tips" / "Tips & Curiosità" → **Consigli**; "Info" / "Info & Prenotazioni" → **Info & prenotazioni**.
+- Reorder toggle "Fatto" → **Fine riordino** (it clashed with "Segna come fatta").
+
+Kept as they are: check toggle, note form, Modifica/Salva/Annulla, "Sposta in" (the only cross-day move), "Ripristina", guide filters with «Tutti», jump tags from Storia to a stop, ✕ + backdrop + Esc on sheets and the lightbox, the geolocation notice ✕ (hit area ≥ 44 px), "← Tutti i viaggi" and "Riprova" on the error page. On the phone, "Precedente / Successiva" stay as two icon arrows with "2/6".
+
+Fixed while there:
+- Edit mode: Prev/Next and the note form are hidden; closing with ✕, backdrop or Esc with unsaved changes asks first; edit, delete and note errors are shown separately.
+- The stop title button no longer fires "open" twice inside a clickable card.
+- History load error gets "Riprova"; a trip that does not exist shows no "Riprova" and points to its days, not Info.
 
 ### Styling structure
 
@@ -90,7 +121,11 @@ Checks (queue, optimistic tick, reload on failure), notes, stop edit and delete 
 
 ## Left to the builder
 
-Component breakdown and names, exact token values, animation details, how the sidebar and sheets share the navigation model (a pure `navigation.ts` in `src/web/lib` with tests is expected), and the order in which screens are migrated.
+Component breakdown and names, exact token values, animation details, how the sidebar and sheets share the navigation model (a pure `navigation.ts` in `src/web/lib` with tests is expected; it reuses `effectiveStatus` from `lib/home.ts` for "ongoing"), and the order in which screens are migrated.
+
+Calls made by Claude while writing this (Antonio can overturn any): sidebar days as one scrolling list; the Oggi tab only while a trip is ongoing; marker click highlights on desktop and opens the detail on the phone; one stop-detail component in two presentations; the reorder toggle kept on every layout; the phone map expand as a CSS state; "Modifiche" as the new name; stacked places instead of place tabs; idea trips get their own home group; screenshots taken by hand in Chrome, no Playwright.
+
+Out of scope, noted: the diary shows trip-level notes but there is no way to add one (`api.addNote` is called only with a stop id).
 
 ## Verification
 
