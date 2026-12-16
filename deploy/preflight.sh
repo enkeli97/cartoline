@@ -23,6 +23,7 @@ fail() {
   FAILS=$((FAILS + 1))
 }
 have() { command -v "$1" >/dev/null 2>&1; }
+info() { printf '%s\n' "$*"; }
 
 # System
 if [[ -r /etc/os-release ]]; then
@@ -77,8 +78,14 @@ done
 
 # Viaggi user, directories and files (modes only)
 if id viaggi >/dev/null 2>&1; then ok "Utente viaggi: $(id viaggi)"; else warn "Utente viaggi assente (deploy/setup-server.sh)"; fi
-for path in /opt/viaggi /opt/viaggi/releases /opt/viaggi/current /etc/viaggi /etc/viaggi/env /var/lib/viaggi /etc/systemd/system/viaggi.service; do
-  if [[ -e "$path" || -L "$path" ]]; then ok "$(stat -c '%A %U:%G' "$path") $path"; else warn "Manca $path"; fi
+for path in /opt/viaggi /opt/viaggi/releases /opt/viaggi/current /etc/viaggi /etc/viaggi/env /var/lib/viaggi /usr/local/sbin/viaggi-admin /etc/systemd/system/viaggi.service; do
+  if [[ -e "$path" || -L "$path" ]]; then
+    ok "$(stat -c '%A %U:%G' "$path") $path"
+  elif [[ -d "$(dirname "$path")" && ! -x "$(dirname "$path")" ]]; then
+    info "      $path: non verificabile senza sudo ($(dirname "$path") è chiusa, come previsto)"
+  else
+    warn "Manca $path"
+  fi
 done
 if [[ -L /opt/viaggi/current ]]; then ok "Release attiva: $(readlink /opt/viaggi/current)"; fi
 

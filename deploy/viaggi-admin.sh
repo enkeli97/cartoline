@@ -44,7 +44,7 @@ shift
 [[ -d "$CURRENT_LINK" ]] || die "nessuna release attiva in $CURRENT_LINK (deploy/deploy.sh)."
 
 # Read only the two values we need; the env file is never executed as a script.
-env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
 db=$(env_value VIAGGI_DB)
 node_env=$(env_value NODE_ENV)
 [[ -n "$db" ]] || die "VIAGGI_DB manca in $ENV_FILE."

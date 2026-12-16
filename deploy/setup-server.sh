@@ -50,6 +50,7 @@ run install -d -o root -g "$SERVICE_USER" -m 750 "$ENV_DIR"
 if [[ -e "$ENV_FILE" ]]; then
   info "$ENV_FILE esiste già: non lo tocco."
 else
+  [[ "$EUID" -eq 0 ]] || info "Se $ENV_FILE manca (senza sudo non si vede), viene scritto così:"
   tmp_env=$(mktemp)
   trap 'rm -f "$tmp_env"' EXIT
   sed "s|PUBLIC_URL_PLACEHOLDER|$public_url|" "$here/env.example" >"$tmp_env"

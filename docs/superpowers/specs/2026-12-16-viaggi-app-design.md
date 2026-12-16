@@ -159,7 +159,7 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 - The OAuth login page accepts only the two users: username + password (hashed with Node's built-in `scrypt`), rate-limited (5 attempts / 15 min / IP, then lockout), served only over Funnel HTTPS. Each user connects their own Claude account once and logs in with their own credentials, so MCP writes are attributed to `llm:<user>`.
 - Allowed OAuth redirect URIs: Claude's callback URLs only (configurable list), so a stolen client registration cannot redirect elsewhere.
 - Every MCP input validated by Zod; no raw SQL from inputs; request body limit 1 MB.
-- Admin CLI (`npm run user:set-password`, on the server `sudo bash deploy/viaggi-admin.sh set-password`) to set or reset passwords; it reads the password from the terminal without echo, or from stdin, never from argv. No sign-up flow exists.
+- Admin CLI (`npm run user:set-password`, on the server `sudo viaggi-admin set-password --user <id>`) to set or reset passwords; it reads the password from the terminal without echo, or from stdin, never from argv. No sign-up flow exists.
 - The service runs as an unprivileged system user; only that user can read the DB file.
 
 ## 10. Operations
@@ -169,7 +169,7 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 - Tailscale: `tailscale serve --bg --https=8443 http://127.0.0.1:3000` and `tailscale funnel --bg --https=443 http://127.0.0.1:3001`. Both commands live in `deploy/tailscale.sh`.
 - Data at `/var/lib/viaggi/viaggi.db` (WAL mode), on the root disk, directory owned by `viaggi`, mode 700. Not on `/media/hdd-data`: that disk is exFAT (no unix ownership or modes, root-owned through mount options, shared with other services), and WAL is less safe there.
 - Backup: `deploy.sh` writes `/var/lib/viaggi/backups/pre-deploy-<time>.db` before each switch. Nightly backups (keep 30), a copy off the root disk and a weekly offsite copy (target: section 13) are #28. The DB is a few MB at most.
-- Health: `GET /health` on `:3000`; the Mac's Claude Code can hit it over Tailscale.
+- Health: `GET /health` on `:3000`; `deploy.sh` checks it over ssh on the server, and the Mac reaches it over Tailscale at `https://<host>:8443/health` once `serve` is set up.
 
 ## 11. Repository and VS Code workspace
 

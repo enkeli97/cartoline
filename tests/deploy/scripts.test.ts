@@ -21,6 +21,9 @@ for (const name of STUBBED) {
   writeFileSync(stub, `#!/bin/sh\necho "${name} $*" >> "${callLog}"\n`);
   chmodSync(stub, 0o755);
 }
+// Not a logged stub: makes install-node.sh take the "Node missing" path on any machine.
+writeFileSync(join(stubDir, "node"), "#!/bin/sh\necho 20\n");
+chmodSync(join(stubDir, "node"), 0o755);
 afterAll(() => rmSync(stubDir, { recursive: true, force: true }));
 
 function runWithStubs(script: string, args: string[]): { calls: string; status: number | null; output: string } {
@@ -77,6 +80,57 @@ describe("deploy/ Tailscale exposure", () => {
         expect(allowed.some((re) => re.test(line)), `${file}: ${line}`).toBe(true);
       }
     }
+  });
+});
+
+describe("tailscale.sh up --apply checks the live configuration", () => {
+  const dir = mkdtempSync(join(tmpdir(), "viaggi-ts-"));
+  const fixture = join(dir, "serve.json");
+  const log = join(dir, "calls.log");
+  writeFileSync(
+    join(dir, "tailscale"),
+    `#!/bin/sh\nif [ "$*" = "serve status --json" ]; then cat "${fixture}"; else echo "tailscale $*" >> "${log}"; fi\n`,
+  );
+  chmodSync(join(dir, "tailscale"), 0o755);
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const web = (port: string, target: string) => ({ [`h.ts.net:${port}`]: { Handlers: { "/": { Proxy: target } } } });
+  const ours = { ...web("8443", "http://127.0.0.1:3000"), ...web("443", "http://127.0.0.1:3001") };
+  function up(cfg: object) {
+    writeFileSync(fixture, JSON.stringify(cfg));
+    writeFileSync(log, "");
+    const res = spawnSync("bash", [join(DEPLOY, "tailscale.sh"), "--apply", "up"], {
+      env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir },
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    return { status: res.status, calls: readFileSync(log, "utf8"), output: res.stdout + res.stderr };
+  }
+
+  it("refuses before changing anything when 8443 is already public", () => {
+    const res = up({ Web: web("8443", "http://127.0.0.1:3000"), AllowFunnel: { "h.ts.net:8443": true } });
+    expect(res.status).toBe(1);
+    expect(res.calls).toBe("");
+    expect(res.output).toMatch(/8443 è aperta su internet/);
+  });
+
+  it("refuses when 443 points at the web app", () => {
+    const res = up({ Web: web("443", "http://127.0.0.1:3000"), AllowFunnel: { "h.ts.net:443": true } });
+    expect(res.status).toBe(1);
+    expect(res.calls).toBe("");
+  });
+
+  it("passes and reports success with only our two targets", () => {
+    const res = up({ TCP: { "443": {}, "8443": {} }, Web: ours, AllowFunnel: { "h.ts.net:443": true } });
+    expect(res.status, res.output).toBe(0);
+    expect(res.calls).toMatch(/serve --bg --https=8443/);
+    expect(res.output).toMatch(/Configurazione verificata/);
+  });
+
+  it("fails after up when the result is not what was asked", () => {
+    const res = up({});
+    expect(res.status).toBe(1);
+    expect(res.output).toMatch(/manca 443/);
   });
 });
 

@@ -43,7 +43,7 @@ health_check="for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://127.0.0.1:3000/
 
 if [[ "$rollback" == 1 ]]; then
   # The release before the active one, by modification time (newest first).
-  switch_back="set -e; cd $RELEASES_DIR; cur=\$(basename \"\$(readlink -f $CURRENT_LINK)\"); prev=\$(ls -1t | awk -v c=\"\$cur\" 'f {print; exit} \$0 == c {f = 1}'); [ -n \"\$prev\" ] || { echo 'Nessuna release precedente.' >&2; exit 1; }; echo \"Torno a \$prev\"; ln -sfn $RELEASES_DIR/\$prev $CURRENT_LINK; sudo systemctl restart viaggi.service"
+  switch_back="set -e; cd $RELEASES_DIR; cur=\$(basename \"\$(readlink -f $CURRENT_LINK)\"); prev=\$(ls -1t | awk -v c=\"\$cur\" 'f {print; exit} \$0 == c {f = 1}'); [ -n \"\$prev\" ] || { echo 'Nessuna release precedente.' >&2; exit 1; }; echo \"Torno a \$prev\"; ln -sfn $RELEASES_DIR/\$prev $APP_ROOT/current.new; mv -T $APP_ROOT/current.new $CURRENT_LINK; sudo systemctl restart viaggi.service"
   run ssh -t "$host" "$switch_back"
   run ssh "$host" "$health_check" || die "il servizio non risponde: controlla con journalctl -u viaggi."
   exit 0
@@ -59,12 +59,17 @@ release="$RELEASES_DIR/$sha"
 info "Release $sha verso $host:$release"
 
 # Never rewrite the release that is running.
-if ! run ssh "$host" "test \"\$(readlink -f $CURRENT_LINK 2>/dev/null)\" != $release"; then
-  die "la release $sha è già quella attiva: fai un nuovo commit per un nuovo deploy."
+if [[ "$APPLY" == 1 ]]; then
+  # shellcheck disable=SC2029 # CURRENT_LINK is a local constant, expanded on purpose
+  active=$(ssh "$host" "readlink -f $CURRENT_LINK 2>/dev/null || true") || die "il server $host non risponde via ssh."
+  [[ "$active" != "$release" ]] || die "la release $sha è già quella attiva: fai un nuovo commit per un nuovo deploy."
+else
+  run ssh "$host" "readlink -f $CURRENT_LINK"
 fi
 
 run npm test
 run npm run typecheck
+run npm run check:web
 run npm run build:all
 
 stage=$(mktemp -d)
@@ -73,14 +78,19 @@ chmod 755 "$stage" # rsync -a copies this mode to the release dir, which viaggi 
 run mkdir -p "$stage/deploy"
 run cp -R dist drizzle legacy package.json package-lock.json "$stage/"
 run cp deploy/lib.sh deploy/verify-runtime.sh "$stage/deploy/"
-run rsync -a --delete --chmod=Dgo+rx,Fgo+r "$stage/" "$host:$release/"
+run rsync -a --delete "$stage/" "$host:$release/"
 
-run ssh "$host" "set -e; cd $release; npm ci --omit=dev --no-audit --no-fund; bash deploy/verify-runtime.sh"
+# The Mac's openrsync ignores --chmod, so modes are fixed on the server: viaggi must read the release.
+install_release="set -e; cd $release; chmod -R go+rX .; npm ci --omit=dev --no-audit --no-fund; chmod -R go+rX node_modules; bash deploy/verify-runtime.sh"
+if ! run ssh "$host" "$install_release"; then
+  run ssh "$host" "rm -rf -- $release" # a release that never ran must not count among the 3 kept
+  die "installazione o verifica della release fallita: il servizio non è stato toccato."
+fi
 
 # Backup (only if a database exists), switch, restart: sudo asks for the password here.
 # The backup runs the root-owned copy of viaggi-admin installed by setup-server.sh,
 # never a script from the release directory, which antonio can write.
-switch="set -e; if sudo test -f $DATA_DIR/viaggi.db; then sudo $ADMIN_BIN db-backup; fi; ln -sfn $release $CURRENT_LINK; sudo systemctl restart viaggi.service"
+switch="set -e; if sudo test -f $DATA_DIR/viaggi.db; then sudo $ADMIN_BIN db-backup; fi; ln -sfn $release $APP_ROOT/current.new; mv -T $APP_ROOT/current.new $CURRENT_LINK; sudo systemctl restart viaggi.service"
 run ssh -t "$host" "$switch"
 if ! run ssh "$host" "$health_check"; then
   die "la nuova release non risponde. Per tornare indietro: bash deploy/deploy.sh --rollback --apply"
