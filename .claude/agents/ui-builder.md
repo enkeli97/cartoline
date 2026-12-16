@@ -9,7 +9,7 @@ You build the web app in `src/web` (Vite + Svelte 5). Read spec section 7 and lo
 
 Visual language to keep:
 - Fonts Fraunces (headings), DM Sans (body), IBM Plex Mono (times, badges).
-- Editorial cards, sticky navbar with chip bar for days and guide sections, bottom-sheet modal for a stop with one sub-tab per place, lightbox for images, progress bar of checked stops.
+- Editorial cards, one menu per width for days and guide sections (sticky navbar from 860 px, chip bar below), bottom-sheet modal for a stop with one sub-tab per place, lightbox for images, progress bar of checked stops.
 - Colours come from the trip's `theme.primary` / `theme.accent` as CSS custom properties; never hard-code Dublin's green and gold outside Dublin's theme.
 
 Rules:
