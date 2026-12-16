@@ -51,6 +51,7 @@
   --z-map: 1;
   --z-topbar: 900;
   --z-tabbar: 950;
+  --z-mapfull: 1000; /* phone full-screen map: over the bars, under sheets */
   --z-sheet: 1500;
   --z-lightbox: 2000;
   --z-confirm: 2500;

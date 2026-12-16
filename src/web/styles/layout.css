@@ -52,7 +52,9 @@ body.no-scroll { overflow: hidden; }
   /* Pages without the sidebar (load error) span the whole width. */
   .trip-shell > .trip-error { grid-column: 1 / -1; width: 100%; }
   /* Day view: a third column for the map / stop detail (filled by the day view). */
-  .trip-shell.has-aside { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) minmax(360px, 42%); }
+  .trip-shell.has-aside { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) minmax(320px, 34%); }
+  /* Small desktops: a narrower map and tighter gutters leave the stop cards room. */
+  .trip-shell.has-aside .trip-content { --content-px: 28px; }
 
   .trip-sidebar {
     position: sticky;
@@ -82,6 +84,10 @@ body.no-scroll { overflow: hidden; }
 
   .trip-shell .stop-card { scroll-margin-top: 16px; }
   .trip-shell .toast { bottom: calc(20px + var(--safe-bottom)); }
+}
+@media (min-width: 1280px) {
+  .trip-shell.has-aside { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) minmax(360px, 42%); }
+  .trip-shell.has-aside .trip-content { --content-px: 40px; }
 }
 
 /* Loading placeholders of the shell. */

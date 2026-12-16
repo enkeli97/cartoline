@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, setContext, tick } from "svelte";
+  import { onMount, setContext, tick, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
@@ -36,6 +36,11 @@
   let focusStop = $state(null as string | null);
 
   setContext("viaggi:motif", () => trip?.theme.motif);
+
+  // Desktop third column. A view that has something for it (the day view: map, later the stop
+  // panel) hands over a snippet; the shell renders it in <aside> and switches to the 3-column grid.
+  let asideContent = $state(null as Snippet | null);
+  setContext("viaggi:aside", (s: Snippet | null) => (asideContent = s));
 
   let meId = $state("");
   const checkQueue = createCheckQueue();
@@ -89,8 +94,11 @@
 
   // Desktop (>= 1024px) navigates from the sidebar; phone and tablet from the top bar, tab bar and sheets.
   const desktop = new MediaQuery("min-width: 1024px");
-  // The device's local date, read once per visit to the trip.
-  const today = localISODate();
+  // The device's local date, read again when the app comes back to the foreground (past midnight).
+  let today = $state(localISODate());
+  function refreshToday() {
+    if (document.visibilityState === "visible") today = localISODate();
+  }
 
   const days = $derived(dayEntries(trip?.days ?? []));
   const prog = $derived(trip ? progress(trip) : { done: 0, total: 0 });
@@ -175,14 +183,17 @@
 
   function onMainClick(e: MouseEvent) {
     const img = (e.target as HTMLElement).closest<HTMLImageElement>(".img-frame img.loaded");
-    if (img) lightbox = { src: img.src, caption: img.getAttribute("data-cap") || img.alt };
+    // Stop card images open the stop detail instead; zoom lives in the detail.
+    if (img && !img.closest(".stop-card")) lightbox = { src: img.src, caption: img.getAttribute("data-cap") || img.alt };
   }
 
   const dayId = $derived(section.startsWith("day:") ? section.slice(4) : null);
   const day = $derived(trip?.days.find((d) => d.id === dayId) ?? null);
 </script>
 
-<div class="trip-shell">
+<svelte:document onvisibilitychange={refreshToday} />
+
+<div class="trip-shell" class:has-aside={desktop.current && !!asideContent && !!trip && !error}>
   {#if error}
     <main class="trip-error">
       <div class="state-box" role="alert">
@@ -242,6 +253,10 @@
         </div>
       {/if}
     </main>
+
+    {#if desktop.current && asideContent}
+      <aside class="trip-aside" aria-label="Mappa e dettaglio">{@render asideContent()}</aside>
+    {/if}
 
     {#if !desktop.current}
       <TabBar {tabs} active={tab} open={sheet} onpick={pickTab} />
