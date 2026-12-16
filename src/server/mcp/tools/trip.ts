@@ -3,7 +3,7 @@ import { Stop, TripPlanBase, type Day, type TripPlan } from "../../../shared/tri
 import { BadRequestError } from "../../errors.js";
 import { listTrips } from "../../trips/plan-store.js";
 import { changePlan, createTrip } from "../../trips/revisions.js";
-import { newId, tripSlug } from "../ids.js";
+import { idGen, tripSlug } from "../ids.js";
 import {
   CalendarDate, DESTRUCTIVE, HHMMInput, HttpUrl, Lat, Lng, Position, Summary, Timezone, TripId, WRITE,
   defineTool, findDay, insertAt, llmActor, planIds, type ToolContext,
@@ -34,15 +34,6 @@ const SkeletonDay = z.object({
   intro: LongText.optional(),
   stops: z.array(SkeletonStop).max(30).optional(),
 });
-
-/** Generates ids unique within `taken` and records them there. */
-export function idGen(slug: string, taken: Set<string>): () => string {
-  return () => {
-    const id = newId(slug, (x) => taken.has(x));
-    taken.add(id);
-    return id;
-  };
-}
 
 export function registerTripTools({ server, db, actor }: ToolContext): void {
   defineTool(
