@@ -3,6 +3,7 @@
   import L from "leaflet";
   import "leaflet/dist/leaflet.css";
   import type { Day, TripDoc } from "../../shared/trip.js";
+  import { TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from "../lib/map-tiles.js";
   import { markerState, routeLatLngs, stopMarkers } from "../lib/format.js";
 
   let {
@@ -59,9 +60,9 @@
     if (map || !el) return;
     try {
       map = L.map(el, { scrollWheelZoom: false, dragging: !isTouch, zoomControl: true });
-      const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-        maxZoom: 19,
+      const tiles = L.tileLayer(TILE_URL, {
+        attribution: TILE_ATTRIBUTION,
+        maxZoom: TILE_MAX_ZOOM,
       }).addTo(map);
       tiles.on("tileload", () => {
         tileOk = true;
@@ -170,3 +171,9 @@
     {#if notice}<div class="map-notice" role="status">{notice}</div>{/if}
   </div>
 </div>
+
+<style>
+  .day-map :global(.leaflet-tile-pane) {
+    filter: saturate(0.75) contrast(0.95);
+  }
+</style>
