@@ -10,6 +10,11 @@ export function categories(entries: GuideEntry[]): string[] {
   return ["Tutti", ...seen];
 }
 
+/** Filter chips are worth showing only with more than one real category (`cats` includes «Tutti»). */
+export function showFilters(cats: string[]): boolean {
+  return cats.length > 2;
+}
+
 /** Keeps the selected category if it still exists, otherwise falls back to «Tutti». */
 export function validFilter(filter: string, cats: string[]): string {
   return cats.includes(filter) ? filter : "Tutti";

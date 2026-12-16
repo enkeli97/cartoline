@@ -1,6 +1,6 @@
 export type Route = { name: "trips" } | { name: "trip"; tripId: string; section: string };
 
-const FIXED = ["food", "art", "history", "tips", "info", "diary", "history-log"];
+const FIXED = ["food", "art", "history", "tips", "info", "diary", "history-log", "today"];
 
 function validSection(s: string): boolean {
   return FIXED.includes(s) || (s.startsWith("day:") && s.length > 4);

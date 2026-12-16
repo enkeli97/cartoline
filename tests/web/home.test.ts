@@ -69,8 +69,8 @@ describe("home helpers", () => {
     const s = tripSections(trips, "b");
     expect(s.map((x) => [x.title, x.trips.map((y) => y.id)])).toEqual([
       ["Prossimi", ["c"]],
-      ["Passati", ["a"]],
       ["Idee", ["d"]],
+      ["Passati", ["a"]],
     ]);
   });
 

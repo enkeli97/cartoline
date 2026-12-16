@@ -35,7 +35,22 @@ export function isRestorable(all: { id: number }[], rev: { id: number }): boolea
   return all.some((r) => r.id < rev.id);
 }
 
-export const deleteMessage = (title: string) => `Eliminare «${title}»? Potrai ripristinarla dallo Storico.`;
+export const deleteMessage = (title: string) => `Eliminare «${title}»? Potrai ripristinarla da Modifiche.`;
+/** True when the edit form differs from the stop; same normalisation as saving. */
+export function editDirty(
+  stop: Pick<Stop, "title" | "startTime" | "endTime" | "timeLabel">,
+  dayId: string,
+  f: { title: string; start: string; end: string; label: string; day: string },
+): boolean {
+  return (
+    f.title.trim() !== stop.title ||
+    (f.start || null) !== stop.startTime ||
+    (f.end || null) !== stop.endTime ||
+    (f.label.trim() || null) !== stop.timeLabel ||
+    f.day !== dayId
+  );
+}
+
 export const restoreMessage = (summary: string) => `Annullare la modifica «${summary}»? Il piano tornerà com'era prima.`;
 
 /** Title stays the trip title; a done trip's diary section gets a secondary "Diario di viaggio" line. */

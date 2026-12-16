@@ -60,8 +60,8 @@ export function featuredTrip<T extends Dated>(trips: T[], today: string): Featur
 const SECTIONS: { title: string; status: TripPlan["status"] }[] = [
   { title: "In corso", status: "ongoing" },
   { title: "Prossimi", status: "planned" },
-  { title: "Passati", status: "done" },
   { title: "Idee", status: "idea" },
+  { title: "Passati", status: "done" },
 ];
 
 /** Non-empty sections in a fixed order, without the featured trip; upcoming trips nearest first, past ones newest first. */
