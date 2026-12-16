@@ -49,6 +49,7 @@
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.3",
     "leaflet": "^1.9.4",
+    "svelte-dnd-action": "^0.9.82",
     "zod": "^4.6.7"
   }
 }

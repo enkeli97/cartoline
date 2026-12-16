@@ -1142,3 +1142,52 @@
 }
 .map-pin { position: relative; }
 .map-pin::before { content: ""; position: absolute; inset: -9px; }
+
+/* Editing, diary, history */
+.confirm-backdrop {
+  position: fixed; inset: 0; z-index: 2500; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: color-mix(in srgb, var(--c-primary-deep) 60%, transparent);
+}
+.confirm-box { background: var(--card); border-radius: 14px; border-top: 3px solid var(--c-accent); padding: 18px; width: 100%; max-width: 380px; }
+.confirm-box p { margin: 0 0 16px; font-family: var(--font-serif); font-size: 1.05rem; color: var(--c-primary-deep); }
+.confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.btn-ghost, .btn-danger, .btn-primary {
+  min-height: 44px; padding: 0 16px; border-radius: 10px; font-family: var(--font-sans); font-size: 0.88rem; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card); color: var(--c-primary-deep);
+}
+.btn-primary { background: var(--c-primary-deep); border-color: var(--c-primary-deep); color: #fff; }
+.btn-danger { background: var(--brick); border-color: var(--brick); color: #fff; }
+.btn-ghost:disabled, .btn-danger:disabled, .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.edit-form { display: flex; flex-direction: column; gap: 12px; }
+.edit-form label { display: flex; flex-direction: column; gap: 4px; font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--c-primary-deep); }
+.edit-form input, .edit-form select, .notes-add textarea {
+  min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  font-family: var(--font-sans); font-size: 1rem; color: var(--ink); text-transform: none; letter-spacing: 0;
+}
+.edit-row { display: flex; gap: 10px; }
+.edit-row > label { flex: 1; min-width: 0; }
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.form-error { color: var(--brick); font-size: 0.85rem; margin: 0; }
+.notes-section h4 { margin: 0 0 8px; font-family: var(--font-serif); font-size: 1.05rem; color: var(--c-primary-deep); }
+.note-item { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; font-size: 0.9rem; }
+.note-item .note-meta { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); margin-bottom: 3px; }
+.notes-add { display: flex; flex-direction: column; gap: 8px; }
+.notes-add textarea { min-height: 80px; resize: vertical; }
+.sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.reorder-bar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.reorder-list { display: flex; flex-direction: column; gap: 8px; }
+.reorder-item { touch-action: none; user-select: none;
+  display: flex; align-items: center; gap: 10px; min-height: 56px; background: var(--card); border: 1px solid var(--border);
+  border-left: 4px solid var(--c-accent); border-radius: 10px; padding: 6px 10px;
+}
+.reorder-item .reorder-title { flex: 1; min-width: 0; font-family: var(--font-serif); color: var(--c-primary-deep); }
+.drag-handle { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; font-size: 1.3rem; color: var(--muted); }
+.diary-day { margin-bottom: 22px; }
+.diary-day h3 { margin: 0 0 8px; font-family: var(--font-serif); color: var(--c-primary-deep); }
+.diary-entry { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 8px; }
+.diary-entry h4 { margin: 0 0 4px; font-family: var(--font-serif); font-size: 1rem; }
+.diary-pending { color: var(--muted); font-family: var(--font-mono); font-size: 0.7rem; }
+.history-item { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; }
+.history-item .history-main { flex: 1; min-width: 0; }
+.history-item .history-summary { font-weight: 600; overflow-wrap: anywhere; }
+.history-item .history-meta { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); margin-top: 2px; }

@@ -1,0 +1,70 @@
+import type { Day, Note, Stop, TripDoc } from "../../shared/trip.js";
+
+export type UserInfo = { id: string; name: string };
+
+/** "Antonio", or "Claude per Antonio" for MCP writes (`llm:<id>`). Unknown ids pass through. */
+export function actorLabel(actor: string, users: UserInfo[]): string {
+  const name = (id: string) => users.find((u) => u.id === id)?.name ?? id;
+  return actor.startsWith("llm:") ? `Claude per ${name(actor.slice(4))}` : name(actor);
+}
+
+const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+/** "16 dic 2026, 14:30" in the given (default: local) time zone. */
+export function formatWhen(iso: string, timeZone?: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${Number(p.day)} ${MONTHS[Number(p.month) - 1]} ${p.year}, ${p.hour}:${p.minute}`;
+}
+
+/** The oldest revision is the creation one and cannot be restored. */
+export function isRestorable(all: { id: number }[], rev: { id: number }): boolean {
+  return all.some((r) => r.id < rev.id);
+}
+
+export const deleteMessage = (title: string) => `Eliminare «${title}»? Potrai ripristinarla dallo Storico.`;
+export const restoreMessage = (summary: string) => `Ripristinare la versione precedente a «${summary}»?`;
+
+export function sameOrder(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** Target day's stop ids with the moved stop appended (setDayStops payload). */
+export function moveToDayIds(days: { id: string; stops: { id: string }[] }[], targetDayId: string, stopId: string): string[] {
+  const ids = (days.find((d) => d.id === targetDayId)?.stops ?? []).map((s) => s.id).filter((id) => id !== stopId);
+  return [...ids, stopId];
+}
+
+/** Notes of one stop (or trip-level notes when null), oldest first. */
+export function stopNotes(notes: Note[], stopId: string | null): Note[] {
+  return notes.filter((n) => n.stopId === stopId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export type DiaryEntry = { stop: Stop; done: boolean; notes: Note[] };
+export type DiaryDay = { day: Day; entries: DiaryEntry[] };
+
+/** Per day: stops that are checked or carry notes; days with none are omitted. */
+export function diaryDays(trip: Pick<TripDoc, "days" | "checks" | "notes">): DiaryDay[] {
+  const done = new Set(trip.checks.map((c) => c.stopId));
+  return trip.days
+    .map((day) => ({
+      day,
+      entries: day.stops
+        .map((stop) => ({ stop, done: done.has(stop.id), notes: stopNotes(trip.notes, stop.id) }))
+        .filter((e) => e.done || e.notes.length > 0),
+    }))
+    .filter((d) => d.entries.length > 0);
+}

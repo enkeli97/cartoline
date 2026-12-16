@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import {
+  actorLabel,
+  deleteMessage,
+  diaryDays,
+  formatWhen,
+  isRestorable,
+  moveToDayIds,
+  restoreMessage,
+  sameOrder,
+  stopNotes,
+} from "../../src/web/lib/editing.js";
+import type { TripDoc } from "../../src/shared/trip.js";
+
+const users = [
+  { id: "antonio", name: "Antonio" },
+  { id: "francesca", name: "Francesca" },
+];
+
+describe("actorLabel", () => {
+  it("names users and LLM writes", () => {
+    expect(actorLabel("antonio", users)).toBe("Antonio");
+    expect(actorLabel("llm:antonio", users)).toBe("Claude per Antonio");
+  });
+  it("falls back to the raw id", () => {
+    expect(actorLabel("ghost", users)).toBe("ghost");
+    expect(actorLabel("llm:ghost", users)).toBe("Claude per ghost");
+    expect(actorLabel("import", [])).toBe("import");
+  });
+});
+
+describe("formatWhen", () => {
+  it("formats Italian date and time in the given zone", () => {
+    expect(formatWhen("2026-12-16T13:30:00.000Z", "Europe/Rome")).toBe("16 dic 2026, 14:30");
+  });
+  it("returns the input for garbage", () => {
+    expect(formatWhen("boh")).toBe("boh");
+  });
+});
+
+describe("isRestorable", () => {
+  const revs = [{ id: 9 }, { id: 5 }, { id: 2 }];
+  it("excludes the oldest (creation) revision", () => {
+    expect(revs.map((r) => isRestorable(revs, r))).toEqual([true, true, false]);
+  });
+});
+
+describe("messages", () => {
+  it("match the spec wording", () => {
+    expect(deleteMessage("Guinness")).toBe("Eliminare «Guinness»? Potrai ripristinarla dallo Storico.");
+    expect(restoreMessage("Eliminata tappa «X»")).toBe("Ripristinare la versione precedente a «Eliminata tappa «X»»?");
+  });
+});
+
+describe("reorder helpers", () => {
+  it("sameOrder", () => {
+    expect(sameOrder(["a", "b"], ["a", "b"])).toBe(true);
+    expect(sameOrder(["a", "b"], ["b", "a"])).toBe(false);
+    expect(sameOrder(["a"], ["a", "b"])).toBe(false);
+  });
+  it("moveToDayIds appends the stop to the target day's list", () => {
+    const days = [
+      { id: "d2", stops: [{ id: "a" }, { id: "b" }] },
+      { id: "d3", stops: [{ id: "c" }] },
+    ];
+    expect(moveToDayIds(days, "d3", "a")).toEqual(["c", "a"]);
+    expect(moveToDayIds(days, "d3", "c")).toEqual(["c"]);
+  });
+});
+
+describe("diary", () => {
+  const stop = (id: string) => ({ id, title: id });
+  const trip = {
+    days: [
+      { id: "d1", date: "2026-05-01", title: "Uno", stops: [stop("a"), stop("b")] },
+      { id: "d2", date: "2026-05-02", title: "Due", stops: [stop("c")] },
+    ],
+    checks: [{ stopId: "a", doneAt: "x", doneBy: "antonio" }],
+    notes: [
+      { id: "n1", stopId: "a", author: "antonio", body: "ok", createdAt: "1" },
+      { id: "n2", stopId: "b", author: "francesca", body: "nota su non spuntata", createdAt: "2" },
+      { id: "n3", stopId: null, author: "antonio", body: "viaggio", createdAt: "3" },
+    ],
+  } as unknown as TripDoc;
+  it("lists checked or annotated stops per day, skipping empty days", () => {
+    const d = diaryDays(trip);
+    expect(d.map((x) => x.day.id)).toEqual(["d1"]);
+    expect(d[0]!.entries.map((e) => [e.stop.id, e.done, e.notes.length])).toEqual([
+      ["a", true, 1],
+      ["b", false, 1],
+    ]);
+  });
+  it("stopNotes filters by stop, oldest first", () => {
+    expect(stopNotes(trip.notes, "a").map((n) => n.id)).toEqual(["n1"]);
+    expect(stopNotes(trip.notes, null).map((n) => n.id)).toEqual(["n3"]);
+  });
+});

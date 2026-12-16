@@ -17,11 +17,17 @@
   import GuideHistory from "./GuideHistory.svelte";
   import GuideTips from "./GuideTips.svelte";
   import InfoView from "./InfoView.svelte";
+  import DiaryView from "./DiaryView.svelte";
+  import HistoryView from "./HistoryView.svelte";
+  import type { UserInfo } from "../lib/editing.js";
 
   let { tripId, section }: { tripId: string; section: string } = $props();
 
   let trip = $state(null as TripDoc | null);
   let error = $state("");
+  let users = $state([] as UserInfo[]);
+  // Bumped after every successful refresh so the history list reloads.
+  let version = $state(0);
   let drawerOpen = $state(false);
   let lightbox = $state(null as { src: string; caption: string } | null);
   let focusStop = $state(null as string | null);
@@ -29,7 +35,14 @@
 
   onMount(() => {
     load();
+    api.users().then((u) => (users = u), (e) => console.error("users failed", e));
   });
+
+  /** Single source of truth: re-read the trip doc after any write. */
+  async function refresh() {
+    trip = await api.trip(tripId);
+    version++;
+  }
 
   async function load() {
     error = "";
@@ -154,7 +167,7 @@
     <main onclick={onMainClick}>
       {#if day}
         {#key day.id}
-          <DayView {day} homeBase={trip.homeBase} checks={trip.checks} {focusStop} ontoggle={toggleCheck} />
+          <DayView {tripId} days={trip.days} notes={trip.notes} {users} {day} homeBase={trip.homeBase} checks={trip.checks} {focusStop} ontoggle={toggleCheck} onchanged={refresh} onerror={showToast} />
         {/key}
       {:else if section === "food"}
         <GuideFood guide={trip.guide} />
@@ -166,6 +179,10 @@
         <GuideTips guide={trip.guide} />
       {:else if section === "info"}
         <InfoView {trip} />
+      {:else if section === "diary"}
+        <DiaryView {trip} {users} />
+      {:else if section === "history-log"}
+        <HistoryView {tripId} {users} {version} onchanged={refresh} />
       {:else}
         <div class="section-head"><h2>{GUIDE_LONG[section] ?? "Sezione"}</h2></div>
         <p class="empty-note">In arrivo</p>

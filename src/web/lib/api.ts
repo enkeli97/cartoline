@@ -44,6 +44,7 @@ const trip = (id: string) => `/api/trips/${e(id)}`;
 
 export const api = {
   me: () => request<{ id: string; name: string }>("GET", "/api/me"),
+  users: () => request<{ id: string; name: string }[]>("GET", "/api/users"),
   trips: () => request<TripSummary[]>("GET", "/api/trips"),
   trip: (id: string) => request<TripDoc>("GET", trip(id)),
   revisions: (id: string) => request<RevisionInfo[]>("GET", `${trip(id)}/revisions`),

@@ -212,3 +212,15 @@ describe("write api", () => {
     expect((await send("PUT", `/api/trips/nope/checks/${s.id}`, { done: false })).status).toBe(404);
   });
 });
+
+describe("users api", () => {
+  it("lists id and name only", async () => {
+    upsertUser(db, { id: "francesca", name: "Francesca", tailscaleLogin: "f@example.com" });
+    const res = await send("GET", "/api/users");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([
+      { id: "antonio", name: "Antonio" },
+      { id: "francesca", name: "Francesca" },
+    ]);
+  });
+});

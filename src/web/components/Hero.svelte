@@ -8,7 +8,7 @@
 <section class="hero">
   <div class="hero-inner">
     <div class="hero-eyebrow">{trip.theme.eyebrow}</div>
-    <h1>{trip.title}</h1>
+    <h1>{trip.status === "done" ? "Diario di viaggio" : trip.title}</h1>
     {#if trip.intro}<p class="hero-meta">{@html renderRichText(trip.intro)}</p>{/if}
     <div class="progress-wrap">
       <span>Tappe: {done} / {total}</span>
