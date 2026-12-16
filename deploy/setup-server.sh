@@ -11,7 +11,8 @@ usage() {
 Uso: bash deploy/setup-server.sh --public-url https://<host>.<tailnet>.ts.net [--apply]
 
 Prepara il server: utente di sistema viaggi, cartelle /opt/viaggi (codice),
-/var/lib/viaggi (database e backup), /etc/viaggi/env (solo se manca), il comando
+/media/hdd-data/viaggi (database e backup, l'utente viaggi entra nel gruppo
+hdd-data), /etc/viaggi/env (solo se manca), il comando
 /usr/local/sbin/viaggi-admin e l'unità systemd viaggi.service (abilitata, non avviata). Si può rilanciare senza danni.
 Senza --apply mostra soltanto i comandi.
 HELP
@@ -44,7 +45,13 @@ else
 fi
 
 run install -d -o "$owner" -g "$owner" -m 755 "$APP_ROOT" "$RELEASES_DIR"
-run install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 700 "$DATA_DIR" "$BACKUP_DIR"
+# exFAT: owners and modes come from the mount options, so no chown/chmod here.
+if ! grep -q "^$DATA_GROUP:" /etc/group || ! ls "$DATA_MOUNT/" >/dev/null 2>&1; then
+  msg="serve $DATA_MOUNT montato con il gruppo $DATA_GROUP."
+  if [[ "$APPLY" == 1 ]]; then die "$msg"; else info "Attenzione: $msg"; fi
+fi
+run usermod -aG "$DATA_GROUP" "$SERVICE_USER"
+run mkdir -p "$DATA_DIR" "$BACKUP_DIR"
 run install -d -o root -g "$SERVICE_USER" -m 750 "$ENV_DIR"
 
 if [[ -e "$ENV_FILE" ]]; then

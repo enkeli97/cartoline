@@ -23,6 +23,25 @@ echo "OK    Node $(node -v)"
 sqlite_version=$(node -e 'const D = require("better-sqlite3"); const db = new D(":memory:"); console.log(db.prepare("select sqlite_version() as v").get().v); db.close();')
 echo "OK    better-sqlite3 caricato, SQLite $sqlite_version"
 
+# WAL needs shared memory and locks on the data disk (exFAT): try it there.
+data_dir=/media/hdd-data/viaggi
+if [[ -w "$data_dir" ]]; then
+  probe="$data_dir/.verify-wal-$$.db"
+  node -e '
+const D = require("better-sqlite3");
+const db = new D(process.argv[1]);
+if (db.pragma("journal_mode = WAL", { simple: true }) !== "wal") throw new Error("WAL non attivo");
+db.exec("create table t (x); insert into t values (1);");
+const r = new D(process.argv[1], { readonly: true });
+if (r.prepare("select x from t").get().x !== 1) throw new Error("lettura fallita");
+r.close(); db.close();
+' "$probe"
+  rm -f "$probe" "$probe-wal" "$probe-shm"
+  echo "OK    SQLite in modalità WAL funziona su $data_dir"
+else
+  echo "WARN  $data_dir non scrivibile da $(id -un): prova WAL saltata"
+fi
+
 others=$(find node_modules -name '*.node' -type f | grep -v '^node_modules/better-sqlite3/' || true)
 if [[ -n "$others" ]]; then
   echo "Errore: moduli nativi non ammessi:" >&2

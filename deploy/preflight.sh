@@ -70,6 +70,24 @@ else
   fail "Tailscale non installato"
 fi
 
+# Data disk: the database lives on the exFAT HDD (automounted).
+ls /media/hdd-data/ >/dev/null 2>&1 || true # triggers the automount
+if [[ "$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null | tail -1)" == exfat ]]; then
+  ok "/media/hdd-data montato: $(findmnt -no OPTIONS /media/hdd-data | grep -o 'gid=[0-9]*,fmask=[0-9]*,dmask=[0-9]*')"
+else
+  fail "/media/hdd-data non montato"
+fi
+if getent group hdd-data >/dev/null; then
+  ok "Gruppo hdd-data: $(getent group hdd-data | cut -d: -f4)"
+  if [[ " $(id -nG viaggi 2>/dev/null || true) " == *" hdd-data "* ]]; then
+    ok "viaggi è nel gruppo hdd-data"
+  else
+    warn "viaggi non è nel gruppo hdd-data (deploy/setup-server.sh)"
+  fi
+else
+  fail "Gruppo hdd-data assente"
+fi
+
 # Ports: free, or held by node (ours).
 for port in 3000 3001 443 8443; do
   line=$(ss -ltnH "sport = :$port" 2>/dev/null || true)
@@ -78,7 +96,7 @@ done
 
 # Viaggi user, directories and files (modes only)
 if id viaggi >/dev/null 2>&1; then ok "Utente viaggi: $(id viaggi)"; else warn "Utente viaggi assente (deploy/setup-server.sh)"; fi
-for path in /opt/viaggi /opt/viaggi/releases /opt/viaggi/current /etc/viaggi /etc/viaggi/env /var/lib/viaggi /usr/local/sbin/viaggi-admin /etc/systemd/system/viaggi.service; do
+for path in /opt/viaggi /opt/viaggi/releases /opt/viaggi/current /etc/viaggi /etc/viaggi/env /media/hdd-data/viaggi /media/hdd-data/viaggi/backups /usr/local/sbin/viaggi-admin /etc/systemd/system/viaggi.service; do
   if [[ -e "$path" || -L "$path" ]]; then
     ok "$(stat -c '%A %U:%G' "$path") $path"
   elif [[ -d "$(dirname "$path")" && ! -x "$(dirname "$path")" ]]; then

@@ -143,27 +143,29 @@ describe("deploy/ systemd unit and env", () => {
     expect(unit).toMatch(/^UMask=0077$/m);
     expect(unit).toMatch(/^MemoryMax=512M$/m);
     expect(unit).toMatch(/^CPUWeight=50$/m);
-    expect(unit).toMatch(/^ReadWritePaths=\/var\/lib\/viaggi$/m);
+    expect(unit).toMatch(/^ReadWritePaths=\/media\/hdd-data\/viaggi$/m);
+    expect(unit).toMatch(/^RequiresMountsFor=\/media\/hdd-data\/viaggi$/m);
+    expect(unit).toMatch(/^SupplementaryGroups=hdd-data$/m);
     expect(unit).toMatch(/^ProtectSystem=strict$/m);
     expect(unit).not.toMatch(/DEV_USER/);
     expect(unit).not.toMatch(/^Environment=/m);
-    expect(unit).not.toMatch(/hdd-data/);
   });
 
-  it("env.example has NODE_ENV=production, the DB in /var/lib/viaggi and no DEV_USER", () => {
+  it("env.example has NODE_ENV=production, the DB on the HDD and no DEV_USER", () => {
     const env = read("env.example");
     expect(env).toMatch(/^NODE_ENV=production$/m);
-    expect(env).toMatch(/^VIAGGI_DB=\/var\/lib\/viaggi\/viaggi\.db$/m);
+    expect(env).toMatch(/^VIAGGI_DB=\/media\/hdd-data\/viaggi\/viaggi\.db$/m);
     expect(env).toMatch(/^PORT=3000$/m);
     expect(env).toMatch(/^MCP_PORT=3001$/m);
     expect(env).toMatch(/^VIAGGI_OAUTH_REDIRECTS=https:\/\/claude\.ai\/api\/mcp\/auth_callback$/m);
     expect(env).not.toMatch(/DEV_USER/);
   });
 
-  it("no script writes to the shared HDD", () => {
+  it("on the exFAT HDD the scripts never chown or chmod: access comes from the mount options", () => {
     for (const file of shellScripts()) {
       for (const line of codeLines(read(file))) {
-        expect(line, `${file}: ${line}`).not.toMatch(/\/media\/hdd-data/);
+        if (/hdd-data|DATA_DIR|BACKUP_DIR/.test(line))
+          expect(line, `${file}: ${line}`).not.toMatch(/\b(chown|chmod|install\s+-d)\b/);
       }
     }
   });

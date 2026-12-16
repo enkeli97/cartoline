@@ -2,6 +2,8 @@
 [Unit]
 Description=Viaggi (web app e server MCP)
 After=network-online.target tailscaled.service
+# Never start against an empty database when the HDD is missing (it uses x-systemd.automount).
+RequiresMountsFor=/media/hdd-data/viaggi
 Wants=network-online.target
 
 [Service]
@@ -15,10 +17,12 @@ Restart=on-failure
 RestartSec=5
 UMask=0077
 
-# Data: /var/lib/viaggi (database and pre-deploy backups), owned by viaggi, mode 700.
-StateDirectory=viaggi
-StateDirectoryMode=0700
-ReadWritePaths=/var/lib/viaggi
+# Data: /media/hdd-data/viaggi (database and backups), on the shared exFAT HDD
+# (Antonio, 2026-12-17). exFAT has no per-file owners or modes: access comes from
+# the mount options (gid hdd-data, fmask/dmask 0002), so viaggi joins that group.
+# UMask has no effect there; it still covers anything written elsewhere.
+SupplementaryGroups=hdd-data
+ReadWritePaths=/media/hdd-data/viaggi
 
 # Sandbox. No MemoryDenyWriteExecute: V8's JIT needs writable executable memory.
 NoNewPrivileges=yes

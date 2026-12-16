@@ -7,7 +7,7 @@ set -euo pipefail
 
 readonly ENV_FILE=/etc/viaggi/env
 readonly CURRENT_LINK=/opt/viaggi/current
-readonly BACKUP_DIR=/var/lib/viaggi/backups
+readonly BACKUP_DIR=/media/hdd-data/viaggi/backups
 
 die() {
   printf 'Errore: %s\n' "$*" >&2
@@ -23,7 +23,7 @@ Comandi (eseguiti come utente viaggi, con /etc/viaggi/env):
   set-login --user <id> --login <login Tailscale>
   import-dublino                    importa la guida di Dublino
   oauth-revoke --user <id> [--client <id>]
-  db-backup                         backup in /var/lib/viaggi/backups
+  db-backup                         backup in /media/hdd-data/viaggi/backups
 HELP
 }
 
@@ -54,7 +54,7 @@ if [[ "$cmd" == db-backup ]]; then
   extra=(--out "$BACKUP_DIR/pre-deploy-$(date +%Y%m%d-%H%M%S).db")
 fi
 
-umask 077 # backups and any new DB file: owner only, like the service (UMask=0077)
+umask 077 # no effect on the exFAT HDD (mount options decide), kept for anything else
 cd "$CURRENT_LINK"
 exec runuser -u viaggi -- env -i PATH=/usr/bin:/bin NODE_ENV="${node_env:-production}" VIAGGI_DB="$db" \
   node "dist/node/$script" --db "$db" "${extra[@]}" "$@"
