@@ -1,0 +1,16 @@
+---
+paths:
+  - "src/shared/trip.ts"
+  - "src/server/db/**"
+  - "src/server/trips/**"
+  - "drizzle/**"
+  - "scripts/import-dublino/**"
+---
+# Trip schema, database and revisions
+
+- **Revisions** store full plan snapshots (trip, days, stops, places, guide entries, bookings), never checks or notes, and are never pruned. Restoring revision N returns the plan to its state before N; checks and notes are never deleted by a restore.
+- **Old snapshots stay restorable.** A new field in `TripPlan` is optional, or the change comes with a snapshot upgrade step applied when a snapshot is parsed. Add a test that a snapshot without the new field still parses and restores.
+- **Ids** are global primary keys, `<trip-slug>-<random>`, never reused (Plan 1 handoff).
+- **Database changes** go only through a drizzle-kit migration in `drizzle/`. Run the `data-migration-reviewer` agent on any change to these paths.
+- **Writes** happen in an immediate transaction (`inTx`); `savePlan` is internal to the store.
+- **Import.** The Dublin importer converts legacy inline HTML to the rich-text subset only in rich-text fields; plain fields get tags stripped and entities decoded.

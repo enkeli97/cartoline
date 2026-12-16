@@ -1,0 +1,31 @@
+# Known issues
+
+Behaviour that is still to be decided or completed. Each entry says where the code is and which issue tracks it. The paths refer to `main` after Plan 2 and Plan 3 are merged.
+
+## To decide
+
+### Stops that end after midnight
+The MCP tools refuse a stop whose end time is before its start time (`checkTimes` in `src/server/mcp/tools/common.ts`), and the shared schema refuses it too (`src/shared/trip.ts`). A night out from 22:00 to 01:00 cannot be entered today. Options: an explicit "overnight" flag on the stop, or accept end < start as the next day.
+
+### MCP overview near the 4 KB budget
+`get_trip_overview` (`src/server/mcp/tools/read.ts`) is about 3.85 KB for a trip created through MCP with Dublin density (3 days, 20 stops, 8 bookings). A longer trip goes over 4 KB. Options: page the overview by day range, or shorten fields further. Tracked in #30.
+
+### Notes and checks of deleted stops
+Deleting a stop (web API `deleteStop` in `src/server/trips/edits.ts`, MCP `delete_stop` and `delete_day` with `force`) keeps its notes and checks, which then point to no stop. This is deliberate, so that a restore brings the stop back with its checks and notes, but the diary shows notes of stops that no longer exist. Tracked in #30.
+
+## Known limits
+
+### Map tiles offline
+Map tiles come from OpenStreetMap (`src/web/lib/map-tiles.ts`); CARTO basemaps now need an API key. The OpenStreetMap tile policy forbids bulk prefetching, so offline support (#27) can only cache tiles already viewed.
+
+### English prefix on MCP validation errors
+When the MCP SDK rejects tool arguments, the message starts with "MCP error -32602: Input validation error:", in English; the detail after it is Italian (`z.config(z.locales.it())` in `src/server/mcp/server.ts`). Claude rephrases these errors, so users rarely see them. Tracked in #30.
+
+### Restored snapshots skip the MCP URL checks
+`gmapsUrl` must be http(s) when written through MCP (`src/server/mcp/tools/common.ts`), but `revertToRevision` parses snapshots only with `TripPlan`, where it is any string. The web app shows a link only for http(s) URLs (`safeHttpUrl`), so nothing unsafe is rendered. Tracked in #22.
+
+### Rapid repeated check toggles
+Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
+
+### "Dove sono" needs HTTPS
+Geolocation works only in a secure context, so the "Dove sono" map button works when the app is served over `tailscale serve` HTTPS (port 8443), never over plain http. Tracked in #25.
