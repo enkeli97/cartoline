@@ -5,7 +5,7 @@ export function renderRichText(text: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
-    .replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(?=\S)([^*\n]*?\S)\*/g, "<em>$1</em>")
     .replace(/\n/g, "<br>");
 }

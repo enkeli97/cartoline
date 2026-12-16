@@ -11,4 +11,16 @@ describe("renderRichText", () => {
   it("leaves unmatched asterisks as text", () => {
     expect(renderRichText("5 * 3 and *open")).toBe("5 * 3 and *open");
   });
+  it("nests italic inside bold", () => {
+    expect(renderRichText("**a *b* c**")).toBe("<strong>a <em>b</em> c</strong>");
+  });
+  it("nests bold inside italic", () => {
+    expect(renderRichText("*a **b** c*")).toBe("<em>a <strong>b</strong> c</em>");
+  });
+  it("keeps two separate bold runs apart", () => {
+    expect(renderRichText("**a** e **b**")).toBe("<strong>a</strong> e <strong>b</strong>");
+  });
+  it("still escapes html inside nested markup", () => {
+    expect(renderRichText("**a *<b>* c**")).toBe("<strong>a <em>&lt;b&gt;</em> c</strong>");
+  });
 });
