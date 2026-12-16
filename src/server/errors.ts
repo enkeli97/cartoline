@@ -1,0 +1,23 @@
+/** Typed errors; messages are Italian and safe to show to users. */
+export class NotFoundError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotFoundError";
+  }
+}
+
+export class ConflictError extends Error {
+  ids: string[];
+  constructor(message: string, ids: string[] = []) {
+    super(message);
+    this.name = "ConflictError";
+    this.ids = ids;
+  }
+}
+
+export class BadRequestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BadRequestError";
+  }
+}

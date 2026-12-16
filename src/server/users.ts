@@ -1,6 +1,7 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "./db/index.js";
 import { users } from "./db/schema.js";
+import { ConflictError, NotFoundError } from "./errors.js";
 
 export type User = { id: string; name: string; tailscaleLogin: string };
 
@@ -20,4 +21,12 @@ export function listUsers(db: Db): User[] {
     .from(users)
     .orderBy(users.id)
     .all();
+}
+
+export function setTailscaleLogin(db: Db, userId: string, login: string): void {
+  if (!db.select({ id: users.id }).from(users).where(eq(users.id, userId)).get())
+    throw new NotFoundError("Utente non trovato");
+  const holder = db.select({ id: users.id }).from(users).where(eq(users.tailscaleLogin, login)).get();
+  if (holder && holder.id !== userId) throw new ConflictError("Login già assegnato a un altro utente", [holder.id]);
+  db.update(users).set({ tailscaleLogin: login }).where(eq(users.id, userId)).run();
 }

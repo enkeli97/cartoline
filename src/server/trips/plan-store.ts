@@ -1,17 +1,47 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/index.js";
 import { bookings, days, guideEntries, places, stops, trips } from "../db/schema.js";
 import { TripPlan } from "../../shared/trip.js";
+import { ConflictError } from "../errors.js";
 
 /** Run fn inside the current transaction if one is open, else in a new one. Synchronous. */
 export function inTx<T>(db: Db, fn: () => T): T {
   if (db.$client.inTransaction) return fn();
-  return db.transaction(() => fn());
+  return db.transaction(() => fn(), { behavior: "immediate" });
+}
+
+/** Ids of the plan's children that already belong to a different trip (ids are global PKs). */
+function foreignIds(db: Db, plan: TripPlan): string[] {
+  const found: string[] = [];
+  const check = (ids: string[], q: (chunk: string[]) => Array<{ id: string }>) => {
+    for (let i = 0; i < ids.length; i += 500) for (const r of q(ids.slice(i, i + 500))) found.push(r.id);
+  };
+  const dayIds = plan.days.map((d) => d.id);
+  const stopIds = plan.days.flatMap((d) => d.stops.map((s) => s.id));
+  const placeIds = plan.days.flatMap((d) => d.stops.flatMap((s) => s.places.map((p) => p.id)));
+  check(dayIds, (c) =>
+    db.select({ id: days.id }).from(days).where(and(inArray(days.id, c), ne(days.tripId, plan.id))).all());
+  check(stopIds, (c) =>
+    db.select({ id: stops.id }).from(stops).innerJoin(days, eq(stops.dayId, days.id))
+      .where(and(inArray(stops.id, c), ne(days.tripId, plan.id))).all());
+  check(placeIds, (c) =>
+    db.select({ id: places.id }).from(places).innerJoin(stops, eq(places.stopId, stops.id))
+      .innerJoin(days, eq(stops.dayId, days.id)).where(and(inArray(places.id, c), ne(days.tripId, plan.id))).all());
+  check(plan.guide.map((g) => g.id), (c) =>
+    db.select({ id: guideEntries.id }).from(guideEntries)
+      .where(and(inArray(guideEntries.id, c), ne(guideEntries.tripId, plan.id))).all());
+  check(plan.bookings.map((b) => b.id), (c) =>
+    db.select({ id: bookings.id }).from(bookings)
+      .where(and(inArray(bookings.id, c), ne(bookings.tripId, plan.id))).all());
+  return [...new Set(found)];
 }
 
 export function savePlan(db: Db, input: TripPlan): void {
   const plan = TripPlan.parse(input);
   inTx(db, () => {
+    const clash = foreignIds(db, plan);
+    if (clash.length > 0)
+      throw new ConflictError(`Identificativi già usati da un altro viaggio: ${clash.join(", ")}`, clash);
     const now = new Date().toISOString();
     const row = {
       slug: plan.slug,

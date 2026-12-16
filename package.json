@@ -8,7 +8,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "import:dublino": "tsx scripts/import-dublino/main.ts"
+    "import:dublino": "tsx scripts/import-dublino/main.ts",
+    "user:set-login": "tsx scripts/user-set-login.ts"
   },
   "repository": {
     "type": "git",
