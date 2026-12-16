@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, openDb, type Db } from "../../../src/server/db/index.js";
 import { createWebApp } from "../../../src/server/http/app.js";
 import { upsertUser } from "../../../src/server/users.js";
+import { changePlan } from "../../../src/server/trips/revisions.js";
 import { runImport } from "../../../scripts/import-dublino/main.js";
 
 const H = { "Tailscale-User-Login": "antonio@example.com" };
@@ -50,10 +51,11 @@ describe("read api", () => {
   });
 
   it("revisions newest first", async () => {
+    changePlan(db, "dublino-2026", "antonio", "Seconda", (p) => ({ ...p, title: `${p.title}!` }));
     const res = await createWebApp(db, { env: {} }).request("/api/trips/dublino-2026/revisions", { headers: H });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toHaveLength(1);
+    expect(body).toHaveLength(2);
     const ids = body.map((r: { id: number }) => r.id);
     expect(ids).toEqual([...ids].sort((a, b) => b - a));
   });
