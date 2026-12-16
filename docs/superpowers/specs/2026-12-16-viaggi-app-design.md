@@ -117,7 +117,7 @@ Screens (Italian):
 - **Diario**: per stop, notes from both users and the LLM; on past trips the whole trip reads as a diary (checked stops + notes).
 - **Storico**: the trip's revisions with summary, actor, time and a "Ripristina" button.
 
-Look: carry over the Dublin page's editorial style (Fraunces / DM Sans / IBM Plex Mono, cards, sheet modal); colours come from `trips.theme`, so each trip has its own palette. The Irish tricolour and shamrock become Dublin's theme, not the app's.
+Every trip always has its own place-specific theme (colours, flag/local-palette stripe, motif icon, display font, paper tint), chosen when the trip is created (by Claude via MCP or by hand); see plan 2 Task 9. Look: carry over the Dublin page's editorial style (Fraunces / DM Sans / IBM Plex Mono, cards, sheet modal); colours come from `trips.theme`, so each trip has its own palette. The Irish tricolour and shamrock become Dublin's theme, not the app's.
 
 Editing in the web app is minimal by design: checkmarks, notes, reorder stops by drag, edit a stop's time/title, delete a stop, restore a revision. Content writing (new trips, history, curiosities) is the LLM's job via MCP.
 
