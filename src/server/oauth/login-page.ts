@@ -5,7 +5,9 @@ export function pageHeaders(redirectUris: string[]): Record<string, string> {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
     "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${origins.join(" ")}; frame-ancestors 'none'`,
-    "Referrer-Policy": "no-referrer",
+    // same-origin, not no-referrer: under no-referrer browsers post the form with `Origin: null`,
+    // which the public listener's Origin guard refuses. Cross-origin redirects still get no referrer.
+    "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
   };

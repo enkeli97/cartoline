@@ -97,10 +97,7 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
       return json(403, "Host non consentito");
     }
     const origin = c.req.header("origin");
-    // The login page is served with Referrer-Policy: no-referrer, so browsers post its form with
-    // `Origin: null`. Accepted only there; the form is bound to an unguessable request_id.
-    const loginForm = origin === "null" && c.req.method === "POST" && c.req.path === "/oauth/authorize";
-    if (origin !== undefined && !loginForm && !originAllowed(origin, origins, loopbackOrigins)) {
+    if (origin !== undefined && !originAllowed(origin, origins, loopbackOrigins)) {
       securityLog("host_rejected", { reason: "origin" });
       return json(403, "Origine non consentita");
     }
@@ -129,7 +126,7 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
     "/mcp",
     // Auth first: nothing of the body is read for unauthenticated requests.
     async (c, next) => {
-      // Dev actor (never in production, Task 2 rules); otherwise only a bearer token.
+      // The dev actor is checked first only outside production: resolveActor returns null in production.
       const actor = resolveActor(db, env(), new URL(c.req.url), c.req.raw.headers);
       if (actor) {
         c.set("actor", actor);

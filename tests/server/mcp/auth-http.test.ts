@@ -172,10 +172,32 @@ describe("bearer auth on /mcp", () => {
     const blocked = await post(a, bearer("nope"));
     expect(blocked.status).toBe(429);
     expect(await blocked.json()).toEqual({ error: "Troppe richieste" });
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await post(a, {})).status).toBe(429);
     // another IP still gets the normal 401 challenge
     await expect401(await post(a, { ...bearer("nope"), "X-Forwarded-For": "198.51.100.1" }), INVALID_HEADER);
     t += 60_001;
     expect((await post(a, bearer("nope"))).status).toBe(401);
+  });
+
+  it("a valid token passes from an IP over the failure limit", async () => {
+    const a = app();
+    for (let i = 0; i < 61; i++) await post(a, bearer("nope"));
+    expect((await post(a, bearer("nope"))).status).toBe(429);
+    expect((await post(a, bearer(token()))).status).toBe(200);
+    expect((await post(a, bearer("nope"))).status).toBe(429);
+  });
+
+  it("logs rate_limited once when an IP is throttled", async () => {
+    const warn = vi.mocked(console.warn);
+    const a = app();
+    const limited = () => warn.mock.calls.map((c) => JSON.parse(c[0] as string)).filter((l) => l.event === "rate_limited");
+    for (let i = 0; i < 60; i++) await post(a, bearer("nope"));
+    expect(limited()).toEqual([]);
+    await post(a, bearer("nope"));
+    expect(limited()).toEqual([{ event: "rate_limited", ip: "203.0.113.7", reason: "mcp_auth" }]);
+    for (let i = 0; i < 5; i++) await post(a, bearer("nope"));
+    expect(limited()).toHaveLength(1);
   });
 
   it("errors answer a generic Italian message", async () => {
@@ -221,15 +243,18 @@ describe("oauth routes on the public listener", () => {
     expect(res.status).toBe(403);
   });
 
-  it("the login form post (Origin: null under no-referrer) reaches /oauth/authorize, but not /mcp", async () => {
+  it("POST /oauth/authorize needs the public origin: Origin null is refused", async () => {
     const a = app();
-    const login = await a.request(`${PUB}/oauth/authorize`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: "null", ...XFF },
-      body: "request_id=unknown",
-    });
-    expect(login.status).toBe(400); // reached the handler: expired request page
-    expect(await login.text()).toContain("La richiesta è scaduta");
+    const send = (origin: string) =>
+      a.request(`${PUB}/oauth/authorize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: origin, ...XFF },
+        body: "request_id=unknown",
+      });
+    expect((await send("null")).status).toBe(403);
+    const ok = await send(PUB);
+    expect(ok.status).toBe(400); // reached the handler: expired request page
+    expect(await ok.text()).toContain("La richiesta è scaduta");
     expect((await post(a, { ...bearer(token()), Origin: "null" })).status).toBe(403);
   });
 
