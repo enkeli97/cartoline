@@ -18,6 +18,8 @@ export function createWebApp(db: Db, opts: WebAppOptions = {}): Hono<AppEnv> {
 
   if (opts.staticDir) mountStatic(app, opts.staticDir);
 
+  app.notFound((c) => c.json({ error: "Risorsa non trovata" }, 404));
+
   app.onError((err, c) => {
     if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
     if (err instanceof BadRequestError) return c.json({ error: err.message }, 400);

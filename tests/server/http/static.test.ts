@@ -3,14 +3,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../../../src/server/db/index.js";
+import { upsertUser } from "../../../src/server/users.js";
 import { createWebApp } from "../../../src/server/http/app.js";
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), "viaggi-static-"));
+  const parent = mkdtempSync(join(tmpdir(), "viaggi-static-"));
+  writeFileSync(join(parent, "secret.txt"), "TOP-SECRET");
+  const dir = join(parent, "web");
+  mkdirSync(dir);
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>Viaggi</title>");
   mkdirSync(join(dir, "assets"));
   writeFileSync(join(dir, "assets", "app.js"), "console.log(1)");
   const db = openDb(":memory:");
+  upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "antonio@example.com" });
   return createWebApp(db, { staticDir: dir, env: { NODE_ENV: "production" } });
 }
 
@@ -27,6 +32,7 @@ describe("static serving", () => {
     const res = await setup().request("/assets/app.js");
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("console.log(1)");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
   });
   it("keeps /api and /health out of the fallback", async () => {
     const app = setup();
@@ -34,13 +40,16 @@ describe("static serving", () => {
     expect(api.status).toBe(401); // auth runs first, still JSON
     expect(api.headers.get("content-type")).toContain("application/json");
     expect((await app.request("/health")).status).toBe(200);
-    const api404 = await app.request("/api/nope", { headers: { "Tailscale-User-Login": "x" } });
+    const api404 = await app.request("/api/nope", { headers: { "Tailscale-User-Login": "antonio@example.com" } });
+    expect(api404.status).toBe(404);
     expect(api404.headers.get("content-type")).toContain("application/json");
+    expect(await api404.json()).toEqual({ error: "Risorsa non trovata" });
   });
   it("does not fall back for non-GET or path traversal", async () => {
     const app = setup();
     expect((await app.request("/qualcosa", { method: "POST" })).status).toBe(404);
-    const t = await app.request("/..%2f..%2fetc/passwd");
-    expect(await t.text()).not.toContain("root:");
+    for (const p of ["/..%2fsecret.txt", "/%2e%2e/secret.txt", "/../secret.txt", "/assets/..%2f..%2fsecret.txt"]) {
+      expect(await (await app.request(p)).text()).not.toContain("TOP-SECRET");
+    }
   });
 });

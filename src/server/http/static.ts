@@ -44,7 +44,9 @@ export function mountStatic(app: Hono<AppEnv>, staticDir: string): void {
     const file = path === "/" ? null : await readFileIn(root, path);
     if (file) {
       const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
-      return c.body(new Uint8Array(file), 200, { "Content-Type": type });
+      const headers: Record<string, string> = { "Content-Type": type };
+      if (path.startsWith("/assets/")) headers["Cache-Control"] = "public, max-age=31536000, immutable";
+      return c.body(new Uint8Array(file), 200, headers);
     }
     if (extname(path)) return c.notFound(); // missing asset: do not mask with index.html
     const index = await readFileIn(root, "index.html");
