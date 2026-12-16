@@ -2,12 +2,15 @@
 # One-time (idempotent) setup of home-server for Viaggi: service user, directories,
 # env file, systemd unit. Dry run by default; --apply shows the plan, asks, then
 # re-runs itself through sudo. Writes only under /opt/viaggi, /etc/viaggi,
-# /etc/systemd/system/viaggi.service and /media/hdd-data/viaggi. Does not start the service.
+# /etc/systemd/system/viaggi.service, /usr/local/sbin/viaggi-admin and
+# /media/hdd-data/viaggi, and adds viaggi to group hdd-data. Does not start the service.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OWNER=antonio
 DATA_DIR=/media/hdd-data/viaggi
+DATA_GROUP=hdd-data
+ADMIN_BIN=/usr/local/sbin/viaggi-admin
 ENV_FILE=/etc/viaggi/env
 UNIT_FILE=/etc/systemd/system/viaggi.service
 URL_PLACEHOLDER='https://home-server.<tailnet>.ts.net'
@@ -18,9 +21,12 @@ Uso: deploy/setup-server.sh [--apply] --public-url https://home-server.<tailnet>
 
 Prepara home-server (si può rieseguire senza danni):
   - utente di sistema viaggi (senza shell né home);
-  - /media/hdd-data/viaggi e backups/ (viaggi, 700);
+  - utente viaggi nel gruppo hdd-data (accesso all'HDD);
+  - /media/hdd-data/viaggi e backups/: su ext4/xfs/btrfs di viaggi con permessi 700;
+    su exFAT i permessi li decidono le opzioni di montaggio (gruppo hdd-data);
   - /opt/viaggi e /opt/viaggi/releases (antonio, 755);
   - /etc/viaggi/env da deploy/env.example (root:viaggi, 640), solo se manca;
+  - /usr/local/sbin/viaggi-admin (root, 755): la copia che root esegue;
   - /etc/systemd/system/viaggi.service, daemon-reload, enable (non lo avvia).
 Senza --apply mostra soltanto i comandi ([dry-run]).
 Con --apply mostra il piano, chiede conferma e si riavvia con sudo.
@@ -77,14 +83,23 @@ elif [[ ! "$PUBLIC_URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]; then
   echo "Errore: --public-url deve essere https://<host>.<tailnet>.ts.net, senza percorso né / finale." >&2
   exit 2
 fi
+ls /media/hdd-data/ >/dev/null 2>&1 || true # triggers the automount
 mountpoint -q /media/hdd-data 2>/dev/null || guard "/media/hdd-data non è montato"
-# Modes 700/600 protect the DB only on a POSIX file system.
-fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null || true)
+# With x-systemd.automount findmnt lists the autofs entry too: take the real file system.
+fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null | grep -vx autofs | tail -1 || true)
 case "$fstype" in
-  ext4 | xfs | btrfs) ;;
-  *) guard "/media/hdd-data è '${fstype:-?}': servono ext4, xfs o btrfs" ;;
+  ext4 | xfs | btrfs) POSIX=1 ;;
+  exfat)
+    # Accepted by Antonio (#66): exFAT has no per-file owners or modes.
+    POSIX=0
+    echo "Attenzione: /media/hdd-data è exfat, senza permessi per file. Il database sarà"
+    echo "  leggibile da tutti gli utenti locali, scrivibile dal gruppo $DATA_GROUP e raggiungibile"
+    echo "  dalle condivisioni Samba che includono il disco (rischio accettato, #66)."
+    ;;
+  *) POSIX=1; guard "/media/hdd-data è '${fstype:-?}': servono ext4, xfs, btrfs o exfat" ;;
 esac
-for f in viaggi.service env.example; do
+getent group "$DATA_GROUP" >/dev/null 2>&1 || guard "manca il gruppo $DATA_GROUP (opzioni di montaggio di /media/hdd-data)"
+for f in viaggi.service env.example viaggi-admin.sh; do
   [[ -f "$SCRIPT_DIR/$f" ]] || { echo "Errore: manca $SCRIPT_DIR/$f" >&2; exit 1; }
 done
 
@@ -94,7 +109,13 @@ plan() {
   else
     run useradd --system --user-group --no-create-home --shell /usr/sbin/nologin viaggi
   fi
-  run install -d -o viaggi -g viaggi -m 700 "$DATA_DIR" "$DATA_DIR/backups"
+  run usermod -aG "$DATA_GROUP" viaggi
+  if [[ "$POSIX" -eq 1 ]]; then
+    run install -d -o viaggi -g viaggi -m 700 "$DATA_DIR" "$DATA_DIR/backups"
+  else
+    # exFAT: chown/chmod are not possible; owner and modes come from the mount options.
+    run mkdir -p "$DATA_DIR" "$DATA_DIR/backups"
+  fi
   run install -d -o "$OWNER" -g "$OWNER" -m 755 /opt/viaggi /opt/viaggi/releases
   run install -d -o root -g viaggi -m 750 /etc/viaggi
   if [[ "$(id -u)" -eq 0 && -e "$ENV_FILE" ]]; then
@@ -111,6 +132,9 @@ plan() {
       run install -o root -g viaggi -m 640 "<env.example con l'URL>" "$ENV_FILE"
     fi
   fi
+  # Root runs viaggi-admin (also from deploy.sh): a root-owned copy, never the one in a
+  # release directory, which antonio can write. Re-run this script after changing it.
+  run install -o root -g root -m 755 "$SCRIPT_DIR/viaggi-admin.sh" "$ADMIN_BIN"
   run install -o root -g root -m 644 "$SCRIPT_DIR/viaggi.service" "$UNIT_FILE"
   run systemctl daemon-reload
   run systemctl enable viaggi

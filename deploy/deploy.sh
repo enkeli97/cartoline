@@ -86,23 +86,25 @@ elif [[ ! "$URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]; then
 fi
 HEALTH="$URL:8443/health"
 
+# The service itself is checked on the server (127.0.0.1:3000), so the first deploy works
+# before tailscale serve exists; the tailnet URL is then only reported.
 health() {
   if [[ "$APPLY" -eq 0 ]]; then
-    printf '[dry-run] curl -fsS %s (fino a 30 s)\n' "$HEALTH"
+    printf '[dry-run] ssh %s curl -fsS http://127.0.0.1:3000/health (fino a 30 s), poi curl %s\n' "$REMOTE" "$HEALTH"
     return
   fi
-  local _
-  for _ in $(seq 1 15); do
-    if curl -fsS --max-time 5 "$HEALTH"; then
-      echo
-      echo "Health OK: $HEALTH"
-      return
-    fi
-    sleep 2
-  done
-  echo "Errore: $HEALTH non risponde. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
-  echo "Per tornare indietro: deploy/deploy.sh --rollback --apply" >&2
-  exit 1
+  if ! ssh "$REMOTE" 'for i in $(seq 1 15); do curl -fsS --max-time 5 http://127.0.0.1:3000/health && exit 0; sleep 2; done; exit 1'; then
+    echo "Errore: il servizio non risponde su home-server. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
+    echo "Per tornare indietro: deploy/deploy.sh --rollback --apply" >&2
+    exit 1
+  fi
+  echo
+  echo "Health OK sul server."
+  if curl -fsS --max-time 5 "$HEALTH" >/dev/null; then
+    echo "Health OK anche dalla tailnet: $HEALTH"
+  else
+    echo "Attenzione: $HEALTH non raggiungibile (tailscale serve non ancora attivo? deploy/tailscale.sh up)"
+  fi
 }
 
 # The public URL (funnel :443 -> 3001) must expose only the MCP/OAuth surface.
@@ -171,13 +173,15 @@ run cp -R dist/web dist/node "$STAGE/release/dist/"
 run cp -R drizzle legacy package.json package-lock.json "$STAGE/release/"
 run cp deploy/verify-runtime.sh deploy/viaggi-admin.sh "$STAGE/release/deploy/"
 
-# go-w: the release must not be writable by anyone but antonio (viaggi only reads it).
-run rsync -a --delete --chmod=go-w --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
+run rsync -a --delete --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
 # Install scripts are off for every package; only better-sqlite3 is rebuilt (prebuilt binary).
-run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; bash deploy/verify-runtime.sh"
+# go-w on the server: the release must not be writable by anyone but antonio (viaggi only
+# reads it). Done there because the Mac's openrsync ignores rsync's --chmod.
+run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh"
 
 # Backup (old code, old schema) before current moves, then switch and restart.
-run ssh -t "$REMOTE" "set -e; sudo bash $REL/deploy/viaggi-admin.sh db-backup --pre-deploy $SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
+# viaggi-admin is the root-owned copy installed by setup-server.sh, never the release's own.
+run ssh -t "$REMOTE" "set -e; sudo /usr/local/sbin/viaggi-admin db-backup --pre-deploy $SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
 
 health
 public_surface

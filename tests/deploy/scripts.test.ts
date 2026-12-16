@@ -20,7 +20,7 @@ const SCRIPTS = [
   "viaggi-admin.sh",
 ];
 const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "loopback-guard.sh", "deploy.sh"];
-const STUBS = ["sudo", "systemctl", "tailscale", "useradd", "apt-get", "ssh", "rsync", "npm", "curl", "install", "ln", "chown", "chmod", "nft", "rm"];
+const STUBS = ["sudo", "systemctl", "tailscale", "useradd", "usermod", "apt-get", "ssh", "rsync", "npm", "curl", "install", "ln", "chown", "chmod", "nft", "rm"];
 
 /** Every text file git knows about (tracked or new and not ignored). */
 function repoFiles(): string[] {
@@ -106,6 +106,8 @@ describe("systemd unit and env file", () => {
     expect(d).toContain("ProtectSystem=strict");
     expect(d).toContain("ReadWritePaths=/media/hdd-data/viaggi");
     expect(d).toContain("RequiresMountsFor=/media/hdd-data/viaggi");
+    // The HDD is exFAT with gid hdd-data: the group is the only way in (#66).
+    expect(d).toContain("SupplementaryGroups=hdd-data");
     expect(d).toContain("Restart=on-failure");
     expect(d).toContain("ConditionPathExists=/opt/viaggi/current/dist/node/src/server/main.js");
     for (const x of [
@@ -353,13 +355,45 @@ describe("scripts", () => {
     expect(s).toMatch(/run rm -rf dist\nrun npm run build:all/);
     expect(codeLines(s).join("\n")).not.toMatch(/drizzle-kit|git pull/);
     // The switch step backs up first, then moves current, then restarts.
-    const step = codeLines(s).find((l) => l.includes("viaggi-admin.sh db-backup"))!;
+    // Root runs the root-owned copy installed by setup-server.sh, never the release's own (#66).
+    expect(codeLines(s).join("\n")).not.toMatch(/sudo bash \$REL\/deploy\/viaggi-admin/);
+    const step = codeLines(s).find((l) => l.includes("sudo /usr/local/sbin/viaggi-admin db-backup"))!;
     expect(step).toBeDefined();
-    const backup = step.indexOf("viaggi-admin.sh db-backup");
+    const backup = step.indexOf("viaggi-admin db-backup");
     const link = step.indexOf("ln -sfn");
     const restart = step.indexOf("systemctl restart viaggi");
     expect(link).toBeGreaterThan(backup);
     expect(restart).toBeGreaterThan(link);
+  });
+
+  it("setup-server.sh installs viaggi-admin root-owned and never chowns or chmods on exFAT", () => {
+    const s = read("setup-server.sh");
+    expect(s).toMatch(/run install -o root -g root -m 755 "\$SCRIPT_DIR\/viaggi-admin\.sh" "\$ADMIN_BIN"/);
+    expect(s).toContain("ADMIN_BIN=/usr/local/sbin/viaggi-admin");
+    expect(s).toMatch(/run usermod -aG "\$DATA_GROUP" viaggi/);
+    const exfat = /else\n\s*# exFAT[\s\S]*?\n\s*fi\n/.exec(s)?.[0];
+    expect(exfat).toBeDefined();
+    expect(exfat).toContain("run mkdir -p");
+    expect(codeLines(exfat!).join("\n")).not.toMatch(/\b(chown|chmod|install)\b/);
+  });
+
+  it("the file system check ignores the autofs entry of an automounted HDD", () => {
+    const dir = mkdtempSync(join(tmpdir(), "viaggi-findmnt-"));
+    try {
+      writeFileSync(join(dir, "findmnt"), "#!/bin/sh\nprintf 'autofs\\nexfat\\n'\n");
+      chmodSync(join(dir, "findmnt"), 0o755);
+      for (const name of ["setup-server.sh", "preflight.sh"]) {
+        const line = read(name).split("\n").find((l) => l.startsWith("fstype=$(findmnt"))!;
+        expect(line, name).toBeDefined();
+        const out = execFileSync("bash", ["-c", `set -euo pipefail; ${line}; printf %s "$fstype"`], {
+          env: { PATH: `${dir}:/usr/bin:/bin` },
+          encoding: "utf8",
+        });
+        expect(out, name).toBe("exfat");
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("shellcheck clean", (ctx) => {

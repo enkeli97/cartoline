@@ -73,13 +73,25 @@ grep -m1 'model name' /proc/cpuinfo | sed 's/^/      /' || true
 section "RAM e disco"
 free -m | sed 's/^/      /'
 df -h / /media/hdd-data 2>/dev/null | sed 's/^/      /' || true
+ls /media/hdd-data/ >/dev/null 2>&1 || true # triggers the automount
 if mountpoint -q /media/hdd-data; then ok "/media/hdd-data montato"; else fail "/media/hdd-data non è un mount point"; fi
-# Modes 700/600 only protect the data on a POSIX file system (not ntfs/exfat/vfat).
-fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null || true)
+# With x-systemd.automount findmnt lists the autofs entry too: take the real file system.
+fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null | grep -vx autofs | tail -1 || true)
 case "$fstype" in
   ext4 | xfs | btrfs) ok "/media/hdd-data è $fstype (permessi POSIX)" ;;
-  *) fail "/media/hdd-data è '${fstype:-?}': servono ext4, xfs o btrfs perché i permessi 700/600 valgano" ;;
+  exfat)
+    warn "/media/hdd-data è exfat: niente permessi per file, il DB è leggibile da tutti gli utenti locali (rischio accettato, #66)"
+    opts=$(findmnt -no OPTIONS /media/hdd-data 2>/dev/null | grep -v autofs | tail -1 || true)
+    printf '      opzioni: %s\n' "$opts"
+    ;;
+  *) fail "/media/hdd-data è '${fstype:-?}': servono ext4, xfs, btrfs o exfat" ;;
 esac
+if getent group hdd-data >/dev/null; then
+  ok "gruppo hdd-data: $(getent group hdd-data | cut -d: -f4)"
+  if [[ " $(id -nG viaggi 2>/dev/null || true) " == *" hdd-data "* ]]; then ok "viaggi è nel gruppo hdd-data"; else warn "viaggi non è nel gruppo hdd-data (deploy/setup-server.sh)"; fi
+else
+  fail "gruppo hdd-data assente (serve per l'HDD)"
+fi
 
 section "Condivisioni di rete (sola lettura)"
 if command -v testparm >/dev/null; then

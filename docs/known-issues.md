@@ -45,6 +45,9 @@ Local processes on home-server can reach `127.0.0.1:3001` and set `X-Forwarded-F
 ### Funnel hostname is public
 `*.ts.net` names appear in Certificate Transparency logs, so expect scanners on the public surface (`/mcp`, `/oauth/*`, `/.well-known/*`).
 
+### Database on the exFAT HDD
+The database and its backups live on `/media/hdd-data/viaggi`, an exFAT disk mounted with `gid=hdd-data`, `fmask=0002`, `dmask=0002` (Antonio's choice, #66). exFAT has no per-file owners or modes: every local user can read the DB (trip data, scrypt password hashes, SHA-256 token hashes) and group `hdd-data` can change it; the disk is also the Samba share `[data]` (`valid users = antonio`). Recommended, and left to Antonio because Samba is not ours: `veto files = /viaggi/` in `[data]`. exFAT has no journal, so a power cut during a write is riskier than on ext4; `deploy/verify-runtime.sh` checks at every deploy that SQLite WAL works there.
+
 ### No nightly backup yet
 The database is backed up before every deploy (`deploy/deploy.sh`, `pre-deploy-*.db`) and before pruning (`pre-prune-*.db`), both in `/media/hdd-data/viaggi/backups/`. The nightly timer and the weekly offsite copy of spec §10 are not built yet; tracked in #28 (Plan 5). Pre-deploy backups are rotated (the newest 10 are kept, `deploy/viaggi-admin.sh`); `pre-prune-*.db` keep their own rotation (the last 5).
 
