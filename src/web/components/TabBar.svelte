@@ -3,7 +3,12 @@
   import type { IconName } from "../lib/icons.js";
   import Icon from "./Icon.svelte";
 
-  let { tabs, active, onpick }: { tabs: PhoneTab[]; active: PhoneTab | null; onpick: (t: PhoneTab) => void } = $props();
+  let {
+    tabs,
+    active,
+    open = null,
+    onpick,
+  }: { tabs: PhoneTab[]; active: PhoneTab | null; open?: PhoneTab | null; onpick: (t: PhoneTab) => void } = $props();
 
   const META: Record<PhoneTab, { label: string; icon: IconName }> = {
     oggi: { label: "Oggi", icon: "sun" },
@@ -19,8 +24,9 @@
       type="button"
       class="tab"
       class:on={t === active}
-      aria-current={t === active && t === "oggi" ? "page" : undefined}
+      aria-current={t === active ? (t === "oggi" ? "page" : "true") : undefined}
       aria-haspopup={t === "oggi" ? undefined : "dialog"}
+      aria-expanded={t === "oggi" ? undefined : t === open}
       onclick={(e) => {
         // Safari does not focus a tapped button: focus it so the sheet can give focus back to it.
         e.currentTarget.focus();

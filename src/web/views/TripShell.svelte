@@ -184,7 +184,7 @@
 
 <div class="trip-shell">
   {#if error}
-    <main>
+    <main class="trip-error">
       <div class="state-box" role="alert">
         <h2>Viaggio non disponibile</h2>
         <p>{error}</p>
@@ -203,7 +203,7 @@
   {:else}
     {#if desktop.current}
       <div class="trip-sidebar">
-        <Sidebar {trip} {section} done={prog.done} total={prog.total} onselect={go} onhome={home} />
+        <Sidebar {trip} {section} done={prog.done} total={prog.total} {today} onselect={go} onhome={home} />
       </div>
     {:else}
       <div class="trip-topbar">
@@ -213,7 +213,7 @@
 
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <main class="trip-content" onclick={onMainClick}>
-      {#if desktop.current}<TripHeader {trip} diary={section === "diary"} />{/if}
+      {#if desktop.current}<TripHeader {trip} {today} diary={section === "diary"} />{/if}
       {#if section === "today"}
         <p class="visually-hidden" role="status">Apertura del giorno di oggi…</p>
       {:else if day}
@@ -244,7 +244,7 @@
     </main>
 
     {#if !desktop.current}
-      <TabBar {tabs} active={tab} onpick={pickTab} />
+      <TabBar {tabs} active={tab} open={sheet} onpick={pickTab} />
       {#if sheet}
         <NavSheet kind={sheet} {days} {section} onselect={pickFromSheet} onhome={home} onclose={() => (sheet = null)} />
       {/if}

@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { TripDoc } from "../../shared/trip.js";
   import { heroHeading } from "../lib/editing.js";
-  import { localISODate } from "../lib/home.js";
   import { tripDatesLine } from "../lib/navigation.js";
   import MotifIcon from "./MotifIcon.svelte";
 
-  let { trip, diary = false }: { trip: TripDoc; diary?: boolean } = $props();
+  let { trip, today, diary = false }: { trip: TripDoc; today: string; diary?: boolean } = $props();
   const heading = $derived(heroHeading(trip, diary ? "diary" : ""));
-  const dates = $derived(tripDatesLine(trip, localISODate()));
+  const dates = $derived(tripDatesLine(trip, today));
 </script>
 
 <header class="trip-header">

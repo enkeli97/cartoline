@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { TripDoc } from "../../shared/trip.js";
   import { GUIDE_SECTIONS, TRIP_SECTIONS, dayEntries, tripDatesLine } from "../lib/navigation.js";
-  import { localISODate } from "../lib/home.js";
   import Icon from "./Icon.svelte";
 
   let {
@@ -9,6 +8,7 @@
     section,
     done,
     total,
+    today,
     onselect,
     onhome,
   }: {
@@ -16,12 +16,13 @@
     section: string;
     done: number;
     total: number;
+    today: string;
     onselect: (id: string) => void;
     onhome: () => void;
   } = $props();
 
   const days = $derived(dayEntries(trip.days));
-  const dates = $derived(tripDatesLine(trip, localISODate()));
+  const dates = $derived(tripDatesLine(trip, today));
   const pct = $derived(total ? Math.round((done / total) * 100) : 0);
   const groups = $derived([
     { title: "Guida", items: GUIDE_SECTIONS },
@@ -41,7 +42,7 @@
   });
 </script>
 
-<aside class="sidebar" aria-label="Navigazione del viaggio">
+<aside class="sidebar">
   <div class="sb-head">
     <div class="sb-stripe" aria-hidden="true"></div>
     <p class="sb-title">{trip.title}</p>
@@ -52,7 +53,7 @@
     <p class="sb-count">{done} di {total} tappe fatte</p>
   </div>
 
-  <nav class="sb-nav" bind:this={nav}>
+  <nav class="sb-nav" aria-label="Navigazione del viaggio" bind:this={nav}>
     {#if days.length}
       <h2 class="sb-group">Giorni</h2>
       <ul>

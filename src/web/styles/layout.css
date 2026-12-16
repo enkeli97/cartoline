@@ -23,7 +23,7 @@ body.no-scroll { overflow: hidden; }
   max-width: 760px;
   margin: 0 auto;
   /* Bottom padding keeps the last card clear of the fixed tab bar. */
-  padding: 18px max(14px, var(--safe-right)) calc(64px + env(safe-area-inset-bottom)) max(14px, var(--safe-left));
+  padding: 18px max(14px, var(--safe-right)) calc(var(--tabbar-h) + var(--safe-bottom) + 12px) max(14px, var(--safe-left));
 }
 
 /* Stops scrolled into view stop below the sticky top bar. */
@@ -49,6 +49,8 @@ body.no-scroll { overflow: hidden; }
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
     align-items: start;
   }
+  /* Pages without the sidebar (load error) span the whole width. */
+  .trip-shell > .trip-error { grid-column: 1 / -1; width: 100%; }
   /* Day view: a third column for the map / stop detail (filled by the day view). */
   .trip-shell.has-aside { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) minmax(360px, 42%); }
 
