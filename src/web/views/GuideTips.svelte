@@ -1,0 +1,35 @@
+<script lang="ts">
+  import type { GuideEntry } from "../../shared/trip.js";
+  import { categories, groupGuide } from "../lib/guide.js";
+
+  let { guide }: { guide: GuideEntry[] } = $props();
+  const all = $derived(groupGuide(guide, "tip"));
+  const cats = $derived(categories(all));
+  let filter = $state("Tutti");
+  const items = $derived(filter === "Tutti" ? all : all.filter((t) => t.category === filter));
+</script>
+
+<div class="section-head">
+  <div class="section-kicker">Vivere il viaggio al meglio</div>
+  <h2>Tips &amp; Curiosità</h2>
+</div>
+{#if all.length === 0}
+  <p class="empty-note">Nessun consiglio in guida per questo viaggio.</p>
+{:else}
+  <div class="filter-row">
+    {#each cats as c (c)}
+      <button type="button" class="filter-btn" class:active={filter === c} onclick={() => (filter = c)}>{c}</button>
+    {/each}
+  </div>
+  <div class="card-grid">
+    {#each items as t (t.id)}
+      <article class="editorial-card">
+        <div class="editorial-body">
+          {#if t.category}<span class="badge-tag" style="align-self:flex-start;">{t.category}</span>{/if}
+          <h3>{t.title}</h3>
+          <p>{t.body}</p>
+        </div>
+      </article>
+    {/each}
+  </div>
+{/if}

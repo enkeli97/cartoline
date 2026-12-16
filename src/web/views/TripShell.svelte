@@ -1,0 +1,151 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { TripDoc } from "../../shared/trip.js";
+  import { api } from "../lib/api.js";
+  import { formatDayChip, progress } from "../lib/format.js";
+  import { toHash } from "../lib/router.js";
+  import { applyTheme } from "../lib/theme.js";
+  import Navbar from "../components/Navbar.svelte";
+  import ChipBar from "../components/ChipBar.svelte";
+  import Drawer from "../components/Drawer.svelte";
+  import Hero from "../components/Hero.svelte";
+  import Lightbox from "../components/Lightbox.svelte";
+  import GuideFood from "./GuideFood.svelte";
+  import GuideArt from "./GuideArt.svelte";
+  import GuideHistory from "./GuideHistory.svelte";
+  import GuideTips from "./GuideTips.svelte";
+  import InfoView from "./InfoView.svelte";
+
+  let { tripId, section }: { tripId: string; section: string } = $props();
+
+  let trip = $state(null as TripDoc | null);
+  let error = $state("");
+  let drawerOpen = $state(false);
+  let lightbox = $state(null as { src: string; caption: string } | null);
+  let shell: HTMLElement | undefined = $state();
+
+  onMount(() => {
+    load();
+  });
+
+  async function load() {
+    error = "";
+    try {
+      trip = await api.trip(tripId);
+    } catch (e) {
+      error = e instanceof Error ? e.message : "Errore di rete, riprova";
+    }
+  }
+
+  $effect(() => {
+    if (trip && shell) applyTheme(shell, trip.theme);
+  });
+  $effect(() => {
+    document.title = trip ? trip.title : "Viaggi";
+    return () => {
+      document.title = "Viaggi";
+    };
+  });
+
+  const GUIDE = [
+    { id: "food", label: "Cibo" },
+    { id: "art", label: "Arte" },
+    { id: "history", label: "Storia" },
+    { id: "tips", label: "Tips" },
+    { id: "info", label: "Info" },
+    { id: "diary", label: "Diario" },
+    { id: "history-log", label: "Storico" },
+  ];
+  const GUIDE_LONG: Record<string, string> = {
+    food: "Cibo tipico",
+    art: "Arte & Musei",
+    history: "Storia",
+    tips: "Tips & Curiosità",
+    info: "Info & Prenotazioni",
+    diary: "Diario",
+    "history-log": "Storico modifiche",
+  };
+
+  const days = $derived((trip?.days ?? []).map((d) => ({ id: `day:${d.id}`, label: formatDayChip(d) })));
+  const dayLong = $derived((trip?.days ?? []).map((d) => ({ id: `day:${d.id}`, label: `${formatDayChip(d)} · ${d.title}` })));
+  const chips = $derived([...days, ...GUIDE]);
+  const prog = $derived(trip ? progress(trip) : { done: 0, total: 0 });
+
+  function go(id: string) {
+    drawerOpen = false;
+    location.hash = toHash({ name: "trip", tripId, section: id });
+    window.scrollTo({ top: 0 });
+  }
+  function home() {
+    location.hash = toHash({ name: "trips" });
+  }
+  function jump(dayId: string) {
+    go(`day:${dayId}`);
+  }
+
+  function onMainClick(e: MouseEvent) {
+    const img = (e.target as HTMLElement).closest<HTMLImageElement>(".img-frame img.loaded");
+    if (img) lightbox = { src: img.src, caption: img.getAttribute("data-cap") || img.alt };
+  }
+
+  const dayId = $derived(section.startsWith("day:") ? section.slice(4) : null);
+  const day = $derived(trip?.days.find((d) => d.id === dayId) ?? null);
+</script>
+
+<div bind:this={shell}>
+  {#if error}
+    <div class="list-head">
+      <h1>Viaggio non disponibile</h1>
+      <p class="empty-note">{error}</p>
+      <button type="button" class="filter-btn" onclick={home}>← Tutti i viaggi</button>
+    </div>
+  {:else if !trip}
+    <p class="empty-note">Caricamento…</p>
+  {:else}
+    <Navbar brand={trip.title} {days} guide={GUIDE} active={section} menuOpen={drawerOpen} onselect={go} onmenu={() => (drawerOpen = !drawerOpen)} onhome={home} />
+    <ChipBar items={chips} active={section} onselect={go} />
+    <Drawer
+      open={drawerOpen}
+      title={`${trip.title} · Guida`}
+      groups={[
+        { label: "Itinerario", items: dayLong },
+        { label: "Approfondimenti", items: GUIDE.map((g) => ({ id: g.id, label: GUIDE_LONG[g.id] ?? g.label })) },
+      ]}
+      active={section}
+      done={prog.done}
+      total={prog.total}
+      onselect={go}
+      onclose={() => (drawerOpen = false)}
+    />
+    <Hero {trip} done={prog.done} total={prog.total} />
+
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+    <main onclick={onMainClick}>
+      {#if day}
+        <div class="section-head">
+          <div class="section-kicker">{day.kicker}</div>
+          <h2>{day.title}</h2>
+        </div>
+        <p class="empty-note">In arrivo</p>
+      {:else if section === "food"}
+        <GuideFood guide={trip.guide} />
+      {:else if section === "art"}
+        <GuideArt guide={trip.guide} />
+      {:else if section === "history"}
+        <GuideHistory guide={trip.guide} days={trip.days} onjump={jump} />
+      {:else if section === "tips"}
+        <GuideTips guide={trip.guide} />
+      {:else if section === "info"}
+        <InfoView {trip} />
+      {:else}
+        <div class="section-head"><h2>{GUIDE_LONG[section] ?? "Sezione"}</h2></div>
+        <p class="empty-note">In arrivo</p>
+      {/if}
+    </main>
+
+    <footer class="site-footer">{trip.title} · Antonio &amp; Francesca</footer>
+    {#if lightbox}
+      <Lightbox src={lightbox.src} caption={lightbox.caption} onclose={() => (lightbox = null)} />
+    {/if}
+  {/if}
+</div>
