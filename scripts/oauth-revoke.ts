@@ -11,7 +11,7 @@ export function runRevoke(opts: { dbPath: string; user: string; client?: string 
   try {
     const user = listUsers(db).find((u) => u.id === opts.user);
     if (!user) throw new Error(`Utente sconosciuto: ${opts.user}`);
-    const n = revokeUserGrants(db, user.id, opts.client);
+    const n = revokeUserGrants(db, user.id, opts.client, new Date());
     return `Revocate ${n} autorizzazioni di ${user.name}.`;
   } finally {
     closeDb(db);

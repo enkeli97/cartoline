@@ -86,6 +86,7 @@ export function issueCode(
   p: { clientId: string; userId: string; redirectUri: string; codeChallenge: string; resource: string; scope: string },
   now: Date,
 ): string {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(p.codeChallenge)) throw new OAuthError("invalid_request", "code_challenge non valido");
   const code = newSecret();
   db.transaction((tx) => {
     tx.insert(oauthCodes)
@@ -112,36 +113,55 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 type Redeem = { ok: true; userId: string; resource: string; scope: string; grantId: string } | { ok: false };
+type Redeemed = { userId: string; resource: string; scope: string; grantId: string };
+type RedeemParams = { code: string; clientId: string; redirectUri: string; codeVerifier: string; resource?: string };
 
-export function redeemCode(
-  db: Db,
-  p: { code: string; clientId: string; redirectUri: string; codeVerifier: string; resource?: string },
-  now: Date,
-): { userId: string; resource: string; scope: string; grantId: string } {
+const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
+
+function redeemInTx(tx: Conn, p: RedeemParams, now: Date): Redeem {
   const codeHash = sha256hex(p.code);
-  const result = db.transaction((tx): Redeem => {
-    const row = tx.select().from(oauthCodes).where(eq(oauthCodes.codeHash, codeHash)).get();
-    if (!row) return { ok: false };
-    if (row.usedAt) {
-      revokeGrant(tx, grantIdForCode(codeHash), "code_reuse", now);
-      return { ok: false };
-    }
-    tx.update(oauthCodes).set({ usedAt: iso(now) }).where(eq(oauthCodes.codeHash, codeHash)).run();
-    const challenge = createHash("sha256").update(p.codeVerifier).digest("base64url");
-    if (
-      row.expiresAt <= iso(now) ||
-      row.clientId !== p.clientId ||
-      row.redirectUri !== p.redirectUri ||
-      (p.resource !== undefined && p.resource !== row.resource) ||
-      !safeEqual(challenge, row.codeChallenge)
-    ) {
-      return { ok: false };
-    }
-    return { ok: true, userId: row.userId, resource: row.resource, scope: row.scope, grantId: grantIdForCode(codeHash) };
-  });
-  if (!result.ok) throw new OAuthError("invalid_grant", "Codice di autorizzazione non valido o scaduto");
+  const row = tx.select().from(oauthCodes).where(eq(oauthCodes.codeHash, codeHash)).get();
+  if (!row) return { ok: false };
+  if (row.usedAt) {
+    revokeGrant(tx, grantIdForCode(codeHash), "code_reuse", now);
+    return { ok: false };
+  }
+  // The code is consumed even when the checks below fail: a presented code is never retried.
+  // This lets someone who knows the code burn it (denial of service only), which RFC 6749 accepts.
+  tx.update(oauthCodes).set({ usedAt: iso(now) }).where(eq(oauthCodes.codeHash, codeHash)).run();
+  if (!VERIFIER_RE.test(p.codeVerifier)) return { ok: false };
+  const challenge = createHash("sha256").update(p.codeVerifier).digest("base64url");
+  if (
+    row.expiresAt <= iso(now) ||
+    row.clientId !== p.clientId ||
+    row.redirectUri !== p.redirectUri ||
+    (p.resource !== undefined && p.resource !== row.resource) ||
+    !safeEqual(challenge, row.codeChallenge)
+  ) {
+    return { ok: false };
+  }
+  return { ok: true, userId: row.userId, resource: row.resource, scope: row.scope, grantId: grantIdForCode(codeHash) };
+}
+
+const badCode = () => new OAuthError("invalid_grant", "Codice di autorizzazione non valido o scaduto");
+
+/** Redeems a code without creating a grant. Task 5 must use `exchangeCode`; this is for tests. */
+export function redeemCode(db: Db, p: RedeemParams, now: Date): Redeemed {
+  const result = db.transaction((tx) => redeemInTx(tx, p, now), { behavior: "immediate" });
+  if (!result.ok) throw badCode();
   const { ok: _ok, ...out } = result;
   return out;
+}
+
+/** Redeems a code and creates its grant (id derived from the code) in one transaction. */
+export function exchangeCode(db: Db, p: RedeemParams & { resource: string }, now: Date): TokenPair {
+  const pair = db.transaction((tx) => {
+    const r = redeemInTx(tx, p, now);
+    if (!r.ok) return null;
+    return createGrantInTx(tx, { clientId: p.clientId, userId: r.userId, resource: r.resource, scope: r.scope, id: r.grantId }, now);
+  }, { behavior: "immediate" });
+  if (!pair) throw badCode();
+  return pair;
 }
 
 // ---- grants and tokens ----
@@ -173,19 +193,19 @@ function issuePair(
   return { accessToken, refreshToken, expiresIn: ACCESS_TTL_S, scope: grant.scope };
 }
 
-export function createGrant(
-  db: Db,
-  p: { clientId: string; userId: string; resource: string; scope: string; id?: string },
-  now: Date,
-): TokenPair {
-  const id = p.id ?? newId();
-  const grant = { id, scope: p.scope, expiresAt: plus(now, GRANT_TTL_MS) };
-  return db.transaction((tx) => {
-    tx.insert(oauthGrants)
-      .values({ id, clientId: p.clientId, userId: p.userId, resource: p.resource, scope: p.scope, createdAt: iso(now), expiresAt: grant.expiresAt })
-      .run();
-    return issuePair(tx, grant, null, now);
-  });
+type GrantParams = { clientId: string; userId: string; resource: string; scope: string; id: string };
+
+function createGrantInTx(tx: Conn, p: GrantParams, now: Date): TokenPair {
+  const grant = { id: p.id, scope: p.scope, expiresAt: plus(now, GRANT_TTL_MS) };
+  tx.insert(oauthGrants)
+    .values({ id: p.id, clientId: p.clientId, userId: p.userId, resource: p.resource, scope: p.scope, createdAt: iso(now), expiresAt: grant.expiresAt })
+    .run();
+  return issuePair(tx, grant, null, now);
+}
+
+/** Creates a grant with an explicit id. Code exchanges must go through `exchangeCode`. */
+export function createGrant(db: Db, p: GrantParams, now: Date): TokenPair {
+  return db.transaction((tx) => createGrantInTx(tx, p, now), { behavior: "immediate" });
 }
 
 type RefreshOutcome = { pair: TokenPair } | { error: true };
@@ -203,12 +223,13 @@ export function refresh(
     const grant = tx.select().from(oauthGrants).where(eq(oauthGrants.id, tok.grantId)).get();
     if (!grant) return fail;
     const nowIso = iso(now);
+    if (grant.revokedAt) return fail;
+    if (tok.expiresAt <= nowIso || grant.expiresAt <= nowIso) return fail;
+    if (p.resource !== undefined && p.resource !== grant.resource) return fail;
 
     if (tok.usedAt) {
-      if (grant.revokedAt) return fail;
       const recent = now.getTime() - Date.parse(tok.usedAt) <= RETRY_GRACE_MS;
-      const live = !tok.revokedAt && grant.expiresAt > nowIso;
-      if (recent && live && p.clientId === grant.clientId) {
+      if (recent && !tok.revokedAt && p.clientId === grant.clientId) {
         // Lost-response retry: kill everything descended from the first use, issue a fresh pair.
         let frontier = [hash];
         while (frontier.length) {
@@ -224,19 +245,17 @@ export function refresh(
       return fail;
     }
 
-    if (
-      tok.revokedAt ||
-      grant.revokedAt ||
-      tok.expiresAt <= nowIso ||
-      grant.expiresAt <= nowIso ||
-      p.clientId !== grant.clientId ||
-      (p.resource !== undefined && p.resource !== grant.resource)
-    ) {
+    if (tok.revokedAt) {
+      // Revoked by a retry-grace but never used: the holder is not the party that got the new pair, so
+      // the first use was probably a replay. Kill the whole grant.
+      revokeGrant(tx, grant.id, "refresh_reuse", now);
+      securityLog("refresh_reuse", { userId: grant.userId, clientId: p.clientId });
       return fail;
     }
+    if (p.clientId !== grant.clientId) return fail;
     tx.update(oauthTokens).set({ usedAt: nowIso }).where(eq(oauthTokens.tokenHash, hash)).run();
     return { pair: issuePair(tx, grant, hash, now) };
-  });
+  }, { behavior: "immediate" });
   if ("error" in outcome) throw new OAuthError("invalid_grant", "Token di aggiornamento non valido o scaduto");
   return outcome.pair;
 }
@@ -257,16 +276,23 @@ export function authenticateAccessToken(
   return { userId: grant.userId, grantId: grant.id };
 }
 
-/** Revokes every live grant of a user (optionally of one client); returns how many. */
-export function revokeUserGrants(db: Db, userId: string, clientId?: string, now: Date = new Date()): number {
+/** Revokes every live grant of a user (optionally of one client), drops their unused codes; returns how many grants. */
+export function revokeUserGrants(db: Db, userId: string, clientId: string | undefined, now: Date): number {
   return db.transaction((tx) => {
     const where = clientId
       ? and(eq(oauthGrants.userId, userId), eq(oauthGrants.clientId, clientId), isNull(oauthGrants.revokedAt))
       : and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt));
     const ids = tx.select({ id: oauthGrants.id }).from(oauthGrants).where(where).all();
     for (const { id } of ids) revokeGrant(tx, id, "revoked", now);
+    tx.delete(oauthCodes)
+      .where(
+        clientId
+          ? and(eq(oauthCodes.userId, userId), eq(oauthCodes.clientId, clientId), isNull(oauthCodes.usedAt))
+          : and(eq(oauthCodes.userId, userId), isNull(oauthCodes.usedAt)),
+      )
+      .run();
     return ids.length;
-  });
+  }, { behavior: "immediate" });
 }
 
 export function purgeExpired(db: Db, now: Date): void {

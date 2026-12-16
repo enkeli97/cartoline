@@ -9,6 +9,7 @@ import { OAuthError } from "../../../src/server/errors.js";
 import {
   authenticateAccessToken,
   createGrant,
+  exchangeCode,
   getClient,
   grantIdForCode,
   issueCode,
@@ -149,7 +150,7 @@ describe("refresh rotation", () => {
     const b = rf(pair, c, at(T0, 100));
     const cPair = rf(pair, c, at(T0, 110));
     expect(auth(b.accessToken, at(T0, 111))).toBeNull();
-    expect(errCode(() => rf(b, c, at(T0, 111)))).toBe("invalid_grant");
+    // an honest client never presents B again (that case revokes the grant, see "fix round 1")
     expect(grantRow(redeemed.grantId).revokedAt).toBeNull();
     expect(auth(cPair.accessToken, at(T0, 112))).not.toBeNull();
     expect(rf(cPair, c, at(T0, 120)).accessToken).toBeTypeOf("string");
@@ -209,6 +210,89 @@ describe("refresh rotation", () => {
     const c = client();
     const { pair } = flow(c);
     expect(errCode(() => rf(pair.accessToken, c, at(T0, 1)))).toBe("invalid_grant");
+  });
+});
+
+describe("fix round 1", () => {
+  const rf = (t: string, clientId: string, now: Date) => refresh(db, { refreshToken: t, clientId }, now);
+
+  it("stolen refresh during grace is detected when the victim presents B", () => {
+    const c = client();
+    const { pair, redeemed } = flow(c);
+    const b = rf(pair.refreshToken, c, at(T0, 100));
+    const stolen = rf(pair.refreshToken, c, at(T0, 110));
+    expect(errCode(() => rf(b.refreshToken, c, at(T0, 111)))).toBe("invalid_grant");
+    expect(grantRow(redeemed.grantId).revokedReason).toBe("refresh_reuse");
+    expect(auth(stolen.accessToken, at(T0, 112))).toBeNull();
+    expect(errCode(() => rf(stolen.refreshToken, c, at(T0, 112)))).toBe("invalid_grant");
+  });
+
+  it("exchangeCode redeems and creates the derived grant atomically", () => {
+    const c = client();
+    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    const p = { code, clientId: c, redirectUri: REDIRECT, codeVerifier: VERIFIER, resource: RES };
+    const pair = exchangeCode(db, p, T0);
+    const id = grantIdForCode(sha(code));
+    expect(auth(pair.accessToken, at(T0, 1))).toEqual({ userId: "antonio", grantId: id });
+    expect(errCode(() => exchangeCode(db, p, at(T0, 2)))).toBe("invalid_grant");
+    expect(grantRow(id).revokedReason).toBe("code_reuse");
+    expect(auth(pair.accessToken, at(T0, 3))).toBeNull();
+  });
+
+  it("exchangeCode failure creates no grant", () => {
+    const c = client();
+    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    expect(errCode(() => exchangeCode(db, { code, clientId: c, redirectUri: REDIRECT, codeVerifier: "w".repeat(43), resource: RES }, T0))).toBe("invalid_grant");
+    expect(db.select().from(schema.oauthGrants).all()).toHaveLength(0);
+  });
+
+  it("second redeem with a wrong client still revokes the derived grant", () => {
+    const c = client();
+    const { code, redeemed } = flow(c);
+    expect(errCode(() => redeemCode(db, { code, clientId: "other", redirectUri: REDIRECT, codeVerifier: VERIFIER }, at(T0, 3)))).toBe("invalid_grant");
+    expect(grantRow(redeemed.grantId).revokedReason).toBe("code_reuse");
+  });
+
+  it("validates PKCE verifier shape and challenge shape", () => {
+    const c = client();
+    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    for (const v of ["short", "v".repeat(129), "v".repeat(42) + "!"]) {
+      expect(errCode(() => redeemCode(db, { code, clientId: c, redirectUri: REDIRECT, codeVerifier: v }, T0))).toBe("invalid_grant");
+    }
+    for (const ch of ["short", "!".repeat(43), CHALLENGE + "A"]) {
+      expect(
+        errCode(() => issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: ch, resource: RES, scope: "viaggi" }, T0)),
+      ).toBe("invalid_request");
+    }
+  });
+
+  it("refresh with a mismatched resource is invalid_grant and does not rotate", () => {
+    const c = client();
+    const { pair, redeemed } = flow(c);
+    expect(errCode(() => refresh(db, { refreshToken: pair.refreshToken, clientId: c, resource: "https://x/mcp" }, at(T0, 1)))).toBe("invalid_grant");
+    expect(grantRow(redeemed.grantId).revokedAt).toBeNull();
+    expect(rf(pair.refreshToken, c, at(T0, 2)).accessToken).toBeTypeOf("string");
+  });
+
+  it("grace path applies the resource check too", () => {
+    const c = client();
+    const { pair } = flow(c);
+    rf(pair.refreshToken, c, at(T0, 1));
+    expect(errCode(() => refresh(db, { refreshToken: pair.refreshToken, clientId: c, resource: "https://x/mcp" }, at(T0, 2)))).toBe("invalid_grant");
+  });
+
+  it("revokeUserGrants also deletes unused codes of that user", () => {
+    const c = client();
+    const c2 = client("B");
+    const mk = (cl: string, u: string) =>
+      issueCode(db, { clientId: cl, userId: u, redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    mk(c, "antonio");
+    mk(c2, "antonio");
+    mk(c, "francesca");
+    revokeUserGrants(db, "antonio", c, at(T0, 1));
+    expect(db.select().from(schema.oauthCodes).all()).toHaveLength(2);
+    revokeUserGrants(db, "antonio", undefined, at(T0, 1));
+    expect(db.select().from(schema.oauthCodes).all()).toHaveLength(1);
   });
 });
 

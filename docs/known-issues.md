@@ -29,3 +29,6 @@ Tapping a stop's check on, off and on again while the first request fails can st
 
 ### "Dove sono" needs HTTPS
 Geolocation works only in a secure context, so the "Dove sono" map button works when the app is served over `tailscale serve` HTTPS (port 8443), never over plain http. Tracked in #25.
+
+### OAuth code replay guard is short-lived
+Reuse of an authorization code revokes its grant only while the used code row still exists; the hourly purge deletes expired codes (minutes to about an hour after use). Accepted: the code is also single use and bound to the PKCE verifier.
