@@ -11,6 +11,7 @@ import {
   createGrant,
   exchangeCode,
   getClient,
+  touchClient,
   grantIdForCode,
   issueCode,
   purgeExpired,
@@ -361,6 +362,27 @@ describe("clients", () => {
     const ids: string[] = [];
     for (let i = 0; i < 20; i++) ids.push(client(`c${i}`, at(T0, i)));
     issueCode(db, { clientId: ids[0]!, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, at(T0, 650));
+    client("new", at(T0, 700));
+    expect(getClient(db, ids[0]!)).not.toBeNull();
+    expect(getClient(db, ids[1]!)).toBeNull();
+  });
+
+  it("evicting a client deletes its codes in the same transaction", () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) ids.push(client(`c${i}`, at(T0, i)));
+    // an expired-idle client with an old code row (issued > 10 min ago)
+    issueCode(db, { clientId: ids[0]!, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, at(T0, 1));
+    expect(db.select().from(schema.oauthCodes).all()).toHaveLength(1);
+    client("new", at(T0, 2000));
+    expect(getClient(db, ids[0]!)).toBeNull();
+    expect(db.select().from(schema.oauthCodes).all()).toHaveLength(0);
+  });
+
+  it("touchClient sets last_used_at so an active client is not evicted", () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) ids.push(client(`c${i}`, at(T0, i)));
+    touchClient(db, ids[0]!, at(T0, 650));
+    expect(getClient(db, ids[0]!)!.lastUsedAt).toBe(at(T0, 650).toISOString());
     client("new", at(T0, 700));
     expect(getClient(db, ids[0]!)).not.toBeNull();
     expect(getClient(db, ids[1]!)).toBeNull();

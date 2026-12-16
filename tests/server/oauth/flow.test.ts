@@ -17,6 +17,7 @@ import { upsertUser } from "../../../src/server/users.js";
 const PUB = "https://viaggi.example.ts.net";
 const RES = `${PUB}/mcp`;
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+const REDIRECT2 = "https://claude.com/api/mcp/auth_callback";
 const PASS = "correct horse battery";
 const VERIFIER = "v".repeat(43);
 const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
@@ -40,7 +41,7 @@ beforeEach(async () => {
   app = new Hono();
   limiters = registerOAuthRoutes(app, {
     db,
-    config: { publicUrl: PUB, redirectUris: [REDIRECT] },
+    config: { publicUrl: PUB, redirectUris: [REDIRECT, REDIRECT2] },
     now: () => new Date(t),
   }).limiters;
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -83,8 +84,8 @@ const authQuery = (clientId: string, over: Record<string, string | null> = {}) =
   for (const [k, v] of Object.entries(q)) if (v !== null) p.set(k, v);
   return `${PUB}/oauth/authorize?${p}`;
 };
-async function openLogin(clientId: string) {
-  const r = await app.request(authQuery(clientId));
+async function openLogin(clientId: string, ip?: string) {
+  const r = await app.request(authQuery(clientId), ip ? { headers: { "x-forwarded-for": ip } } : undefined);
   expect(r.status).toBe(200);
   const html = await r.text();
   return html.match(/name="request_id" value="([^"]+)"/)![1]!;
@@ -300,6 +301,13 @@ describe("login", () => {
     expect(limiters.loginUser.size).toBe(1);
   });
 
+  it("a successful GET authorize marks the client as used", async () => {
+    const clientId = await newClient();
+    t += 5000;
+    await openLogin(clientId);
+    expect(db.select().from(schema.oauthClients).all()[0]!.lastUsedAt).toBe(new Date(t).toISOString());
+  });
+
   it("rejects non-form bodies and oversized forms", async () => {
     const rid = await openLogin(await newClient());
     const j = await post("/oauth/authorize", JSON.stringify({ request_id: rid }), { "content-type": "application/json" });
@@ -323,11 +331,137 @@ describe("login", () => {
     expect((await login(rid, "antonio", PASS)).status).toBe(400);
   });
 
-  it("keeps at most 100 pending requests, evicting the oldest", async () => {
+  it("keeps at most 100 pending requests overall, evicting the oldest", async () => {
     const clientId = await newClient();
-    const first = await openLogin(clientId);
-    for (let i = 0; i < 100; i++) await openLogin(clientId);
+    const first = await openLogin(clientId, "10.0.0.1");
+    for (let i = 0; i < 100; i++) await openLogin(clientId, `10.1.${i}.1`);
     expect((await login(first, "antonio", PASS)).status).toBe(400);
+  });
+
+  it("GET authorize is limited to 20 per 10 minutes per IP", async () => {
+    const clientId = await newClient();
+    const get = (ip: string) => app.request(authQuery(clientId), { headers: { "x-forwarded-for": ip } });
+    for (let i = 0; i < 20; i++) expect((await get("11.0.0.1")).status).toBe(200);
+    const r = await get("11.0.0.1");
+    expect(r.status).toBe(429);
+    expect(await r.text()).toContain("Troppi tentativi");
+    expect((await get("11.0.0.2")).status).toBe(200);
+    t += 10 * 60_000 + 1000;
+    expect((await get("11.0.0.1")).status).toBe(200);
+  });
+
+  it("at most 5 pending requests per IP: the 6th evicts that IP's oldest, never another IP's", async () => {
+    const clientId = await newClient();
+    const other = await openLogin(clientId, "12.0.0.2");
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) ids.push(await openLogin(clientId, "12.0.0.1"));
+    expect((await login(ids[0]!, "antonio", "bad", "12.0.0.9")).status).toBe(400);
+    expect((await login(ids[1]!, "antonio", "bad", "12.0.0.9")).status).toBe(401);
+    expect((await login(other, "antonio", PASS, "12.0.0.9")).status).toBe(302);
+  });
+
+  it("IPv6 addresses of one /64 and IPv4-mapped forms share a bucket", async () => {
+    const rid = await openLogin(await newClient());
+    for (let i = 1; i <= 5; i++) expect((await login(rid, "antonio", "bad", `2001:db8:1:2::${i}`)).status).toBe(401);
+    expect((await login(rid, "antonio", PASS, "2001:db8:1:2:ffff::99")).status).toBe(429);
+    expect((await login(rid, "antonio", PASS, "2001:db8:1:3::1")).status).toBe(302);
+    const rid2 = await openLogin(await newClient({ "x-forwarded-for": "13.0.0.1" }), "13.0.0.2");
+    for (let i = 0; i < 3; i++) await login(rid2, "francesca", "bad", "13.0.0.3");
+    for (let i = 0; i < 2; i++) await login(rid2, "francesca", "bad", "::ffff:13.0.0.3");
+    expect((await login(rid2, "francesca", PASS, "13.0.0.3")).status).toBe(429);
+  });
+
+  it("a global breaker (50 failures / 15 min) blocks every IP and user", async () => {
+    const rid = await openLogin(await newClient());
+    for (let i = 0; i < 50; i++) limiters.loginGlobal.hit("all");
+    const r = await login(rid, "antonio", PASS, "14.0.0.1");
+    expect(r.status).toBe(429);
+    expect(await r.text()).toContain("Troppi tentativi");
+    t += 15 * 60_000 + 1000;
+    expect((await login(rid, "antonio", PASS, "14.0.0.1")).status).toBe(400); // pending expired, but not 429
+  });
+
+  it("failures feed the global breaker, a success does not count anywhere", async () => {
+    const rid = await openLogin(await newClient());
+    await login(rid, "antonio", "bad", "15.0.0.1");
+    expect(limiters.loginGlobal.size).toBe(1);
+    expect((await login(rid, "antonio", PASS, "15.0.0.2")).status).toBe(302);
+    expect(limiters.loginIp.size).toBe(1); // only the failing IP; the success was undone
+    expect(limiters.loginUser.size).toBe(1);
+  });
+
+  it("a successful login is not counted against the IP limit", async () => {
+    const clientId = await newClient();
+    const rid = await openLogin(clientId);
+    for (let i = 0; i < 4; i++) await login(rid, "antonio", "bad", "16.0.0.1");
+    const ok = await openLogin(clientId);
+    expect((await login(ok, "antonio", PASS, "16.0.0.1")).status).toBe(302);
+    expect((await login(rid, "antonio", "bad", "16.0.0.1")).status).toBe(401); // 5th failure, still allowed
+    expect((await login(rid, "antonio", "bad", "16.0.0.1")).status).toBe(429);
+  });
+
+  it("a locked attempt neither counts nor extends the window", async () => {
+    const clientId = await newClient();
+    const rid = await openLogin(clientId);
+    for (let i = 0; i < 5; i++) await login(rid, "antonio", "bad", "17.0.0.1");
+    t += 14 * 60_000;
+    const late = await openLogin(clientId);
+    expect((await login(late, "antonio", PASS, "17.0.0.1")).status).toBe(429);
+    t += 60_000 + 1000;
+    const fresh = await openLogin(clientId);
+    expect((await login(fresh, "antonio", PASS, "17.0.0.1")).status).toBe(302);
+  });
+});
+
+describe("token error paths", () => {
+  it("answers with status, RFC error and an Italian description", async () => {
+    const clientId = await newClient();
+    const ok = { client_id: clientId };
+    const cases: Array<[string, string, Record<string, string>, Record<string, string>, number, string]> = [
+      ["no code", "x", { ...ok, grant_type: "authorization_code", redirect_uri: REDIRECT, code_verifier: VERIFIER }, FORM, 400, "invalid_request"],
+      ["no verifier", "x", { ...ok, grant_type: "authorization_code", code: "c", redirect_uri: REDIRECT }, FORM, 400, "invalid_request"],
+      ["no redirect_uri", "x", { ...ok, grant_type: "authorization_code", code: "c", code_verifier: VERIFIER }, FORM, 400, "invalid_request"],
+      ["no refresh_token", "x", { ...ok, grant_type: "refresh_token" }, FORM, 400, "invalid_request"],
+      ["unknown grant_type", "x", { ...ok, grant_type: "password" }, FORM, 400, "unsupported_grant_type"],
+      ["missing client_id", "x", { grant_type: "refresh_token", refresh_token: "r" }, FORM, 400, "invalid_request"],
+      ["unknown client_id", "x", { grant_type: "refresh_token", refresh_token: "r", client_id: "nope" }, FORM, 401, "invalid_client"],
+      ["bad refresh token", "x", { ...ok, grant_type: "refresh_token", refresh_token: "r" }, FORM, 400, "invalid_grant"],
+      ["wrong content type", "x", { ...ok, grant_type: "refresh_token" }, { "content-type": "text/plain" }, 400, "invalid_request"],
+      ["oversize", "x", { ...ok, grant_type: "x", pad: "a".repeat(9000) }, FORM, 413, "invalid_request"],
+    ];
+    for (const [name, , body, headers, status, error] of cases) {
+      const r = await post("/oauth/token", form(body), headers);
+      const j = (await r.json()) as { error: string; error_description: string };
+      expect(r.status, name).toBe(status);
+      expect(j.error, name).toBe(error);
+      expect(j.error_description.length, name).toBeGreaterThan(3);
+      expect(j.error_description, name).not.toBe(j.error); // a sentence, not just the RFC code
+      expect(r.headers.get("cache-control"), name).toBe("no-store");
+    }
+  });
+
+  it("an unexpected error is a generic Italian server_error 500", async () => {
+    const clientId = await newClient();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.$client.exec("DROP TABLE oauth_tokens");
+    const r = await token({ grant_type: "refresh_token", client_id: clientId, refresh_token: "r" });
+    expect(r.status).toBe(500);
+    const j = (await r.json()) as { error: string; error_description: string };
+    expect(j.error).toBe("server_error");
+    expect(j.error_description).toContain("Errore interno");
+    expect(JSON.stringify(j)).not.toMatch(/oauth_tokens|SQLITE/i);
+    expect(err).toHaveBeenCalled();
+  });
+
+  it("redirect URIs: a client registered with one allowlisted URI cannot use the other", async () => {
+    const clientId = await newClient(); // registered with REDIRECT only
+    const a = await app.request(authQuery(clientId, { redirect_uri: REDIRECT2 }));
+    expect(a.status).toBe(400);
+    expect(a.headers.get("location")).toBeNull();
+    const code = (await fullCode(clientId)).searchParams.get("code")!;
+    const tk = await token({ grant_type: "authorization_code", client_id: clientId, code, redirect_uri: REDIRECT2, code_verifier: VERIFIER });
+    expect(tk.status).toBe(400);
+    expect(((await tk.json()) as { error: string }).error).toBe("invalid_grant");
   });
 });
 
@@ -342,8 +476,9 @@ describe("login page", () => {
     expect(html).toContain("Password");
     expect(html).toContain(">Accedi<");
     expect(r.headers.get("content-security-policy")).toBe(
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai; frame-ancestors 'none'",
+      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com; frame-ancestors 'none'",
     );
+    expect(html).toContain("Continua solo se hai appena aggiunto Viaggi in Claude da questo dispositivo.");
     expect(r.headers.get("referrer-policy")).toBe("no-referrer");
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("x-frame-options")).toBe("DENY");

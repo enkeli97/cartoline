@@ -27,6 +27,15 @@ When the MCP SDK rejects tool arguments, the message starts with "MCP error -326
 ### Stolen refresh grant can outlive a re-login
 If an attacker wins the 30 s refresh retry race and the victim then signs in again instead of refreshing, the stolen grant survives until it is revoked or expires (365 days). Mitigation: `npm run oauth:revoke`.
 
+### OAuth limiters are in memory
+The login, DCR and authorize limiters and the pending authorize requests live in memory and reset on every restart. The per-username lock (10 failures / 15 min) is a deliberate DoS lever: anyone who can reach the login page can lock Antonio or Francesca out for 15 minutes; restarting the service clears it, and `npm run oauth:revoke` revokes grants. A global breaker (50 failures / 15 min) bounds scrypt work.
+
+### X-Forwarded-For can be spoofed locally
+Local processes on home-server can reach `127.0.0.1:3001` and set `X-Forwarded-For`, choosing their own per-IP bucket. The per-username and global limits still bound the damage.
+
+### Funnel hostname is public
+`*.ts.net` names appear in Certificate Transparency logs, so expect scanners on the public surface (`/mcp`, `/oauth/*`, `/.well-known/*`).
+
 ### Rapid repeated check toggles
 Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
 

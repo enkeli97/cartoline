@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { securityLog } from "../log.js";
+import { logError } from "../mcp/tools/common.js";
 import { registerAuthorizeRoutes } from "./authorize.js";
 import { clientIp } from "./client-ip.js";
 import { NO_STORE, publicUrlOf, type OAuthDeps } from "./deps.js";
@@ -30,6 +31,9 @@ export function registerOAuthRoutes(app: Hono, deps: OAuthDeps) {
     dcrIp: new RateLimiter({ limit: 3, windowMs: HOUR, now: clock }),
     loginIp: new RateLimiter({ limit: 5, windowMs: LOGIN_WINDOW, now: clock }),
     loginUser: new RateLimiter({ limit: 10, windowMs: LOGIN_WINDOW, now: clock }),
+    // Failed logins across every IP and username: bounds scrypt work for a distributed attacker.
+    loginGlobal: new RateLimiter({ limit: 50, windowMs: LOGIN_WINDOW, now: clock }),
+    authorizeIp: new RateLimiter({ limit: 20, windowMs: 10 * 60_000, now: clock }),
   };
 
   const meta = { publicUrl: pub };
@@ -133,7 +137,8 @@ export function registerOAuthRoutes(app: Hono, deps: OAuthDeps) {
         });
       } catch (e) {
         if (e instanceof OAuthError) return oauthError(c, 400, e.error, e.description ?? "Richiesta non valida");
-        throw e;
+        logError(e);
+        return oauthError(c, 500, "server_error", "Errore interno. Riprova tra poco.");
       }
     },
   );

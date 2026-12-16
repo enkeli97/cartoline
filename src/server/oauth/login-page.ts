@@ -1,11 +1,15 @@
-export const PAGE_HEADERS: Record<string, string> = {
-  "Content-Type": "text/html; charset=utf-8",
-  "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai; frame-ancestors 'none'",
-  "Referrer-Policy": "no-referrer",
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-};
+/** Headers for every HTML page; the form may only post to this origin and to the allowlisted redirect origins. */
+export function pageHeaders(redirectUris: string[]): Record<string, string> {
+  const origins = [...new Set(redirectUris.map((u) => new URL(u).origin))];
+  return {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${origins.join(" ")}; frame-ancestors 'none'`,
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+  };
+}
 
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -23,7 +27,7 @@ const shell = (body: string) =>
 
 export function renderLoginPage(o: { requestId: string; redirectHost: string; error?: string }): string {
   return shell(
-    `<h1>Accedi a Viaggi</h1><p>Claude (${esc(o.redirectHost)}) chiede di leggere e modificare i tuoi viaggi.</p>` +
+    `<h1>Accedi a Viaggi</h1><p>Claude (${esc(o.redirectHost)}) chiede di leggere e modificare i tuoi viaggi.</p><p>Continua solo se hai appena aggiunto Viaggi in Claude da questo dispositivo.</p>` +
       (o.error ? `<p class="err">${esc(o.error)}</p>` : "") +
       `<form method="post" action="/oauth/authorize"><input type="hidden" name="request_id" value="${esc(o.requestId)}">` +
       `<label for="u">Nome utente</label><input id="u" name="username" autocomplete="username" autocapitalize="none" required maxlength="64">` +

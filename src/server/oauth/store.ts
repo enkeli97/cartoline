@@ -73,6 +73,7 @@ export function registerClient(
         .limit(1)
         .get();
       if (!victim) throw new OAuthError("invalid_client_metadata", "Troppi client registrati");
+      tx.delete(oauthCodes).where(eq(oauthCodes.clientId, victim.id)).run();
       tx.delete(oauthClients).where(eq(oauthClients.clientId, victim.id)).run();
     }
     const clientId = newId();
@@ -93,6 +94,11 @@ export function getClient(db: Db, clientId: string): Client | null {
     createdAt: r.createdAt,
     lastUsedAt: r.lastUsedAt,
   };
+}
+
+/** Marks a client as in use (an authorize flow is under way), so it is not evicted as idle. */
+export function touchClient(db: Db, clientId: string, now: Date): void {
+  db.update(oauthClients).set({ lastUsedAt: iso(now) }).where(eq(oauthClients.clientId, clientId)).run();
 }
 
 // ---- codes ----

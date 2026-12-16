@@ -6,32 +6,35 @@ import { TooBusyError } from "../errors.js";
 import { securityLog } from "../log.js";
 import { clientIp } from "./client-ip.js";
 import { NO_STORE, publicUrlOf, type OAuthDeps } from "./deps.js";
-import { PAGE_HEADERS, renderErrorPage, renderLoginPage } from "./login-page.js";
+import { pageHeaders, renderErrorPage, renderLoginPage } from "./login-page.js";
 import { getPasswordHash, verifyPassword } from "./password.js";
 import type { RateLimiter } from "./rate-limit.js";
-import { getClient, issueCode, OAuthError } from "./store.js";
+import { getClient, issueCode, OAuthError, touchClient } from "./store.js";
 
 const PENDING_TTL_MS = 600_000;
 const MAX_PENDING = 100;
+const MAX_PENDING_PER_IP = 5;
 const MAX_FORM = 8 * 1024;
 const MAX_USERNAME = 64;
+const MAX_PASSWORD = 200;
 const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
 const LOCKED = "Troppi tentativi. Riprova tra qualche minuto.";
 const BAD_LOGIN = "Nome utente o password non corretti.";
 
-type Pending = { clientId: string; redirectUri: string; codeChallenge: string; resource: string; state?: string; expiresAt: number };
+type Pending = { clientId: string; redirectUri: string; codeChallenge: string; resource: string; state?: string; expiresAt: number; ip: string };
 
 export function registerAuthorizeRoutes(
   app: Hono,
   deps: OAuthDeps,
-  limiters: { loginIp: RateLimiter; loginUser: RateLimiter },
+  limiters: { loginIp: RateLimiter; loginUser: RateLimiter; loginGlobal: RateLimiter; authorizeIp: RateLimiter },
 ): void {
   const now = deps.now ?? (() => new Date());
   const resource = `${publicUrlOf(deps)}/mcp`;
   const pending = new Map<string, Pending>();
+  const headers = pageHeaders(deps.config.redirectUris);
 
   const page = (c: Context, status: ContentfulStatusCode, html: string) =>
-    c.body(html, status, PAGE_HEADERS);
+    c.body(html, status, headers);
   const errorPage = (c: Context, status: 400 | 413 | 429, msg: string) => page(c, status, renderErrorPage(msg));
 
   function sweep(): void {
@@ -46,6 +49,11 @@ export function registerAuthorizeRoutes(
   }
 
   app.get("/oauth/authorize", (c) => {
+    const ip = clientIp(c.req.raw.headers);
+    if (!limiters.authorizeIp.hit(ip).ok) {
+      securityLog("rate_limited", { ip, reason: "authorize" });
+      return errorPage(c, 429, LOCKED);
+    }
     const q = new URL(c.req.url).searchParams;
     const client = getClient(deps.db, q.get("client_id") ?? "");
     const redirectUri = q.get("redirect_uri") ?? "";
@@ -63,6 +71,8 @@ export function registerAuthorizeRoutes(
     if (res !== null && res !== resource) return fail("invalid_target");
 
     sweep();
+    const mine = [...pending.entries()].filter(([, p]) => p.ip === ip);
+    for (const [k] of mine.slice(0, Math.max(0, mine.length - (MAX_PENDING_PER_IP - 1)))) pending.delete(k);
     while (pending.size >= MAX_PENDING) {
       const oldest = pending.keys().next().value;
       if (oldest === undefined) break;
@@ -76,7 +86,9 @@ export function registerAuthorizeRoutes(
       resource,
       state,
       expiresAt: now().getTime() + PENDING_TTL_MS,
+      ip,
     });
+    touchClient(deps.db, client.clientId, now());
     return page(c, 200, renderLoginPage({ requestId, redirectHost: new URL(redirectUri).hostname }));
   });
 
@@ -99,27 +111,55 @@ export function registerAuthorizeRoutes(
       const password = form.get("password") ?? "";
       const ip = clientIp(c.req.raw.headers);
       // Overlong fields are a failed login, but still cost one derivation (constant timing).
-      const storedHash = username.length <= MAX_USERNAME ? getPasswordHash(deps.db, username) : null;
-      const knownUser = storedHash !== null ? username : null;
+      const knownHash = username.length <= MAX_USERNAME ? getPasswordHash(deps.db, username) : null;
+      const knownUser = knownHash !== null ? username : null;
+      // Over-long passwords are a failed login; they still cost one derivation against the dummy hash.
+      const storedHash = password.length > MAX_PASSWORD ? null : knownHash;
 
-      if (!limiters.loginIp.peek(ip).ok || (knownUser && !limiters.loginUser.peek(knownUser).ok)) {
+      // Global breaker and IP limit answer before any hash runs.
+      if (!limiters.loginGlobal.peek("all").ok) {
+        securityLog("login_locked", { ip, reason: "global" });
+        return loginAgain(429, LOCKED);
+      }
+      // Count before verifying so concurrent attempts cannot overshoot. A refused attempt is taken back.
+      const ipHit = limiters.loginIp.hit(ip);
+      if (!ipHit.ok) {
+        limiters.loginIp.undo(ip);
         securityLog("login_locked", { ip, ...(knownUser ? { userId: knownUser } : {}) });
+        return loginAgain(429, LOCKED);
+      }
+      const userHit = knownUser ? limiters.loginUser.hit(knownUser) : null;
+      const undoCounts = () => {
+        limiters.loginIp.undo(ip);
+        if (knownUser) limiters.loginUser.undo(knownUser);
+      };
+      if (userHit && !userHit.ok) {
+        // Same cost as any other attempt: no fast path that reveals a locked, existing user.
+        limiters.loginUser.undo(knownUser!);
+        limiters.loginIp.undo(ip);
+        securityLog("login_locked", { ip, userId: knownUser! });
+        try {
+          await verifyPassword(password, null);
+        } catch (e) {
+          if (!(e instanceof TooBusyError)) throw e;
+        }
         return loginAgain(429, LOCKED);
       }
 
       let ok: boolean;
       try {
-        ok = await verifyPassword(password, storedHash);
+        ok = (await verifyPassword(password, storedHash)) && storedHash !== null;
       } catch (e) {
+        undoCounts();
         if (e instanceof TooBusyError) return loginAgain(429, LOCKED);
         throw e;
       }
       if (!ok || !knownUser) {
-        limiters.loginIp.hit(ip);
-        if (knownUser) limiters.loginUser.hit(knownUser);
+        limiters.loginGlobal.hit("all");
         securityLog("login_failed", { ip, ...(knownUser ? { userId: knownUser } : {}) });
         return loginAgain(401, BAD_LOGIN);
       }
+      undoCounts();
 
       let code: string;
       try {

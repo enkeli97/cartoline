@@ -29,6 +29,25 @@ describe("RateLimiter", () => {
     expect(r.peek("a").ok).toBe(true);
   });
 
+  it("undo removes one count and restores the window when it had reached the limit", () => {
+    let t = 0;
+    const r = new RateLimiter({ limit: 2, windowMs: 1000, now: () => t });
+    r.hit("a");
+    t = 500;
+    r.hit("a"); // reaches the limit: window restarts to 1500
+    r.undo("a");
+    expect(r.peek("a").ok).toBe(true);
+    t = 1001;
+    expect(r.size).toBe(1);
+    r.hit("a");
+    expect(r.peek("a").ok).toBe(true); // original window (ended at 1000) was restored, fresh count 1
+    const q = new RateLimiter({ limit: 1, windowMs: 1000, now: () => 0 });
+    q.hit("x");
+    q.undo("x");
+    expect(q.size).toBe(0);
+    q.undo("nothing");
+  });
+
   it("caps the number of keys", () => {
     const r = new RateLimiter({ limit: 5, windowMs: 1000, now: () => 0 });
     for (let i = 0; i < 10_050; i++) r.hit(`k${i}`);
@@ -43,6 +62,15 @@ describe("clientIp", () => {
     expect(clientIp(h("1.2.3.4"))).toBe("1.2.3.4");
     expect(clientIp(h("9.9.9.9, 1.2.3.4"))).toBe("1.2.3.4");
     expect(clientIp(h("1.2.3.4, evil"))).toBe("local");
-    expect(clientIp(h("2001:db8::1"))).toBe("2001:db8::1");
+  });
+
+  it("maps IPv4-mapped IPv6 to IPv4 and buckets IPv6 by /64", () => {
+    expect(clientIp(h("::ffff:1.2.3.4"))).toBe("1.2.3.4");
+    expect(clientIp(h("::ffff:102:304"))).toBe("1.2.3.4");
+    expect(clientIp(h("2001:db8:1:2:aaaa:bbbb:cccc:dddd"))).toBe("2001:db8:1:2::/64");
+    expect(clientIp(h("2001:0DB8:1:2::9"))).toBe("2001:db8:1:2::/64");
+    expect(clientIp(h("2001:db8:1:3::9"))).not.toBe(clientIp(h("2001:db8:1:2::9")));
+    expect(clientIp(h("::1"))).toBe("::/64");
+    expect(clientIp(h("fe80::1%eth0"))).toBe("fe80::/64");
   });
 });

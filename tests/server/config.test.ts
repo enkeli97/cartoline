@@ -8,7 +8,7 @@ describe("loadConfig", () => {
     const c = loadConfig({ VIAGGI_DB: "x.db" });
     expect(c).toMatchObject({
       nodeEnv: "development", dbPath: "x.db", port: 3000, mcpPort: 3001,
-      publicUrl: null, publicHost: null, redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+      publicUrl: null, publicHost: null, redirectUris: ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"],
     });
   });
 

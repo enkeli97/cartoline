@@ -1,6 +1,6 @@
 const MAX_KEYS = 10_000;
 
-type Entry = { count: number; resetAt: number };
+type Entry = { count: number; resetAt: number; prevResetAt?: number };
 
 /**
  * Fixed-window counter in memory. When the count reaches the limit the window restarts, so a key
@@ -47,7 +47,10 @@ export class RateLimiter {
     }
     const wasBlocked = e.count >= this.limit;
     e.count++;
-    if (!wasBlocked && e.count >= this.limit) e.resetAt = now + this.windowMs;
+    if (!wasBlocked && e.count >= this.limit) {
+      e.prevResetAt = e.resetAt;
+      e.resetAt = now + this.windowMs;
+    }
     return this.status(e, now, this.limit);
   }
 
@@ -55,6 +58,18 @@ export class RateLimiter {
   peek(key: string): { ok: boolean; retryAfterS: number } {
     const now = this.clock();
     return this.status(this.live(key, now), now, this.limit - 1);
+  }
+
+  /** Takes back one `hit` (e.g. for a success or a refused attempt), restoring the window if that hit restarted it. */
+  undo(key: string): void {
+    const e = this.live(key, this.clock());
+    if (!e) return;
+    if (e.count === this.limit && e.prevResetAt !== undefined) {
+      e.resetAt = e.prevResetAt;
+      e.prevResetAt = undefined;
+    }
+    e.count--;
+    if (e.count <= 0) this.entries.delete(key);
   }
 
   reset(key: string): void {

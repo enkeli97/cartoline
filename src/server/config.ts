@@ -17,7 +17,7 @@ export class ConfigError extends Error {
   }
 }
 
-const DEFAULT_REDIRECTS = ["https://claude.ai/api/mcp/auth_callback"];
+const DEFAULT_REDIRECTS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"];
 
 function parsePort(env: Record<string, string | undefined>, name: string, fallback: number): number {
   const raw = env[name];
