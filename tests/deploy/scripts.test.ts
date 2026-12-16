@@ -387,7 +387,11 @@ describe("scripts", () => {
     expect(deploy).toContain("chmod -R go-w,go+rX .");
     expect(deploy).not.toContain("--chmod=");
     // The service is checked on the server itself, before any tailscale serve exists.
-    expect(deploy).toMatch(/ssh "\$REMOTE" '[^']*curl -fsS --max-time 5 http:\/\/127\.0\.0\.1:3000\/health/);
+    // Healthy through either path: the tailnet URL (works with loopback-guard on) or
+    // loopback over ssh (works before tailscale serve exists).
+    expect(deploy).toContain("LOOPBACK_HEALTH='curl -fsS --max-time 5 http://127.0.0.1:3000/health'");
+    expect(deploy).toMatch(/if curl -fsS --max-time 5 "\$HEALTH"/);
+    expect(deploy).toMatch(/if ssh "\$REMOTE" "\$LOOPBACK_HEALTH"/);
     // preflight: exFAT is a WARN with the accepted risk, never a FAIL by itself.
     const pre = read("preflight.sh");
     expect(pre).toMatch(/exfat\)\n\s*warn /);

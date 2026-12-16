@@ -66,6 +66,7 @@ fi
 # Root runs only the root-owned copy, never one in a directory antonio can write.
 ADMIN_BIN=/usr/local/sbin/viaggi-admin
 if [[ "$(id -u)" -ne 0 ]]; then
+  cmp -s "$0" "$ADMIN_BIN" || echo "Attenzione: $ADMIN_BIN è diverso da $0: rilancia deploy/setup-server.sh --apply." >&2
   exec sudo "$ADMIN_BIN" "$CMD" "$@"
 fi
 if [[ "$(readlink -f "$0")" != "$ADMIN_BIN" ]]; then

@@ -81,8 +81,14 @@ case "$fstype" in
   ext4 | xfs | btrfs) ok "/media/hdd-data è $fstype (permessi POSIX)" ;;
   exfat)
     warn "/media/hdd-data è exfat: niente permessi per file, il DB è leggibile da tutti gli utenti locali (rischio accettato, #66)"
-    opts=$(findmnt -no OPTIONS /media/hdd-data 2>/dev/null | grep -v autofs | tail -1 || true)
-    printf '      opzioni: %s\n' "$opts"
+    # Options of the exFAT entry (the autofs entry is listed too, with its own options).
+    opts=$(findmnt -no FSTYPE,OPTIONS /media/hdd-data 2>/dev/null | awk '$1 != "autofs" { o = $2 } END { print o }' || true)
+    gid=$(getent group hdd-data | cut -d: -f3 || true)
+    if [[ -n "$gid" && ",$opts," == *",gid=$gid,"* && ",$opts," == *",fmask=0002,"* && ",$opts," == *",dmask=0002,"* ]]; then
+      ok "opzioni di montaggio attese (gid=$gid hdd-data, fmask=0002, dmask=0002)"
+    else
+      fail "opzioni di montaggio inattese: $opts (attese gid=<hdd-data>, fmask=0002, dmask=0002)"
+    fi
     ;;
   *) fail "/media/hdd-data è '${fstype:-?}': servono ext4, xfs, btrfs o exfat" ;;
 esac

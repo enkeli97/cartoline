@@ -86,25 +86,31 @@ elif [[ ! "$URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]; then
 fi
 HEALTH="$URL:8443/health"
 
-# The service itself is checked on the server (127.0.0.1:3000), so the first deploy works
-# before tailscale serve exists; the tailnet URL is then only reported.
+# Healthy if either path answers within 30 s: the tailnet URL from the Mac (needs
+# tailscale serve) or loopback on the server over ssh (works before serve exists, but is
+# refused once deploy/loopback-guard.sh is on). Checking both keeps either case working.
+LOOPBACK_HEALTH='curl -fsS --max-time 5 http://127.0.0.1:3000/health'
 health() {
   if [[ "$APPLY" -eq 0 ]]; then
-    printf '[dry-run] ssh %s curl -fsS http://127.0.0.1:3000/health (fino a 30 s), poi curl %s\n' "$REMOTE" "$HEALTH"
+    printf '[dry-run] curl -fsS %s oppure ssh %s %s (fino a 30 s)\n' "$HEALTH" "$REMOTE" "$LOOPBACK_HEALTH"
     return
   fi
-  if ! ssh "$REMOTE" 'for i in $(seq 1 15); do curl -fsS --max-time 5 http://127.0.0.1:3000/health && exit 0; sleep 2; done; exit 1'; then
-    echo "Errore: il servizio non risponde su home-server. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
-    echo "Per tornare indietro: deploy/deploy.sh --rollback --apply" >&2
-    exit 1
-  fi
-  echo
-  echo "Health OK sul server."
-  if curl -fsS --max-time 5 "$HEALTH" >/dev/null; then
-    echo "Health OK anche dalla tailnet: $HEALTH"
-  else
-    echo "Attenzione: $HEALTH non raggiungibile (tailscale serve non ancora attivo? deploy/tailscale.sh up)"
-  fi
+  local _
+  for _ in $(seq 1 15); do
+    if curl -fsS --max-time 5 "$HEALTH" >/dev/null 2>&1; then
+      echo "Health OK dalla tailnet: $HEALTH"
+      return
+    fi
+    # shellcheck disable=SC2029 # LOOPBACK_HEALTH is a local constant, run on the server on purpose
+    if ssh "$REMOTE" "$LOOPBACK_HEALTH" >/dev/null 2>&1; then
+      echo "Health OK sul server (127.0.0.1:3000). $HEALTH non risponde ancora: tailscale serve non attivo? (deploy/tailscale.sh up)"
+      return
+    fi
+    sleep 2
+  done
+  echo "Errore: il servizio non risponde né su $HEALTH né sul server. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
+  echo "Per tornare indietro: deploy/deploy.sh --rollback --apply" >&2
+  exit 1
 }
 
 # The public URL (funnel :443 -> 3001) must expose only the MCP/OAuth surface.
@@ -135,7 +141,7 @@ public_surface() {
 
 if [[ "$ROLLBACK" -eq 1 ]]; then
   echo "Rollback: current torna alla release in $BASE/previous (le migrazioni sono additive, il DB resta com'è)."
-  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\""
+  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\" 2>/dev/null || true"
   health
   exit 0
 fi
