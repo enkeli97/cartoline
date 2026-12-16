@@ -101,7 +101,7 @@ Generalised from the Dublin JSON (`days → stops → places`, `food`, `art`, `h
 
 ### 6.3 Revisions and undo
 
-Every write to the *plan* (trip, days, stops, places, guide entries, bookings), by API or MCP, runs in one SQLite transaction that first stores the current plan as a revision, then applies the change. Undo = restore a chosen snapshot (itself recorded as a new revision, so undo is undoable). Data is tiny, so full snapshots are fine; keep everything, no pruning.
+Every write to the *plan* (trip, days, stops, places, guide entries, bookings), by API or MCP, runs in one SQLite transaction that first stores the current plan as a revision, then applies the change. Undo = restore a chosen snapshot (itself recorded as a new revision, so undo is undoable). Data is tiny, so full snapshots are fine. History is kept in full while a trip is `idea`/`planned`/`ongoing`, or `done` for less than 12 months. Once a `done` trip's `endDate` is more than 12 calendar months old, a daily job (first run 5 minutes after start) prunes its history to the first and the last revision (lowest and highest id), after an online backup to `<dir of VIAGGI_DB>/backups/pre-prune-<YYYY-MM-DD>.db`; if the backup fails nothing is deleted. Checks and notes are never touched (`src/server/trips/prune.ts`).
 
 Checks and notes are *not* part of the snapshot and do not create revisions (Claude's call): they have their own lifecycle, so a restore never wipes checkmarks or diary notes, and the Storico list shows only plan changes. A check or note whose stop no longer exists after a restore stays in the DB and reappears if the stop comes back; notes on a missing stop are shown at trip level.
 
@@ -159,6 +159,7 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 - The OAuth login page accepts only the two users: username + password (hashed with Node's built-in `scrypt`), rate-limited (5 attempts / 15 min / IP, then lockout), served only over Funnel HTTPS. Each user connects their own Claude account once and logs in with their own credentials, so MCP writes are attributed to `llm:<user>`.
 - Allowed OAuth redirect URIs: Claude's callback URLs only (configurable list), so a stolen client registration cannot redirect elsewhere.
 - Every MCP input validated by Zod; no raw SQL from inputs; request body limit 1 MB.
+- MCP limits per OAuth grant: 120 requests/min (HTTP 429), and 20 writes/min and 200 writes/hour (the write tool answers `isError` in Italian and writes nothing). An MCP write is also refused when the trip already has 2000 revisions or 200 MB of snapshots; the web app is not limited (`src/server/mcp/throttle.ts`).
 - Admin CLI (`npm run user:set-password`) on the server to set or reset passwords; no sign-up flow exists.
 - The service runs as an unprivileged system user; only that user can read the DB file.
 

@@ -166,6 +166,24 @@ describe("bearer auth on /mcp", () => {
     expect((await post(a, bearer(tok), "x")).status).toBe(400);
   });
 
+  it("writes are throttled per grant across requests: the 21st in a minute is refused, another grant is not", async () => {
+    const a = app();
+    const tokA = token("antonio");
+    const tokB = token("antonio");
+    const write = (tok: string, i: number) =>
+      post(a, bearer(tok), rpcBody("tools/call", { name: "add_note", arguments: { tripId: "dublino-2026", body: `n${i}` } }));
+    for (let i = 0; i < 20; i++) {
+      const body = await (await write(tokA, i)).json();
+      expect(body.result.isError, `#${i + 1}`).toBeFalsy();
+    }
+    const refused = await (await write(tokA, 20)).json();
+    expect(refused.result.isError).toBe(true);
+    expect(refused.result.content[0].text).toMatch(/^Troppe modifiche in poco tempo: riprova tra \d+ secondi\.$/);
+    expect((await (await write(tokB, 0)).json()).result.isError).toBeFalsy();
+    t += 61_000;
+    expect((await (await write(tokA, 21)).json()).result.isError).toBeFalsy();
+  });
+
   it("unauthenticated requests are throttled per client IP", async () => {
     const a = app();
     for (let i = 0; i < 60; i++) expect((await post(a, bearer("nope"))).status).toBe(401);

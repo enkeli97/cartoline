@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/index.js";
+import { logError } from "../log.js";
 import { bookings, days, guideEntries, places, stops, trips } from "../db/schema.js";
 import { Theme, TripPlan } from "../../shared/trip.js";
 import { ConflictError } from "../errors.js";
@@ -197,7 +198,8 @@ function storedTheme(tripId: string, json: string): Theme {
   }
   const full = Theme.safeParse(raw);
   if (full.success) return full.data;
-  console.error(`listTrips: invalid theme for trip ${tripId}`, full.error.issues);
+  const paths = full.error.issues.map((i) => i.path.join(".") || "(root)").join(", ");
+  logError(new Error(`listTrips: invalid theme for trip ${tripId} (${paths})`));
   const core = Theme.pick({ primary: true, accent: true, eyebrow: true }).safeParse(raw);
   return core.success ? core.data : NEUTRAL_THEME;
 }

@@ -222,6 +222,26 @@ describe("mcp http", () => {
       }
     });
 
+    it("host_rejected is logged at most once a minute per reason, with the suppressed count", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        let t = Date.parse("2026-12-16T10:00:00Z");
+        const app = createMcpApp(db, { config: cfg, now: () => new Date(t) });
+        for (let i = 0; i < 50; i++) await post(app, "https://evil.test/mcp");
+        await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "https://evil.test" });
+        const lines = () => warn.mock.calls.map((c) => JSON.parse(c[0] as string));
+        expect(lines()).toEqual([
+          { event: "host_rejected", reason: "host" },
+          { event: "host_rejected", reason: "origin" },
+        ]);
+        t += 61_000;
+        await post(app, "https://evil.test/mcp");
+        expect(lines()[2]).toEqual({ event: "host_rejected", reason: "host", suppressed: 49 });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it("dev actor refused with x-forwarded-for", async () => {
       const app = createMcpApp(db, { env: DEV });
       expect((await post(app, "http://127.0.0.1:3001/mcp")).status).toBe(200);
