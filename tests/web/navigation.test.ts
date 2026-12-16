@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   GUIDE_SECTIONS,
   TRIP_SECTIONS,
+  activeTab,
   dayEntries,
   landingSection,
   phoneTabs,
   sectionTitle,
   todayDayId,
+  tripDatesLine,
 } from "../../src/web/lib/navigation.js";
 
 const days = [
@@ -45,5 +47,20 @@ describe("navigation", () => {
     expect(e.map((x) => x.id)).toEqual(["day:d1", "day:d2"]);
     expect(e[1]!.title).toBe("Medioevo");
     expect(e[0]!.short).toMatch(/10/);
+  });
+  it("activeTab maps sections to phone tabs", () => {
+    expect(activeTab("day:d1", days, "2026-12-10")).toBe("oggi");
+    expect(activeTab("day:d2", days, "2026-12-10")).toBe("giorni");
+    expect(activeTab("day:d1", days, "2027-01-01")).toBe("giorni");
+    expect(activeTab("tips", days, "2026-12-10")).toBe("guida");
+    expect(activeTab("history-log", days, "2026-12-10")).toBe("altro");
+    expect(activeTab("today", days, "2026-12-10")).toBeNull();
+  });
+  it("tripDatesLine writes dates and the effective status", () => {
+    const trip = { id: "t", startDate: "2026-12-10", endDate: "2026-12-12", status: "planned" as const };
+    expect(tripDatesLine(trip, "2026-12-01")).toBe("10 – 12 dic 2026 · In programma");
+    expect(tripDatesLine(trip, "2026-12-11")).toBe("10 – 12 dic 2026 · In corso");
+    expect(tripDatesLine(trip, "2027-01-01")).toBe("10 – 12 dic 2026 · Concluso");
+    expect(tripDatesLine({ ...trip, status: "idea" }, "2026-12-11")).toBe("10 – 12 dic 2026 · Idea");
   });
 });

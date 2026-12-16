@@ -1,14 +1,19 @@
 <script lang="ts">
   import { onMount, setContext, tick } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
-  import { formatDayChip, progress } from "../lib/format.js";
+  import { progress } from "../lib/format.js";
   import { applyCheck, createCheckQueue } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
   import { applyTheme, clearTheme } from "../lib/theme.js";
-  import Navbar from "../components/Navbar.svelte";
-  import ChipBar from "../components/ChipBar.svelte";
-  import Hero from "../components/Hero.svelte";
+  import { localISODate } from "../lib/home.js";
+  import { activeTab, dayEntries, landingSection, phoneTabs, sectionTitle, type PhoneTab } from "../lib/navigation.js";
+  import Sidebar from "../components/Sidebar.svelte";
+  import TopBar from "../components/TopBar.svelte";
+  import TabBar from "../components/TabBar.svelte";
+  import NavSheet from "../components/NavSheet.svelte";
+  import TripHeader from "../components/TripHeader.svelte";
   import Lightbox from "../components/Lightbox.svelte";
   import DayView from "./DayView.svelte";
   import GuideFood from "./GuideFood.svelte";
@@ -82,25 +87,52 @@
     };
   });
 
-  const GUIDE = [
-    { id: "food", label: "Cibo" },
-    { id: "art", label: "Arte" },
-    { id: "history", label: "Storia" },
-    { id: "tips", label: "Tips" },
-    { id: "info", label: "Info" },
-    { id: "diary", label: "Diario" },
-    { id: "history-log", label: "Storico" },
-  ];
+  // Desktop (>= 1024px) navigates from the sidebar; phone and tablet from the top bar, tab bar and sheets.
+  const desktop = new MediaQuery("min-width: 1024px");
+  // The device's local date, read once per visit to the trip.
+  const today = localISODate();
 
-  const days = $derived((trip?.days ?? []).map((d) => ({ id: `day:${d.id}`, label: formatDayChip(d) })));
-  const chips = $derived([...days, ...GUIDE]);
+  const days = $derived(dayEntries(trip?.days ?? []));
   const prog = $derived(trip ? progress(trip) : { done: 0, total: 0 });
+  const tabs = $derived(phoneTabs(trip?.days ?? [], today));
+  let sheet = $state(null as "giorni" | "guida" | "altro" | null);
+  const tab = $derived(sheet ?? activeTab(section, trip?.days ?? [], today));
+  const current = $derived(trip ? sectionTitle(section, trip.days) || trip.title : "");
+
+  // "today" is resolved once the days are known and replaced in the URL, so Back does not bounce.
+  $effect(() => {
+    if (!trip || section !== "today") return;
+    location.replace(toHash({ name: "trip", tripId, section: landingSection(trip.days, today) }));
+  });
+  // Sheets belong to the phone layout: drop an open one when the window grows to desktop.
+  $effect(() => {
+    if (desktop.current) sheet = null;
+  });
+  // Any navigation (a pick, Back, a jump) closes the sheet.
+  $effect(() => {
+    void section;
+    sheet = null;
+  });
+
+  function pickTab(t: PhoneTab) {
+    if (t === "oggi") {
+      sheet = null;
+      if (trip) go(landingSection(trip.days, today));
+    } else {
+      sheet = t;
+    }
+  }
+  function pickFromSheet(id: string) {
+    sheet = null;
+    go(id);
+  }
 
   function go(id: string) {
     location.hash = toHash({ name: "trip", tripId, section: id });
     window.scrollTo({ top: 0 });
   }
   function home() {
+    sheet = null;
     location.hash = toHash({ name: "trips" });
   }
   function jump(dayId: string, stopId: string) {
@@ -150,7 +182,7 @@
   const day = $derived(trip?.days.find((d) => d.id === dayId) ?? null);
 </script>
 
-<div>
+<div class="trip-shell">
   {#if error}
     <main>
       <div class="state-box" role="alert">
@@ -163,20 +195,28 @@
       </div>
     </main>
   {:else if !trip}
-    <div class="skeleton-nav" aria-hidden="true"></div>
-    <div class="skeleton skeleton-hero" aria-hidden="true"></div>
-    <main aria-busy="true">
+    <div class="skeleton skeleton-bar" aria-hidden="true"></div>
+    <main class="trip-content" aria-busy="true">
       <p class="visually-hidden" role="status">Caricamento del viaggio…</p>
       <div class="skeleton skeleton-card" aria-hidden="true"></div>
     </main>
   {:else}
-    <Navbar brand={trip.title} motif={trip.theme.motif} {days} guide={GUIDE} active={section} onselect={go} onhome={home} />
-    <ChipBar items={chips} active={section} onselect={go} />
-    <Hero {trip} diary={section === "diary"} done={prog.done} total={prog.total} />
+    {#if desktop.current}
+      <div class="trip-sidebar">
+        <Sidebar {trip} {section} done={prog.done} total={prog.total} onselect={go} onhome={home} />
+      </div>
+    {:else}
+      <div class="trip-topbar">
+        <TopBar title={trip.title} {current} done={prog.done} total={prog.total} />
+      </div>
+    {/if}
 
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <main onclick={onMainClick}>
-      {#if day}
+    <main class="trip-content" onclick={onMainClick}>
+      {#if desktop.current}<TripHeader {trip} diary={section === "diary"} />{/if}
+      {#if section === "today"}
+        <p class="visually-hidden" role="status">Apertura del giorno di oggi…</p>
+      {:else if day}
         {#key day.id}
           <DayView {tripId} days={trip.days} notes={trip.notes} {users} {day} homeBase={trip.homeBase} checks={trip.checks} {focusStop} ontoggle={toggleCheck} onchanged={refresh} onerror={showToast} />
         {/key}
@@ -198,12 +238,17 @@
         <div class="state-box">
           <h2>Sezione non trovata</h2>
           <p>Questa pagina del viaggio non esiste, forse il giorno è stato spostato o eliminato.</p>
-          <button type="button" class="btn-primary" onclick={() => go("info")}>Vai a Info &amp; Prenotazioni</button>
+          <button type="button" class="btn-primary" onclick={() => go("info")}>Vai a Info &amp; prenotazioni</button>
         </div>
       {/if}
     </main>
 
-    <footer class="site-footer">{trip.title} · Antonio &amp; Francesca</footer>
+    {#if !desktop.current}
+      <TabBar {tabs} active={tab} onpick={pickTab} />
+      {#if sheet}
+        <NavSheet kind={sheet} {days} {section} onselect={pickFromSheet} onhome={home} onclose={() => (sheet = null)} />
+      {/if}
+    {/if}
     {#if toast}<div class="toast" role="alert">{toast}</div>{/if}
     {#if lightbox}
       <Lightbox src={lightbox.src} caption={lightbox.caption} onclose={() => (lightbox = null)} />

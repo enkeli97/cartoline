@@ -1,5 +1,6 @@
-import type { Day } from "../../shared/trip.js";
-import { formatDayChip } from "./format.js";
+import type { Day, TripPlan } from "../../shared/trip.js";
+import { formatDateRange, formatDayChip } from "./format.js";
+import { effectiveStatus } from "./home.js";
 
 export type NavItem = { id: string; label: string };
 export type DayEntry = { id: string; short: string; title: string };
@@ -40,4 +41,24 @@ export function sectionTitle(section: string, days: Pick<Day, "id" | "title">[])
 export function landingSection(days: Pick<Day, "id" | "date">[], today: string): string {
   const id = todayDayId(days, today);
   return id ? `day:${id}` : "info";
+}
+
+/** Which phone tab a section belongs to; "oggi" only when the section is today's day and that tab exists. */
+export function activeTab(section: string, days: Pick<Day, "id" | "date">[], today: string): PhoneTab | null {
+  if (section.startsWith("day:")) return section.slice(4) === todayDayId(days, today) ? "oggi" : "giorni";
+  if (GUIDE_SECTIONS.some((s) => s.id === section)) return "guida";
+  if (TRIP_SECTIONS.some((s) => s.id === section)) return "altro";
+  return null;
+}
+
+const STATUS_LABELS: Record<TripPlan["status"], string> = {
+  idea: "Idea",
+  planned: "In programma",
+  ongoing: "In corso",
+  done: "Concluso",
+};
+
+/** "10 – 12 dic 2026 · In corso": dates and the status by the device date (see effectiveStatus). */
+export function tripDatesLine(trip: Pick<TripPlan, "id" | "startDate" | "endDate" | "status">, today: string): string {
+  return `${formatDateRange(trip.startDate, trip.endDate)} · ${STATUS_LABELS[effectiveStatus(trip, today)]}`;
 }
