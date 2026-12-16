@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Read-only checks on home-server before (and after) installing Viaggi.
+# No sudo, no writes, never prints the content of /etc/viaggi/env.
+# Safe for the homeserver-ops agent, but only after Antonio approves.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Uso: deploy/preflight.sh [--help]
+
+Controlli di sola lettura su home-server (nessun sudo, nessuna modifica).
+Stampa OK / WARN / FAIL per: sistema, CPU (niente AVX), RAM e disco,
+/media/hdd-data, Node e npm, strumenti di build, Tailscale (serve e funnel),
+porte 3000/3001/443/8443, utente viaggi, permessi di /opt/viaggi,
+/etc/viaggi/env e del database, stato di base degli altri servizi.
+Esce con 1 se c'è almeno un FAIL.
+EOF
+}
+
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+  "") ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+if [[ "$(uname -s)" != "Linux" || "$(hostname -s)" != "home-server" ]]; then
+  echo "FAIL  questo script va eseguito su home-server (qui: $(hostname -s))." >&2
+  exit 1
+fi
+if [[ "$(id -u)" -eq 0 ]]; then
+  echo "FAIL  non eseguire come root: i controlli sono di sola lettura." >&2
+  exit 1
+fi
+
+FAILS=0
+ok() { printf 'OK    %s\n' "$*"; }
+warn() { printf 'WARN  %s\n' "$*"; }
+fail() { printf 'FAIL  %s\n' "$*"; FAILS=$((FAILS + 1)); }
+section() { printf '\n== %s\n' "$*"; }
+
+# Octal mode and owner of a path, e.g. "700 viaggi:viaggi".
+mode_of() { stat -c '%a %U:%G' "$1" 2>/dev/null || echo "?"; }
+
+# Services we only look at, to compare before and after go-live. Never changed by any script.
+BASELINE_SERVICES=(viaggi plexmediaserver pihole-FTL lighttpd smbd vsftpd 'qbittorrent-nox*')
+
+section "Sistema"
+if [[ -r /etc/os-release ]]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  ok "${PRETTY_NAME:-sconosciuto} ($(uname -r), $(uname -m))"
+else
+  warn "/etc/os-release non leggibile"
+fi
+
+section "CPU"
+avx=$(grep -c -w avx /proc/cpuinfo || true)
+if [[ "$avx" -eq 0 ]]; then ok "nessun flag avx (atteso sul Celeron N3050)"; else warn "flag avx presente su $avx core (inatteso)"; fi
+if grep -q -w sse4_2 /proc/cpuinfo; then ok "sse4_2 presente"; else fail "sse4_2 assente"; fi
+grep -m1 'model name' /proc/cpuinfo | sed 's/^/      /' || true
+
+section "RAM e disco"
+free -m | sed 's/^/      /'
+df -h / /media/hdd-data 2>/dev/null | sed 's/^/      /' || true
+if mountpoint -q /media/hdd-data; then ok "/media/hdd-data montato"; else fail "/media/hdd-data non è un mount point"; fi
+
+section "Node"
+if command -v node >/dev/null; then
+  v=$(node -v)
+  major=${v#v}; major=${major%%.*}
+  if [[ "$major" -ge 24 ]]; then ok "node $v ($(command -v node))"; else warn "node $v: serve la 24 (deploy/install-node.sh)"; fi
+  if [[ "$(command -v node)" != "/usr/bin/node" ]]; then warn "node non è /usr/bin/node: viaggi.service usa /usr/bin/node"; fi
+  if command -v npm >/dev/null; then ok "npm $(npm -v)"; else warn "npm assente"; fi
+else
+  warn "node assente: installalo con deploy/install-node.sh"
+fi
+for tool in make g++ python3; do
+  if command -v "$tool" >/dev/null; then ok "$tool presente"; else warn "$tool assente (serve solo se better-sqlite3 deve compilare da sorgente)"; fi
+done
+
+section "Tailscale"
+if command -v tailscale >/dev/null; then
+  ok "tailscale $(tailscale version | head -n1)"
+  status_json=$(tailscale status --self --json 2>/dev/null || true)
+  dns=$(sed -n 's/.*"DNSName": *"\([^"]*\)".*/\1/p' <<<"$status_json" | head -n1)
+  if [[ -n "$dns" ]]; then ok "nome DNS: ${dns%.} (VIAGGI_PUBLIC_URL = https://${dns%.})"; else warn "nome DNS non letto da tailscale status --self"; fi
+  for kind in serve funnel; do
+    if out=$(tailscale "$kind" status 2>&1); then
+      if [[ -z "$out" || "$out" == *"No serve config"* ]]; then
+        ok "tailscale $kind status: vuoto"
+      else
+        # Our entries are :443 -> 127.0.0.1:3001 and :8443 -> 127.0.0.1:3000; anything else is left alone.
+        warn "tailscale $kind status non vuoto, verifica che 443/8443 siano liberi o già nostri:"
+        printf '%s\n' "$out" | sed 's/^/      /'
+      fi
+    else
+      warn "tailscale $kind status non leggibile senza sudo: $out"
+    fi
+  done
+else
+  fail "tailscale assente"
+fi
+
+section "Porte"
+# How collisions are detected: ss lists kernel listeners. 3000/3001 must be free or held
+# while viaggi is active (then they are ours). Tailscale serve/funnel do not show up in ss;
+# a kernel listener on *:443 or *:8443 would be shadowed on the tailnet IP once serve starts.
+viaggi_active=$(systemctl is-active viaggi 2>/dev/null || true)
+listeners=$(ss -ltnH 2>/dev/null || true)
+for port in 3000 3001 443 8443; do
+  lines=$(printf '%s\n' "$listeners" | awk -v p=":$port" '$4 ~ p"$"' || true)
+  if [[ -z "$lines" ]]; then
+    ok "porta $port libera"
+  elif [[ "$port" == 3000 || "$port" == 3001 ]] && [[ "$viaggi_active" == "active" ]]; then
+    ok "porta $port in ascolto, viaggi attivo (nostra)"
+  elif [[ "$port" == 3000 || "$port" == 3001 ]]; then
+    fail "porta $port occupata da un altro processo:"; printf '%s\n' "$lines" | sed 's/^/      /'
+  else
+    warn "porta $port in ascolto nel kernel: tailscale serve la coprirebbe sull'IP tailnet:"; printf '%s\n' "$lines" | sed 's/^/      /'
+  fi
+done
+
+section "Utente e cartelle"
+if id viaggi >/dev/null 2>&1; then ok "utente viaggi: $(id viaggi)"; else warn "utente viaggi assente (deploy/setup-server.sh)"; fi
+for p in /opt/viaggi /opt/viaggi/releases /media/hdd-data/viaggi /etc/viaggi /etc/viaggi/env /etc/systemd/system/viaggi.service; do
+  if [[ -e "$p" ]]; then ok "$p $(mode_of "$p")"; else warn "$p assente"; fi
+done
+if [[ -L /opt/viaggi/current ]]; then ok "/opt/viaggi/current -> $(readlink /opt/viaggi/current)"; else warn "/opt/viaggi/current assente (nessun deploy ancora)"; fi
+# The data dir is 700 viaggi: as antonio we can only report that the DB is not readable.
+db=/media/hdd-data/viaggi/viaggi.db
+if [[ -r /media/hdd-data/viaggi ]]; then
+  if [[ -e "$db" ]]; then
+    m=$(mode_of "$db")
+    if [[ "$m" == "600 viaggi:viaggi" ]]; then ok "$db $m"; else fail "$db $m (atteso 600 viaggi:viaggi)"; fi
+  else
+    warn "$db assente"
+  fi
+else
+  ok "/media/hdd-data/viaggi non leggibile da $(id -un) (atteso: 700 viaggi)"
+fi
+
+section "Servizi (solo stato, per confronto dopo il go-live)"
+for svc in "${BASELINE_SERVICES[@]}"; do
+  printf '      %-20s %s\n' "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
+done
+
+echo
+if [[ "$FAILS" -gt 0 ]]; then
+  echo "Esito: $FAILS FAIL"
+  exit 1
+fi
+echo "Esito: nessun FAIL"

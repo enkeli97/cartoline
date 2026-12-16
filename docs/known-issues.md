@@ -45,6 +45,9 @@ Local processes on home-server can reach `127.0.0.1:3001` and set `X-Forwarded-F
 ### Funnel hostname is public
 `*.ts.net` names appear in Certificate Transparency logs, so expect scanners on the public surface (`/mcp`, `/oauth/*`, `/.well-known/*`).
 
+### No nightly backup yet
+The database is backed up before every deploy (`deploy/deploy.sh`, `pre-deploy-*.db`) and before pruning (`pre-prune-*.db`), both in `/media/hdd-data/viaggi/backups/`. The nightly timer and the weekly offsite copy of spec §10 are not built; pre-deploy backups are not rotated.
+
 ### Rapid repeated check toggles
 Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
 

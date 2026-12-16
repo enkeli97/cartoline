@@ -1,0 +1,42 @@
+# Viaggi: web app on 127.0.0.1:3000 (tailnet via tailscale serve :8443) and
+# MCP + OAuth on 127.0.0.1:3001 (public via tailscale funnel :443).
+# Installed to /etc/systemd/system/viaggi.service by deploy/setup-server.sh.
+[Unit]
+Description=Viaggi (guida di viaggio, web app + MCP)
+Wants=network-online.target
+After=network-online.target tailscaled.service
+RequiresMountsFor=/media/hdd-data/viaggi
+
+[Service]
+Type=simple
+User=viaggi
+Group=viaggi
+# Pinned here as well as in the env file: an unset NODE_ENV means development.
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/viaggi/env
+WorkingDirectory=/opt/viaggi/current
+ExecStart=/usr/bin/node dist/node/src/server/main.js
+Restart=on-failure
+RestartSec=5
+# The DB, its WAL and every backup are created readable by viaggi only.
+UMask=0077
+
+# Sandboxing: the code is read-only, only the data dir is writable.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/media/hdd-data/viaggi
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# Shared box: other services (media server first) keep priority.
+MemoryMax=512M
+CPUWeight=50
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

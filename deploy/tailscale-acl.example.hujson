@@ -1,0 +1,24 @@
+// Snippet for the Tailscale policy file (admin console > Access controls).
+// MERGE it into the existing policy, do not replace the policy with it: the
+// default policy lets every device reach every other one, and Antonio's own
+// devices must keep reaching Plex, Pi-hole, Samba and the rest exactly as today.
+// Replace the placeholders, then use the console's "Preview rules" before saving.
+{
+  "hosts": {
+    // Tailscale IP of home-server (tailscale ip -4 on the server).
+    "home-server": "100.x.y.z",
+  },
+
+  "acls": [
+    // Antonio: unchanged, full access to his tailnet.
+    {"action": "accept", "src": ["antonio@example.com"], "dst": ["*:*"]},
+    // Francesca: only the Viaggi web app (tailscale serve on 8443), nothing else on the server.
+    {"action": "accept", "src": ["francesca@example.com"], "dst": ["home-server:8443"]},
+  ],
+
+  "nodeAttrs": [
+    // Funnel only for home-server, and there only port 443 is published (deploy/tailscale.sh).
+    // If the console refuses the host alias as a target, use the 100.x.y.z address.
+    {"target": ["home-server"], "attr": ["funnel"]},
+  ],
+}

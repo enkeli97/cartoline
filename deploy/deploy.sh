@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Mac-side deploy of Viaggi to home-server. Builds and tests here, ships a release
+# directory with rsync, installs production dependencies and verifies the runtime on
+# the server, backs up the DB, switches /opt/viaggi/current and restarts viaggi.
+# No git pull, no build, no drizzle-kit on the server: migrations run at startup.
+# Dry run by default; --apply executes. Antonio types his sudo password in the ssh -t step.
+set -euo pipefail
+
+REMOTE=antonio@home-server
+BASE=/opt/viaggi
+KEEP=3
+
+usage() {
+  cat <<'EOF'
+Uso: deploy/deploy.sh [--apply] [--url https://home-server.<tailnet>.ts.net]
+     deploy/deploy.sh --rollback [--apply] [--url ...]
+
+Dal Mac, con l'albero git pulito:
+  1. npm test, npm run typecheck, npm run build:all;
+  2. prepara la release (dist/, drizzle/, legacy/, package.json, package-lock.json,
+     deploy/verify-runtime.sh, deploy/viaggi-admin.sh) e la copia con rsync in
+     /opt/viaggi/releases/<sha>;
+  3. sul server: npm ci --omit=dev e deploy/verify-runtime.sh;
+  4. ssh -t (chiede la password di sudo): backup del database, current -> nuova
+     release, sudo systemctl restart viaggi;
+  5. controlla https://<host>:8443/health e tiene le ultime 3 release.
+--rollback riporta current alla release precedente e riavvia viaggi.
+--url (oppure VIAGGI_PUBLIC_URL) serve con --apply per il controllo finale.
+Senza --apply mostra soltanto i comandi ([dry-run]).
+EOF
+}
+
+APPLY=0
+ROLLBACK=0
+URL=${VIAGGI_PUBLIC_URL:-}
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --apply) APPLY=1 ;;
+    --rollback) ROLLBACK=1 ;;
+    --url) URL=${2:-}; shift ;;
+    --url=*) URL=${1#*=} ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+run() {
+  if [[ "$APPLY" -eq 1 ]]; then
+    printf '+ %s\n' "$*"
+    "$@"
+  else
+    printf '[dry-run] %s\n' "$*"
+  fi
+}
+
+guard() {
+  if [[ "$APPLY" -eq 1 ]]; then echo "Errore: $1" >&2; exit 1; fi
+  echo "Attenzione: $1 (solo dry run)"
+}
+
+if [[ "$(hostname -s)" == "home-server" ]]; then
+  echo "Errore: deploy.sh va eseguito sul Mac, non su home-server." >&2
+  exit 1
+fi
+if [[ "$(id -u)" -eq 0 ]]; then
+  echo "Errore: non eseguirlo come root." >&2
+  exit 1
+fi
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if [[ -z "$URL" ]]; then
+  guard "manca --url (VIAGGI_PUBLIC_URL)"
+  URL='https://home-server.<tailnet>.ts.net'
+elif [[ ! "$URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]; then
+  echo "Errore: --url deve essere https://<host>.<tailnet>.ts.net, senza percorso né / finale." >&2
+  exit 2
+fi
+HEALTH="$URL:8443/health"
+
+health() {
+  if [[ "$APPLY" -eq 0 ]]; then
+    printf '[dry-run] curl -fsS %s (fino a 30 s)\n' "$HEALTH"
+    return
+  fi
+  local _
+  for _ in $(seq 1 15); do
+    if curl -fsS --max-time 5 "$HEALTH"; then
+      echo
+      echo "Health OK: $HEALTH"
+      return
+    fi
+    sleep 2
+  done
+  echo "Errore: $HEALTH non risponde. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
+  echo "Per tornare indietro: deploy/deploy.sh --rollback --apply" >&2
+  exit 1
+}
+
+if [[ "$ROLLBACK" -eq 1 ]]; then
+  echo "Rollback: current torna alla release in $BASE/previous (le migrazioni sono additive, il DB resta com'è)."
+  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi"
+  health
+  exit 0
+fi
+
+if [[ -n "$(git status --porcelain)" ]]; then guard "l'albero git non è pulito (git status)"; fi
+SHA=$(git rev-parse --short=12 HEAD)
+[[ "$SHA" =~ ^[0-9a-f]{12}$ ]] || { echo "Errore: sha non valido: $SHA" >&2; exit 1; }
+REL=$BASE/releases/$SHA
+echo "Release $SHA -> $REMOTE:$REL"
+
+run npm test
+run npm run typecheck
+run npm run build:all
+
+# The release keeps package.json at its root with drizzle/ and dist/{web,node} beside it:
+# paths.ts finds the project root through package.json, and migrations run at startup.
+if [[ "$APPLY" -eq 1 ]]; then
+  STAGE=$(mktemp -d)
+  trap 'rm -rf "$STAGE"' EXIT
+  [[ -f dist/node/src/server/main.js && -f dist/web/index.html ]] || { echo "Errore: build incompleta in dist/." >&2; exit 1; }
+else
+  STAGE='<cartella temporanea>'
+fi
+run mkdir -p "$STAGE/release/dist" "$STAGE/release/deploy"
+run cp -R dist/web dist/node "$STAGE/release/dist/"
+run cp -R drizzle legacy package.json package-lock.json "$STAGE/release/"
+run cp deploy/verify-runtime.sh deploy/viaggi-admin.sh "$STAGE/release/deploy/"
+
+# go-w: the release must not be writable by anyone but antonio (viaggi only reads it).
+run rsync -a --delete --chmod=go-w --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
+run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --no-audit --no-fund; bash deploy/verify-runtime.sh"
+
+# Backup (old code, old schema) before current moves, then switch and restart.
+run ssh -t "$REMOTE" "set -e; sudo bash $REL/deploy/viaggi-admin.sh db-backup pre-deploy-$SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
+
+health
+
+# Keep the newest $KEEP releases, and always current and previous.
+run ssh "$REMOTE" "set -e; cd $BASE/releases; cur=\$(basename \"\$(readlink $BASE/current)\"); prev=\$(basename \"\$(readlink $BASE/previous || true)\"); ls -1t | grep -E '^[0-9a-f]{12}\$' | tail -n +$((KEEP + 1)) | while read -r d; do if [ \"\$d\" != \"\$cur\" ] && [ \"\$d\" != \"\$prev\" ]; then echo \"rimuovo \$d\"; rm -rf -- \"$BASE/releases/\$d\"; fi; done"
+
+if [[ "$APPLY" -eq 1 ]]; then echo "Deploy di $SHA completato."; else echo "Nessuna modifica (dry run). Ripeti con --apply."; fi
