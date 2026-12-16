@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -22,7 +22,7 @@ describe("projectRoot", () => {
     const a = projectRoot(pathToFileURL(join(src, "index.js")).href);
     const b = projectRoot(pathToFileURL(join(built, "index.js")).href);
     expect(a).toBe(b);
-    expect(a.endsWith(dir.split("/").pop()!)).toBe(true);
+    expect(realpathSync(a)).toBe(realpathSync(dir));
   });
 
   it("throws when no package.json exists above", () => {

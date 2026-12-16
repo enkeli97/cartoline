@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { backupDatabase } from "../src/server/db/backup.js";
@@ -5,6 +6,7 @@ import { closeDb, openDb } from "../src/server/db/index.js";
 
 /** Backs up the database at `dbPath` into `outFile`; returns the confirmation message. */
 export async function runBackup(opts: { dbPath: string; outFile: string }): Promise<string> {
+  if (!existsSync(opts.dbPath)) throw new Error(`Il database ${opts.dbPath} non esiste.`);
   const db = openDb(opts.dbPath);
   try {
     const bytes = await backupDatabase(db, opts.outFile);
@@ -14,18 +16,22 @@ export async function runBackup(opts: { dbPath: string; outFile: string }): Prom
   }
 }
 
-async function cli(): Promise<void> {
-  const { values } = parseArgs({ options: { db: { type: "string" }, out: { type: "string" } } });
+/** CLI entry; `argv` and `exit` are injectable for tests. */
+export async function cli(
+  argv: string[] = process.argv.slice(2),
+  exit: (code: number) => never = process.exit,
+): Promise<void> {
+  const { values } = parseArgs({ args: argv, options: { db: { type: "string" }, out: { type: "string" } } });
   const dbPath = values.db ?? process.env.VIAGGI_DB;
   if (!dbPath || !values.out) {
     console.error("Uso: npm run db:backup -- --out <file> [--db <percorso>] (oppure VIAGGI_DB)");
-    process.exit(1);
+    return exit(1);
   }
   try {
     console.log(await runBackup({ dbPath, outFile: values.out }));
   } catch (e) {
     console.error(`Errore: ${(e as Error).message}`);
-    process.exit(1);
+    exit(1);
   }
 }
 

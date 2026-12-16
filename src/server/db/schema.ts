@@ -114,16 +114,16 @@ export const bookings = sqliteTable(
 export const checks = sqliteTable(
   "checks",
   {
-      tripId: text("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
-      stopId: text("stop_id").notNull(),
-      doneAt: text("done_at").notNull(),
-      doneBy: text("done_by").notNull(),
-    },
-    (t) => [primaryKey({ columns: [t.tripId, t.stopId] })],
-  );
+    tripId: text("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+    stopId: text("stop_id").notNull(),
+    doneAt: text("done_at").notNull(),
+    doneBy: text("done_by").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.stopId] })],
+);
 
-  export const notes = sqliteTable(
-    "notes",
+export const notes = sqliteTable(
+  "notes",
   {
     id: text("id").primaryKey(),
     tripId: text("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),

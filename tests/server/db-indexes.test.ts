@@ -1,13 +1,14 @@
-import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backupDatabase } from "../../src/server/db/backup.js";
 import { closeDb, openDb, type Db } from "../../src/server/db/index.js";
 import * as schema from "../../src/server/db/schema.js";
+import { addNote, listChecks, listNotes, setCheck } from "../../src/server/trips/diary.js";
 import { loadPlan } from "../../src/server/trips/plan-store.js";
 import { changePlan, createTrip, listRevisions, revertToRevision } from "../../src/server/trips/revisions.js";
 import { dublinToPlan, extractAppData } from "../../scripts/import-dublino/convert.js";
@@ -63,10 +64,17 @@ describe("foreign-key indexes", () => {
     const plan = dublinToPlan(extractAppData(readFileSync(projectPath("legacy/dublino_26_antonio_francesca.html"), "utf8")));
     createTrip(oldDb, "antonio", "Creazione", plan);
     changePlan(oldDb, plan.id, "antonio", "Cambio titolo", (p) => ({ ...p, title: "Titolo nuovo" }));
+    const stopId = plan.days[0]!.stops[0]!.id;
+    setCheck(oldDb, plan.id, stopId, true, "antonio");
+    addNote(oldDb, plan.id, { stopId: null, author: "francesca", body: "Nota di prova" });
+    const snapshots = () =>
+      sqlite.prepare("SELECT id, snapshot_json FROM revisions ORDER BY id").all() as { id: number; snapshot_json: string }[];
+    const before = snapshots();
     sqlite.close();
 
     const db = openDb(dbPath); // applies 0001
     try {
+      expect(db.$client.prepare("SELECT id, snapshot_json FROM revisions ORDER BY id").all()).toEqual(before);
       expect(indexNames(db)).toEqual(expect.arrayContaining(EXPECTED));
       const revs = listRevisions(db, plan.id);
       expect(revs).toHaveLength(2);
@@ -74,6 +82,8 @@ describe("foreign-key indexes", () => {
       const restored = revertToRevision(db, plan.id, target.id, "antonio");
       expect(restored.title).toBe(plan.title);
       expect(loadPlan(db, plan.id)!.title).toBe(plan.title);
+      expect(listChecks(db, plan.id).map((c) => c.stopId)).toEqual([stopId]);
+      expect(listNotes(db, plan.id).map((n) => n.body)).toEqual(["Nota di prova"]);
     } finally {
       closeDb(db);
     }
@@ -107,6 +117,24 @@ describe("backupDatabase", () => {
       copyFileSync(join(dir, "src.db"), out);
       await expect(backupDatabase(db, out)).rejects.toThrow("esiste già");
     } finally {
+      closeDb(db);
+    }
+  });
+});
+
+describe("backupDatabase failure", () => {
+  it("removes the partial output and rethrows", async () => {
+    const db = openDb(join(dir, "src.db"));
+    try {
+      const out = join(dir, "partial.db");
+      vi.spyOn(db.$client, "backup").mockImplementation(async (f: string) => {
+        writeFileSync(f, "partial");
+        throw new Error("boom");
+      });
+      await expect(backupDatabase(db, out)).rejects.toThrow("boom");
+      expect(existsSync(out)).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
       closeDb(db);
     }
   });
