@@ -1,43 +1,65 @@
 import { describe, expect, it } from "vitest";
-import { applyCheck, createCheckSequencer, revertCheck } from "../../src/web/lib/checks.js";
-import type { Check } from "../../src/shared/trip.js";
+import { createCheckQueue } from "../../src/web/lib/checks.js";
 
-const entry = (stopId: string): Check => ({ stopId, doneAt: "2026-03-10T10:00:00Z", doneBy: "u1" });
 
-describe("createCheckSequencer", () => {
-  it("only the latest request per stop is latest", () => {
-    const s = createCheckSequencer();
-    const a = s.next("x");
-    const b = s.next("x");
-    expect(s.isLatest("x", a)).toBe(false);
-    expect(s.isLatest("x", b)).toBe(true);
+describe("createCheckQueue", () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)));
+    return { promise, resolve, reject };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it("sends requests for one stop in order, the second only after the first settles", async () => {
+    const q = createCheckQueue();
+    const log: string[] = [];
+    const d1 = deferred();
+    const p1 = q.enqueue("x", () => (log.push("send1"), d1.promise), () => void log.push("fail1"));
+    const p2 = q.enqueue("x", async () => void log.push("send2"), () => void log.push("fail2"));
+    await tick();
+    expect(log).toEqual(["send1"]);
+    d1.resolve();
+    await Promise.all([p1, p2]);
+    expect(log).toEqual(["send1", "send2"]);
   });
-  it("stops are independent", () => {
-    const s = createCheckSequencer();
-    const a = s.next("x");
-    s.next("y");
-    expect(s.isLatest("x", a)).toBe(true);
+
+  it("different stops do not wait for each other", async () => {
+    const q = createCheckQueue();
+    const log: string[] = [];
+    const d = deferred();
+    q.enqueue("x", () => (log.push("x"), d.promise), () => {});
+    q.enqueue("y", async () => void log.push("y"), () => {});
+    await tick();
+    expect(log).toEqual(["x", "y"]);
+    d.resolve();
   });
-  it("on/off/on with the first request failing keeps the final state", () => {
-    const s = createCheckSequencer();
-    let checks: Check[] = [];
-    const fail = (seq: number, applied: boolean, had: Check | undefined) => {
-      if (s.isLatest("x", seq)) checks = revertCheck(checks, "x", applied, had);
-    };
-    const s1 = s.next("x");
-    checks = applyCheck(checks, "x", true, entry("x"));
-    s.next("x");
-    checks = applyCheck(checks, "x", false, entry("x"));
-    s.next("x");
-    checks = applyCheck(checks, "x", true, entry("x"));
-    fail(s1, true, undefined);
-    expect(checks).toHaveLength(1);
+
+  it("both fail: only the latest triggers the recovery", async () => {
+    const q = createCheckQueue();
+    const failed: string[] = [];
+    const p1 = q.enqueue("x", () => Promise.reject(new Error("1")), () => void failed.push("1"));
+    const p2 = q.enqueue("x", () => Promise.reject(new Error("2")), () => void failed.push("2"));
+    await Promise.all([p1, p2]);
+    expect(failed).toEqual(["2"]);
   });
-  it("the latest failing request rolls back", () => {
-    const s = createCheckSequencer();
-    const seq = s.next("x");
-    let checks = applyCheck([], "x", true, entry("x"));
-    if (s.isLatest("x", seq)) checks = revertCheck(checks, "x", true, undefined);
-    expect(checks).toEqual([]);
+
+  it("old fails, new succeeds: no recovery", async () => {
+    const q = createCheckQueue();
+    const failed: string[] = [];
+    const p1 = q.enqueue("x", () => Promise.reject(new Error("1")), () => void failed.push("1"));
+    const p2 = q.enqueue("x", () => Promise.resolve(), () => void failed.push("2"));
+    await Promise.all([p1, p2]);
+    expect(failed).toEqual([]);
+  });
+
+  it("a failure of a lone request triggers the recovery, and the queue keeps working", async () => {
+    const q = createCheckQueue();
+    const failed: string[] = [];
+    await q.enqueue("x", () => Promise.reject(new Error("1")), () => void failed.push("1"));
+    const sent: string[] = [];
+    await q.enqueue("x", async () => void sent.push("ok"), () => void failed.push("2"));
+    expect(failed).toEqual(["1"]);
+    expect(sent).toEqual(["ok"]);
   });
 });

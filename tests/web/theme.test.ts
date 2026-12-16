@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyTheme,
   clearTheme,
@@ -140,5 +140,19 @@ describe("themed", () => {
     expect(isUsableTheme({ primary: "#112233", accent: "#445566", eyebrow: "" })).toBe(true);
     expect(isUsableTheme({ primary: "#112233" })).toBe(false);
     expect(isUsableTheme(null)).toBe(false);
+  });
+  it("logs a broken theme once and clears the variables when switching usable to unusable", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const el = document.createElement("div");
+    const a = themed(el, { primary: "#1a6b3c", accent: "#c9a227", eyebrow: "x" });
+    a.update(undefined as never);
+    a.update(undefined as never);
+    expect(v(el, "--c-primary")).toBe("");
+    expect(spy).toHaveBeenCalledTimes(1);
+    a.update({ primary: "#112233", accent: "#445566", eyebrow: "x" });
+    expect(v(el, "--c-primary")).toBe("#112233");
+    a.destroy();
+    expect(v(el, "--c-primary")).toBe("");
+    spy.mockRestore();
   });
 });

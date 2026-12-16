@@ -23,4 +23,15 @@ describe("renderRichText", () => {
   it("still escapes html inside nested markup", () => {
     expect(renderRichText("**a *<b>* c**")).toBe("<strong>a <em>&lt;b&gt;</em> c</strong>");
   });
+  it("renders very long lines as escaped plain text, quickly", () => {
+    const long = "**a " + "*".repeat(5000) + " <b>";
+    const t0 = Date.now();
+    const out = renderRichText(long);
+    expect(Date.now() - t0).toBeLessThan(200);
+    expect(out).toBe(long.replace("<b>", "&lt;b&gt;"));
+    expect(renderRichText("**" + "x".repeat(2100) + "**")).toBe("**" + "x".repeat(2100) + "**");
+  });
+  it("still formats short lines next to a long one", () => {
+    expect(renderRichText("**b**\n" + "y".repeat(2100))).toBe("<strong>b</strong><br>" + "y".repeat(2100));
+  });
 });

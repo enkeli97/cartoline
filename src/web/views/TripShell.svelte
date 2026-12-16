@@ -3,7 +3,7 @@
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
   import { formatDayChip, progress } from "../lib/format.js";
-  import { applyCheck, createCheckSequencer, revertCheck } from "../lib/checks.js";
+  import { applyCheck, createCheckQueue } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
   import { applyTheme, clearTheme } from "../lib/theme.js";
   import Navbar from "../components/Navbar.svelte";
@@ -35,7 +35,7 @@
   setContext("viaggi:motif", () => trip?.theme.motif);
 
   let meId = $state("");
-  const sequencer = createCheckSequencer();
+  const checkQueue = createCheckQueue();
   let focusTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
@@ -134,22 +134,24 @@
     toastTimer = setTimeout(() => (toast = ""), 3500);
   }
 
-  // Optimistic check: apply locally, revert only this stop if the server refuses.
-  async function toggleCheck(stopId: string, done: boolean) {
+  // Optimistic check: apply locally, send per stop in order; if the latest request fails,
+  // the server state is unknown, so reload the document instead of guessing a rollback.
+  function toggleCheck(stopId: string, done: boolean) {
     if (!trip) return;
-    const t = trip;
-    const had = t.checks.find((c) => c.stopId === stopId);
-    const seq = sequencer.next(stopId);
-    t.checks = applyCheck(t.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: meId });
-    try {
-      await api.setCheck(tripId, stopId, done);
-    } catch (e) {
-      console.error("setCheck failed", e);
-      // A newer toggle on the same stop owns the state now: leave it alone.
-      if (!sequencer.isLatest(stopId, seq)) return;
-      t.checks = revertCheck(t.checks, stopId, done, had);
-      showToast("Impossibile salvare la spunta, riprova");
-    }
+    trip.checks = applyCheck(trip.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: meId });
+    void checkQueue.enqueue(
+      stopId,
+      () => api.setCheck(tripId, stopId, done),
+      async (e) => {
+        console.error("setCheck failed", e);
+        showToast("Impossibile salvare la spunta, riprova");
+        try {
+          await refresh();
+        } catch (err) {
+          console.error("reload after setCheck failed", err);
+        }
+      },
+    );
   }
 
   function onMainClick(e: MouseEvent) {

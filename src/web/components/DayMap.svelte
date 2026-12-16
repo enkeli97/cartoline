@@ -102,9 +102,9 @@
     active = false;
   }
 
-  // "You are here" dot: the trip accent, with a neutral blue only if the variable is missing.
+  // "You are here" dot: the trip accent from the theme variable (currentColor if it is somehow missing).
   function hereColor(): string {
-    return (el && getComputedStyle(el).getPropertyValue("--c-accent").trim()) || "#2b7de9";
+    return (el && getComputedStyle(el).getPropertyValue("--c-accent").trim()) || "currentColor";
   }
 
   function locate() {
@@ -152,7 +152,14 @@
     el!.addEventListener("touchstart", twoFingers, { passive: true });
     el!.addEventListener("touchend", twoEnd, { passive: true });
     if (!navigator.onLine) tileNotice = TILES_MSG;
+    // Back online: drop the offline notice; a tile error will bring a notice back if tiles still fail.
+    const online = () => {
+      if (tileNotice === TILES_MSG) tileNotice = "";
+      map?.eachLayer((l) => (l instanceof L.TileLayer ? l.redraw() : undefined));
+    };
+    window.addEventListener("online", online);
     return () => {
+      window.removeEventListener("online", online);
       ro.disconnect();
       document.removeEventListener("touchstart", outside);
       map?.remove();

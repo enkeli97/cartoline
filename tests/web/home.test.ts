@@ -92,4 +92,23 @@ describe("home helpers", () => {
     expect(effectiveStatus(t("a", "2026-01-01", "2026-01-02", "done"), "2026-12-16")).toBe("done");
     expect(effectiveStatus(t("a", "2026-01-01", "2026-01-02", "ongoing"), "2026-12-16")).toBe("ongoing");
   });
+
+  it("effectiveStatus at the date boundaries", () => {
+    expect(effectiveStatus(t("a", "2026-12-10", "2026-12-16", "planned"), "2026-12-16")).toBe("ongoing"); // endDate == today
+    expect(effectiveStatus(t("a", "2026-12-16", "2026-12-18", "planned"), "2026-12-16")).toBe("ongoing"); // startDate == today
+    expect(effectiveStatus(t("a", "2026-12-10", "2026-12-15", "planned"), "2026-12-16")).toBe("done");
+    expect(effectiveStatus(t("a", "2026-12-17", "2026-12-18", "planned"), "2026-12-16")).toBe("planned");
+  });
+
+  it("features a trip ending today and one starting today", () => {
+    expect(featuredTrip([t("e", "2026-12-14", "2026-12-16", "planned")], "2026-12-16")!.label).toBe("In viaggio · giorno 3 di 3");
+    expect(featuredTrip([t("s", "2026-12-16", "2026-12-17", "planned")], "2026-12-16")!.label).toBe("In viaggio · giorno 1 di 2");
+  });
+
+  it("a planned-past trip is not featured and sits in Passati next to a featured upcoming one", () => {
+    const trips = [t("p", "2026-11-01", "2026-11-05", "planned"), t("n", "2027-04-22", "2027-04-25", "planned")];
+    const f = featuredTrip(trips, "2026-12-16")!;
+    expect(f.trip.id).toBe("n");
+    expect(tripSections(trips, f.trip.id, "2026-12-16").map((x) => [x.title, x.trips.map((y) => y.id)])).toEqual([["Passati", ["p"]]]);
+  });
 });

@@ -1124,6 +1124,8 @@
 }
 .list-head { padding-top: calc(28px + var(--safe-top)); padding-bottom: 8px; }
 main.home .card-grid > * { min-width: 0; }
+/* Home column: narrower than the trip pages and centred, so wide screens do not stretch one card across 1100 px. */
+.home-head-inner, main.home { max-width: 960px; margin-left: auto; margin-right: auto; }
 main.home { padding-top: 16px; padding-bottom: calc(56px + var(--safe-bottom)); }
 
 .trip-section { margin-top: 26px; }

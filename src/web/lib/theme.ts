@@ -160,7 +160,17 @@ export function isUsableTheme(theme: Partial<Theme> | null | undefined): theme i
  * instead of throwing and taking the whole list down.
  */
 export function themed(el: HTMLElement, theme: Theme): { update: (t: Theme) => void; destroy: () => void } {
-  const apply = (t: Theme) => (isUsableTheme(t) ? applyTheme(el, t) : clearTheme(el));
+  let logged = false;
+  const apply = (t: Theme) => {
+    if (isUsableTheme(t)) {
+      logged = false;
+      applyTheme(el, t);
+      return;
+    }
+    clearTheme(el);
+    if (!logged) console.error("themed: missing or invalid trip theme, using neutral colours", t);
+    logged = true;
+  };
   apply(theme);
   return { update: apply, destroy: () => clearTheme(el) };
 }

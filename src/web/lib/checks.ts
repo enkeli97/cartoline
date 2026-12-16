@@ -14,19 +14,29 @@ export function revertCheck(checks: Check[], stopId: string, applied: boolean, h
   return had ? [...rest, had] : rest;
 }
 
-/** Numbers toggle requests per stop so a stale failure never rolls back a newer toggle. */
-export function createCheckSequencer() {
-  const last = new Map<string, number>();
+/**
+ * Sends check requests one at a time per stop, in click order, so the server
+ * never sees a newer toggle before an older one. A failure matters only if no
+ * newer request for the stop exists: then `onLatestFailed` runs (reload the
+ * document); an older failure is superseded by the request queued after it.
+ */
+export function createCheckQueue() {
+  const tails = new Map<string, Promise<void>>();
+  const latest = new Map<string, number>();
+  let counter = 0;
   return {
-    /** Registers a new request for the stop and returns its number. */
-    next(stopId: string): number {
-      const n = (last.get(stopId) ?? 0) + 1;
-      last.set(stopId, n);
-      return n;
-    },
-    /** True while no newer request exists for the stop. */
-    isLatest(stopId: string, seq: number): boolean {
-      return last.get(stopId) === seq;
+    enqueue(stopId: string, send: () => Promise<void>, onLatestFailed: (error: unknown) => void | Promise<void>): Promise<void> {
+      const id = ++counter;
+      latest.set(stopId, id);
+      const run = (tails.get(stopId) ?? Promise.resolve()).then(async () => {
+        try {
+          await send();
+        } catch (e) {
+          if (latest.get(stopId) === id) await onLatestFailed(e);
+        }
+      });
+      tails.set(stopId, run);
+      return run;
     },
   };
 }
