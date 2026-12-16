@@ -29,9 +29,24 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictAddressFamilies=AF_INET AF_UNIX
 RestrictSUIDSGID=yes
 LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RestrictNamespaces=yes
+RestrictRealtime=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+
+# The server makes no outbound connections: only loopback (tailscaled proxies over it).
+IPAddressDeny=any
+IPAddressAllow=localhost
 
 # Shared host: a leak must not starve the other services, which keep CPU priority.
 MemoryMax=512M

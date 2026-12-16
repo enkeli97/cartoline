@@ -59,6 +59,25 @@ describe("deploy/ Tailscale exposure", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/--bg\s+--https=8443\s+http:\/\/127\.0\.0\.1:3000\b/);
   });
+
+  it("every tailscale serve/funnel command in deploy/ is one of the allowed ones", () => {
+    const allowed = [
+      /^\s*run tailscale serve --bg --https=8443 http:\/\/127\.0\.0\.1:3000$/,
+      /^\s*run tailscale funnel --bg --https=443 http:\/\/127\.0\.0\.1:3001$/,
+      /^\s*run tailscale funnel --https=443 off$/,
+      /^\s*run tailscale serve --https=8443 off$/,
+      /^\s*tailscale (serve|funnel) status$/,
+      /^\s*tailscale serve status --json \| python3 -c '$/,
+    ];
+    for (const file of deployFiles()) {
+      for (const line of codeLines(read(file))) {
+        expect(line, `${file}: ${line}`).not.toMatch(/set-raw/);
+        if (!/\btailscale\s+(serve|funnel|"\$|\$)/.test(line)) continue;
+        if (file === "preflight.sh" && /tailscale "\$kind" status/.test(line)) continue;
+        expect(allowed.some((re) => re.test(line)), `${file}: ${line}`).toBe(true);
+      }
+    }
+  });
 });
 
 describe("deploy/ systemd unit and env", () => {

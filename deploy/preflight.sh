@@ -61,8 +61,10 @@ if have tailscale; then
   ok "Tailscale $(tailscale version | head -1)"
   dns=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
   if [[ -n "$dns" ]]; then ok "Nome MagicDNS: $dns"; else warn "Nome MagicDNS non trovato"; fi
-  info_serve=$(tailscale serve status 2>&1 || true)
-  printf '      serve: %s\n' "${info_serve//$'\n'/$'\n'      }"
+  for kind in serve funnel; do
+    out=$(tailscale "$kind" status 2>&1 || true)
+    printf '      %s: %s\n' "$kind" "${out//$'\n'/$'\n'      }"
+  done
 else
   fail "Tailscale non installato"
 fi

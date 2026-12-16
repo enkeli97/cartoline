@@ -32,28 +32,43 @@ for arg in "$@"; do
 done
 [[ -n "$action" ]] || { usage; exit 1; }
 
-# Fails if port 443 or 8443 already proxies to anything other than our own target.
-check_ports_free() {
+# Checks `tailscale serve status --json`.
+#   pre:  our two ports hold nothing but our own targets, and the tailnet port is not public.
+#   post: web app on the tailnet port only, MCP on the public port, and no port
+#         that proxies to the web app is public.
+check_config() {
   tailscale serve status --json | python3 -c '
 import json, sys
+mode = sys.argv[1]
 expected = {"443": "http://127.0.0.1:3001", "8443": "http://127.0.0.1:3000"}
 raw = sys.stdin.read().strip()
 cfg = json.loads(raw) if raw else {}
+web = cfg.get("Web") or {}
+public = {k.rsplit(":", 1)[-1] for k, v in (cfg.get("AllowFunnel") or {}).items() if v}
 bad = []
-for hostport, web in (cfg.get("Web") or {}).items():
+for hostport, conf in web.items():
     port = hostport.rsplit(":", 1)[-1]
-    if port not in expected:
-        continue
-    for path, handler in (web.get("Handlers") or {}).items():
-        if path != "/" or handler.get("Proxy") != expected[port]:
+    for path, handler in (conf.get("Handlers") or {}).items():
+        target = handler.get("Proxy", "")
+        if "3000" in target and port in public:
+            bad.append(f"il web app ({hostport}{path}) è pubblicato su internet")
+        if port in expected and (path != "/" or target != expected[port]):
             bad.append(f"{hostport}{path} -> {handler}")
-for port in (cfg.get("TCP") or {}):
-    if port in expected and not any(k.endswith(":" + port) for k in (cfg.get("Web") or {})):
+for port in cfg.get("TCP") or {}:
+    if port in expected and not any(k.endswith(":" + port) for k in web):
         bad.append(f"porta {port} usata da un altro servizio TCP")
+if "8443" in public:
+    bad.append("la porta 8443 è aperta su internet")
+if mode == "post":
+    for port, target in expected.items():
+        if not any(k.endswith(":" + port) and (c.get("Handlers") or {}).get("/", {}).get("Proxy") == target for k, c in web.items()):
+            bad.append(f"manca {port} -> {target}")
+    if public != {"443"}:
+        bad.append(f"porte aperte su internet: {sorted(public)} (atteso solo 443)")
 if bad:
-    print("Errore: le porte 443/8443 sono già usate:", *bad, sep="\n  ", file=sys.stderr)
+    print("Errore nella configurazione di Tailscale:", *bad, sep="\n  ", file=sys.stderr)
     sys.exit(1)
-'
+' "$1"
 }
 
 case "$action" in
@@ -62,9 +77,13 @@ case "$action" in
     tailscale funnel status
     ;;
   up)
-    if [[ "$APPLY" == 1 ]]; then check_ports_free; fi
+    if [[ "$APPLY" == 1 ]]; then check_config pre; fi
     run tailscale serve --bg --https=8443 http://127.0.0.1:3000
     run tailscale funnel --bg --https=443 http://127.0.0.1:3001
+    if [[ "$APPLY" == 1 ]]; then
+      check_config post
+      info "Configurazione verificata: web app solo sulla tailnet, MCP su internet."
+    fi
     ;;
   off)
     run tailscale funnel --https=443 off

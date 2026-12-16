@@ -37,7 +37,7 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-[[ -n "$host" ]] || die "indica il server con --host."
+[[ "$host" =~ ^[A-Za-z0-9._@-]+$ && "$host" != -* ]] || die "server non valido: usa --host utente@server."
 
 health_check="for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://127.0.0.1:3000/health && exit 0; sleep 2; done; echo 'Il servizio non risponde.' >&2; exit 1"
 
@@ -45,7 +45,7 @@ if [[ "$rollback" == 1 ]]; then
   # The release before the active one, by modification time (newest first).
   switch_back="set -e; cd $RELEASES_DIR; cur=\$(basename \"\$(readlink -f $CURRENT_LINK)\"); prev=\$(ls -1t | awk -v c=\"\$cur\" 'f {print; exit} \$0 == c {f = 1}'); [ -n \"\$prev\" ] || { echo 'Nessuna release precedente.' >&2; exit 1; }; echo \"Torno a \$prev\"; ln -sfn $RELEASES_DIR/\$prev $CURRENT_LINK; sudo systemctl restart viaggi.service"
   run ssh -t "$host" "$switch_back"
-  run ssh "$host" "$health_check"
+  run ssh "$host" "$health_check" || die "il servizio non risponde: controlla con journalctl -u viaggi."
   exit 0
 fi
 
@@ -58,23 +58,33 @@ sha=$(git rev-parse --short=12 HEAD)
 release="$RELEASES_DIR/$sha"
 info "Release $sha verso $host:$release"
 
+# Never rewrite the release that is running.
+if ! run ssh "$host" "test \"\$(readlink -f $CURRENT_LINK 2>/dev/null)\" != $release"; then
+  die "la release $sha è già quella attiva: fai un nuovo commit per un nuovo deploy."
+fi
+
 run npm test
 run npm run typecheck
 run npm run build:all
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
+chmod 755 "$stage" # rsync -a copies this mode to the release dir, which viaggi must enter
 run mkdir -p "$stage/deploy"
 run cp -R dist drizzle legacy package.json package-lock.json "$stage/"
-run cp deploy/lib.sh deploy/verify-runtime.sh deploy/viaggi-admin.sh "$stage/deploy/"
-run rsync -a --delete "$stage/" "$host:$release/"
+run cp deploy/lib.sh deploy/verify-runtime.sh "$stage/deploy/"
+run rsync -a --delete --chmod=Dgo+rx,Fgo+r "$stage/" "$host:$release/"
 
 run ssh "$host" "set -e; cd $release; npm ci --omit=dev --no-audit --no-fund; bash deploy/verify-runtime.sh"
 
 # Backup (only if a database exists), switch, restart: sudo asks for the password here.
-switch="set -e; if sudo test -f $DATA_DIR/viaggi.db; then sudo bash $release/deploy/viaggi-admin.sh db-backup; fi; ln -sfn $release $CURRENT_LINK; sudo systemctl restart viaggi.service"
+# The backup runs the root-owned copy of viaggi-admin installed by setup-server.sh,
+# never a script from the release directory, which antonio can write.
+switch="set -e; if sudo test -f $DATA_DIR/viaggi.db; then sudo $ADMIN_BIN db-backup; fi; ln -sfn $release $CURRENT_LINK; sudo systemctl restart viaggi.service"
 run ssh -t "$host" "$switch"
-run ssh "$host" "$health_check"
+if ! run ssh "$host" "$health_check"; then
+  die "la nuova release non risponde. Per tornare indietro: bash deploy/deploy.sh --rollback --apply"
+fi
 
 # Keep the last 3 releases; never delete the active one.
 prune="set -e; cd $RELEASES_DIR; cur=\$(basename \"\$(readlink -f $CURRENT_LINK)\"); ls -1t | tail -n +4 | grep -vx \"\$cur\" | while read -r old; do rm -rf -- \"$RELEASES_DIR/\$old\"; done"

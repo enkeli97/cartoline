@@ -15,6 +15,7 @@ readonly ENV_DIR=/etc/viaggi
 readonly ENV_FILE=/etc/viaggi/env
 readonly UNIT_FILE=/etc/systemd/system/viaggi.service
 readonly SERVICE_USER=viaggi
+readonly ADMIN_BIN=/usr/local/sbin/viaggi-admin
 
 run() {
   if [[ "$APPLY" == 1 ]]; then

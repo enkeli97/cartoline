@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
-# Runs on home-server, as root (sudo): loads /etc/viaggi/env and runs one of the
-# compiled admin CLIs of the active release as the viaggi user.
+# Installed by setup-server.sh as /usr/local/sbin/viaggi-admin (root-owned).
+# Runs as root (sudo): loads /etc/viaggi/env and runs one of the compiled admin
+# CLIs of the active release as the viaggi user. Self-contained on purpose: root
+# must not source files from the release directories, which antonio can write.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=lib.sh
-. "$here/lib.sh"
+
+readonly ENV_FILE=/etc/viaggi/env
+readonly CURRENT_LINK=/opt/viaggi/current
+readonly BACKUP_DIR=/var/lib/viaggi/backups
+
+die() {
+  printf 'Errore: %s\n' "$*" >&2
+  exit 1
+}
 
 usage() {
   cat <<'HELP'
-Uso: sudo bash deploy/viaggi-admin.sh <comando> [argomenti]
+Uso: sudo viaggi-admin <comando> [argomenti]
 
 Comandi (eseguiti come utente viaggi, con /etc/viaggi/env):
   set-password --user <id>          imposta la password (chiesta nel terminale)
@@ -31,21 +39,22 @@ case "$cmd" in
 esac
 shift
 
-[[ "$EUID" -eq 0 ]] || die "lancia lo script con sudo."
+[[ "$EUID" -eq 0 ]] || die "lancia il comando con sudo."
 [[ -r "$ENV_FILE" ]] || die "manca $ENV_FILE (deploy/setup-server.sh)."
 [[ -d "$CURRENT_LINK" ]] || die "nessuna release attiva in $CURRENT_LINK (deploy/deploy.sh)."
 
-set -a
-# shellcheck disable=SC1090
-. "$ENV_FILE"
-set +a
-[[ -n "${VIAGGI_DB:-}" ]] || die "VIAGGI_DB manca in $ENV_FILE."
+# Read only the two values we need; the env file is never executed as a script.
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
+db=$(env_value VIAGGI_DB)
+node_env=$(env_value NODE_ENV)
+[[ -n "$db" ]] || die "VIAGGI_DB manca in $ENV_FILE."
 
 extra=()
 if [[ "$cmd" == db-backup ]]; then
   extra=(--out "$BACKUP_DIR/pre-deploy-$(date +%Y%m%d-%H%M%S).db")
 fi
 
+umask 077 # backups and any new DB file: owner only, like the service (UMask=0077)
 cd "$CURRENT_LINK"
-exec runuser -u "$SERVICE_USER" -- env NODE_ENV="$NODE_ENV" VIAGGI_DB="$VIAGGI_DB" \
-  node "dist/node/$script" --db "$VIAGGI_DB" "${extra[@]}" "$@"
+exec runuser -u viaggi -- env -i PATH=/usr/bin:/bin NODE_ENV="${node_env:-production}" VIAGGI_DB="$db" \
+  node "dist/node/$script" --db "$db" "${extra[@]}" "$@"

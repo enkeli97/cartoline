@@ -11,8 +11,8 @@ usage() {
 Uso: bash deploy/setup-server.sh --public-url https://<host>.<tailnet>.ts.net [--apply]
 
 Prepara il server: utente di sistema viaggi, cartelle /opt/viaggi (codice),
-/var/lib/viaggi (database e backup), /etc/viaggi/env (solo se manca) e l'unità
-systemd viaggi.service (abilitata, non avviata). Si può rilanciare senza danni.
+/var/lib/viaggi (database e backup), /etc/viaggi/env (solo se manca), il comando
+/usr/local/sbin/viaggi-admin e l'unità systemd viaggi.service (abilitata, non avviata). Si può rilanciare senza danni.
 Senza --apply mostra soltanto i comandi.
 HELP
 }
@@ -53,11 +53,15 @@ else
   tmp_env=$(mktemp)
   trap 'rm -f "$tmp_env"' EXIT
   sed "s|PUBLIC_URL_PLACEHOLDER|$public_url|" "$here/env.example" >"$tmp_env"
+  # The env file holds no secrets (passwords are hashed in the database), so it can be shown.
   info "Contenuto di $ENV_FILE:"
   grep -v '^#' "$tmp_env" | sed 's/^/    /'
   run install -o root -g "$SERVICE_USER" -m 640 "$tmp_env" "$ENV_FILE"
 fi
 
+# Root runs viaggi-admin (deploy.sh backups), so it is a root-owned copy, outside
+# the release directories that antonio can write. Rerun this script after changing it.
+run install -o root -g root -m 755 "$here/viaggi-admin.sh" "$ADMIN_BIN"
 run install -o root -g root -m 644 "$here/viaggi.service" "$UNIT_FILE"
 run systemctl daemon-reload
 run systemctl enable viaggi.service
