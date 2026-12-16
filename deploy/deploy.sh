@@ -135,7 +135,7 @@ public_surface() {
 
 if [[ "$ROLLBACK" -eq 1 ]]; then
   echo "Rollback: current torna alla release in $BASE/previous (le migrazioni sono additive, il DB resta com'è)."
-  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; sudo find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\""
+  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\""
   health
   exit 0
 fi
@@ -177,7 +177,7 @@ run rsync -a --delete --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
 # Install scripts are off for every package; only better-sqlite3 is rebuilt (prebuilt binary).
 # go-w on the server: the release must not be writable by anyone but antonio (viaggi only
 # reads it). Done there because the Mac's openrsync ignores rsync's --chmod.
-run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh"
+run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh; cmp -s deploy/viaggi-admin.sh /usr/local/sbin/viaggi-admin || echo 'Attenzione: /usr/local/sbin/viaggi-admin è diverso da quello della release: rilancia deploy/setup-server.sh --apply'"
 
 # Backup (old code, old schema) before current moves, then switch and restart.
 # viaggi-admin is the root-owned copy installed by setup-server.sh, never the release's own.

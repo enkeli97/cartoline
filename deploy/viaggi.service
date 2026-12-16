@@ -33,6 +33,12 @@ SupplementaryGroups=hdd-data
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/media/hdd-data/viaggi
+# Only the data dir of the HDD is visible (the rest of /media is hidden), and nothing
+# in it can be executed: exFAT gives every file x bits (fmask 0002). The automount is
+# mounted first (RequiresMountsFor). Check at go-live: systemd-analyze security viaggi.
+TemporaryFileSystem=/media:ro
+BindPaths=/media/hdd-data/viaggi
+NoExecPaths=/media/hdd-data/viaggi
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

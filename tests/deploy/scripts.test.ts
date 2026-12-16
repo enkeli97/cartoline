@@ -377,6 +377,31 @@ describe("scripts", () => {
     expect(codeLines(exfat!).join("\n")).not.toMatch(/\b(chown|chmod|install)\b/);
   });
 
+  it("exFAT hardening and checks from the #66 review are in place", () => {
+    const d = read("viaggi.service").split("\n").map((l) => l.trim());
+    expect(d).toContain("TemporaryFileSystem=/media:ro");
+    expect(d).toContain("BindPaths=/media/hdd-data/viaggi");
+    expect(d).toContain("NoExecPaths=/media/hdd-data/viaggi");
+    const deploy = codeLines(read("deploy.sh")).join("\n");
+    // Release modes are fixed on the server (the Mac's openrsync ignores --chmod).
+    expect(deploy).toContain("chmod -R go-w,go+rX .");
+    expect(deploy).not.toContain("--chmod=");
+    // The service is checked on the server itself, before any tailscale serve exists.
+    expect(deploy).toMatch(/ssh "\$REMOTE" '[^']*curl -fsS --max-time 5 http:\/\/127\.0\.0\.1:3000\/health/);
+    // preflight: exFAT is a WARN with the accepted risk, never a FAIL by itself.
+    const pre = read("preflight.sh");
+    expect(pre).toMatch(/exfat\)\n\s*warn /);
+    expect(pre).toMatch(/\*" root:hdd-data"\) warn /);
+    // The WAL probe has a random name and is removed on any exit.
+    const vr = read("verify-runtime.sh");
+    expect(vr).toContain('probe=$(mktemp -p "$DATA" .verify-wal-XXXXXX.db)');
+    expect(vr).toMatch(/trap 'rm -f -- "\$probe" "\$probe-wal" "\$probe-shm"' EXIT/);
+    // Root runs only the root-owned viaggi-admin.
+    const admin = codeLines(read("viaggi-admin.sh")).join("\n");
+    expect(admin).toContain('exec sudo "$ADMIN_BIN"');
+    expect(admin).not.toMatch(/sudo bash "\$0"/);
+  });
+
   it("the file system check ignores the autofs entry of an automounted HDD", () => {
     const dir = mkdtempSync(join(tmpdir(), "viaggi-findmnt-"));
     try {

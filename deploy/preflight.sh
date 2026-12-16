@@ -194,9 +194,20 @@ for p in /opt/viaggi /opt/viaggi/releases /media/hdd-data/viaggi /etc/viaggi /et
   if [[ -e "$p" ]]; then ok "$p $(mode_of "$p")"; else warn "$p assente"; fi
 done
 if [[ -L /opt/viaggi/current ]]; then ok "/opt/viaggi/current -> $(readlink /opt/viaggi/current)"; else warn "/opt/viaggi/current assente (nessun deploy ancora)"; fi
-# The data dir is 700 viaggi: as antonio we can only report that the DB is not readable.
 db=/media/hdd-data/viaggi/viaggi.db
-if [[ -r /media/hdd-data/viaggi ]]; then
+if [[ "$fstype" == exfat ]]; then
+  # exFAT (#66): owner and modes come from the mount options (uid 0, gid hdd-data).
+  if [[ -e "$db" ]]; then
+    m=$(mode_of "$db")
+    case "$m" in
+      *" root:hdd-data") warn "$db $m (exFAT: leggibile da tutti gli utenti locali, rischio accettato #66)" ;;
+      *) fail "$db $m (atteso root:hdd-data dalle opzioni di montaggio)" ;;
+    esac
+  else
+    warn "$db assente (nessun avvio ancora)"
+  fi
+elif [[ -r /media/hdd-data/viaggi ]]; then
+  # POSIX file system: the data dir is 700 viaggi.
   if [[ -e "$db" ]]; then
     m=$(mode_of "$db")
     if [[ "$m" == "600 viaggi:viaggi" ]]; then ok "$db $m"; else fail "$db $m (atteso 600 viaggi:viaggi)"; fi

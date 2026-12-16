@@ -53,7 +53,9 @@ echo "OK    better-sqlite3 carica, SQLite $sqlite"
 # with a second connection reading what the first wrote. Runs as antonio (group hdd-data).
 DATA=/media/hdd-data/viaggi
 if [[ -w "$DATA" ]]; then
-  probe="$DATA/.verify-wal-$$.db"
+  # Random name in a group-writable dir; removed with its -wal/-shm on any exit.
+  probe=$(mktemp -p "$DATA" .verify-wal-XXXXXX.db)
+  trap 'rm -f -- "$probe" "$probe-wal" "$probe-shm"' EXIT
   if node -e '
 const D = require("better-sqlite3");
 const db = new D(process.argv[1]);
@@ -62,10 +64,8 @@ db.exec("create table t (x); insert into t values (1);");
 const r = new D(process.argv[1], { readonly: true });
 if (r.prepare("select x from t").get().x !== 1) throw new Error("lettura fallita");
 r.close(); db.close();' "$probe"; then
-    rm -f -- "$probe" "$probe-wal" "$probe-shm"
     echo "OK    SQLite WAL funziona su $DATA ($(findmnt -no FSTYPE -T "$DATA" | tail -1))"
   else
-    rm -f -- "$probe" "$probe-wal" "$probe-shm"
     echo "FAIL  SQLite WAL non funziona su $DATA" >&2
     exit 1
   fi
