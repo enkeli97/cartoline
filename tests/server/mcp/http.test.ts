@@ -36,16 +36,16 @@ function rpc(app: ReturnType<typeof createMcpApp>, method: string, params: unkno
 const INIT = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } };
 
 const ALL_TOOLS = [
-  "list_trips", "get_trip_overview", "get_day", "get_stop", "get_guide",
+  "list_trips", "get_trip_overview", "get_trip_settings", "get_day", "get_stop", "get_guide",
   "create_trip", "update_trip", "upsert_day", "delete_day",
   "upsert_stop", "delete_stop", "move_stop", "set_places", "upsert_guide_entry", "delete_guide_entry",
   "upsert_booking", "delete_booking", "add_note", "list_revisions", "revert_to_revision",
 ];
 const DESTRUCTIVE = ["delete_day", "delete_stop", "delete_guide_entry", "delete_booking", "revert_to_revision"];
-const READ_ONLY = ["list_trips", "get_trip_overview", "get_day", "get_stop", "get_guide", "list_revisions"];
+const READ_ONLY = ["list_trips", "get_trip_overview", "get_trip_settings", "get_day", "get_stop", "get_guide", "list_revisions"];
 
 describe("mcp http", () => {
-  it("initialize then tools/list returns all 20 tools with the right annotations", async () => {
+  it("initialize then tools/list returns all 21 tools with the right annotations", async () => {
     const app = createMcpApp(db, { env: DEV });
     const init = await rpc(app, "initialize", INIT);
     expect(init.status).toBe(200);
@@ -123,6 +123,51 @@ describe("mcp http", () => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(1_100_000) } }),
     });
     expect(res.status).toBe(413);
+  });
+
+  it("dev actor only for loopback hosts", async () => {
+    const app = createMcpApp(db, { env: DEV, allowedHosts: ["example.ts.net", "127.0.0.1", "localhost", "[::1]:3001"] });
+    const post = (url: string) =>
+      app.request(url, { method: "POST", headers: HEADERS, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) });
+    expect((await post("https://example.ts.net/mcp")).status).toBe(401);
+    for (const url of ["http://127.0.0.1:3001/mcp", "http://localhost:9999/mcp", "http://[::1]:3001/mcp"])
+      expect((await post(url)).status, url).toBe(200);
+  });
+
+  it("rejects JSON-RPC batches in Italian", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    const res = await app.request("/mcp", {
+      method: "POST",
+      headers: HEADERS,
+      body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }]),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Richieste multiple non supportate");
+  });
+
+  it("auth is checked before the body is read", async () => {
+    const app = createMcpApp(db, { env: { NODE_ENV: "production" } });
+    const res = await app.request("/mcp", { method: "POST", headers: HEADERS, body: "x".repeat(1_100_000) });
+    expect(res.status).toBe(401);
+  });
+
+  it("default host allow-list is loopback only", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    const res = await app.request("http://evil.example/mcp", {
+      method: "POST", headers: HEADERS, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("foreign Origin is rejected, loopback Origin allowed", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    const send = (origin: string) =>
+      app.request("/mcp", {
+        method: "POST", headers: { ...HEADERS, Origin: origin },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      });
+    expect((await send("https://evil.example")).status).toBe(403);
+    expect((await send("http://localhost:5173")).status).toBe(200);
   });
 
   it("enforces allowed hosts when configured", async () => {

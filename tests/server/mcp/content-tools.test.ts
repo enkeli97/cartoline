@@ -167,6 +167,49 @@ describe("content tools", () => {
     expect(revisionCount(ctx.db)).toBe(n);
   });
 
+  it("ids are unique and never reused across tool calls", async () => {
+    const a = (await ok(ctx.client, "upsert_stop", { summary: "A", tripId, dayId: day1, title: "A", lat: 1, lng: 1 })).stopId;
+    const b = (await ok(ctx.client, "upsert_stop", { summary: "B", tripId, dayId: day1, title: "B", lat: 1, lng: 1 })).stopId;
+    await ok(ctx.client, "delete_stop", { summary: "Tolta A", tripId, stopId: a });
+    const c = (await ok(ctx.client, "upsert_stop", { summary: "C", tripId, dayId: day1, title: "C", lat: 1, lng: 1 })).stopId;
+    expect(new Set([a, b, c]).size).toBe(3);
+    for (const id of [a, b, c]) expect(id).toMatch(ID);
+  });
+
+  it("move_stop reorders within the same day", async () => {
+    await ok(ctx.client, "upsert_stop", { summary: "Terza", tripId, dayId: day1, title: "Terza", lat: 1, lng: 1 });
+    const before = stopsOf(day1).map((s) => s.id);
+    expect(before).toHaveLength(3);
+    const res = await ok(ctx.client, "move_stop", { summary: "Castello in fondo", tripId, stopId: before[0], toDayId: day1, position: 2 });
+    expect(res).toEqual({ dayId: day1, position: 2 });
+    expect(stopsOf(day1).map((s) => s.id)).toEqual([before[1], before[2], before[0]]);
+  });
+
+  it("end time before start time is rejected in Italian", async () => {
+    const n = revisionCount(ctx.db);
+    const msg = "L'orario di fine non può precedere quello di inizio";
+    const a = await call(ctx.client, "upsert_stop", { summary: "x", tripId, dayId: day1, stopId: castle, title: "C", lat: 1, lng: 1, endTime: "09:00" });
+    expect(a.text).toBe(msg);
+    const b = await call(ctx.client, "move_stop", { summary: "x", tripId, stopId: castle, toDayId: day2, startTime: "12:00", endTime: "11:00" });
+    expect(b.text).toBe(msg);
+    expect(revisionCount(ctx.db)).toBe(n);
+  });
+
+  it("guide extra is size- and depth-limited", async () => {
+    const base = { summary: "x", tripId, kind: "food", title: "X", body: "b" };
+    await ok(ctx.client, "upsert_guide_entry", { ...base, extra: { a: "s", b: [1, "x"], c: { d: { e: "ok" } } } });
+    expect((await call(ctx.client, "upsert_guide_entry", { ...base, extra: { a: "s".repeat(5001) } })).isError).toBe(true);
+    expect((await call(ctx.client, "upsert_guide_entry", { ...base, extra: { a: { b: { c: { d: "deep" } } } } })).isError).toBe(true);
+  });
+
+  it("descriptions explain required fields and kept notes", async () => {
+    const { tools } = await ctx.client.listTools();
+    const d = (n: string) => tools.find((t) => t.name === n)!.description ?? "";
+    expect(d("upsert_stop")).toMatch(/title, lat and lng are required/);
+    expect(d("delete_stop")).toMatch(/notes and checks/i);
+    expect(d("delete_day")).toMatch(/notes and checks/i);
+  });
+
   it("delete tools are destructive, others are not", async () => {
     const { tools } = await ctx.client.listTools();
     const by = (n: string) => tools.find((t) => t.name === n)!;

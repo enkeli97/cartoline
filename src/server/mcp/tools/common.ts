@@ -17,13 +17,18 @@ export const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false 
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const DESTRUCTIVE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
+/** Logs only the error itself (name, message, stack): never request bodies or headers. */
+export function logError(err: unknown): void {
+  console.error(err instanceof Error ? (err.stack ?? `${err.name}: ${err.message}`) : "Errore non previsto");
+}
+
 function errorText(err: unknown): string {
   if (err instanceof NotFoundError || err instanceof BadRequestError || err instanceof ConflictError) return err.message;
   if (err instanceof ZodError) {
     const issues = err.issues.slice(0, 3).map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message));
     return `Dati non validi: ${issues.join("; ")}`;
   }
-  console.error(err);
+  logError(err);
   return "Errore interno";
 }
 
@@ -104,6 +109,26 @@ export function formatTime(s: Pick<Stop, "startTime" | "endTime" | "timeLabel">)
 // ---- input schemas (handoff hardening; messages in Italian) ----
 
 export const TripId = z.string().min(1).max(100).describe("Trip id, e.g. dublino-2026");
+export const Id = z.string().min(1).max(100);
+export const Title = z.string().trim().min(1).max(200);
+export const LongText = z.string().max(10000);
+
+/** Kind-specific guide extras: plain JSON, strings ≤ 5000 chars, nesting depth ≤ 3. */
+const Scalar = z.union([z.string().max(5000), z.number(), z.boolean(), z.null()]);
+const Key = z.string().max(100);
+const Extra2 = z.union([Scalar, z.array(Scalar).max(50), z.record(Key, Scalar)]);
+const Extra1 = z.union([Scalar, z.array(Extra2).max(50), z.record(Key, Extra2)]);
+export const Extra = z.record(Key, Extra1);
+
+export const TIME_ORDER = "L'orario di fine non può precedere quello di inizio";
+export const DATE_ORDER = "La data di fine non può precedere quella di inizio";
+
+export function checkTimes(s: { startTime: string | null; endTime: string | null }): void {
+  if (s.startTime && s.endTime && s.endTime < s.startTime) throw new BadRequestError(TIME_ORDER);
+}
+export function checkDates(p: { startDate: string; endDate: string }): void {
+  if (p.endDate < p.startDate) throw new BadRequestError(DATE_ORDER);
+}
 export const Summary = z
   .string()
   .trim()

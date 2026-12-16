@@ -5,14 +5,12 @@ import { addNote } from "../../trips/diary.js";
 import { deleteStop, editStop, setDayStops, type StopPatch } from "../../trips/edits.js";
 import { changePlan } from "../../trips/revisions.js";
 import {
-  DESTRUCTIVE, HHMMInput, Lat, Lng, LocalDateTimeInput, PageTitle, Position, Summary, TripId, WRITE,
-  defineTool, findDay, findStop, insertAt, llmActor, planIds, requirePlan, type ToolContext,
+  DESTRUCTIVE, Extra, HHMMInput, Id, Lat, Lng, LocalDateTimeInput, LongText, PageTitle, Position, Summary, Title, TripId,
+  WRITE, checkTimes, defineTool, findDay, findStop, insertAt, llmActor, planIds, requirePlan, type ToolContext,
 } from "./common.js";
 import { idGen } from "../ids.js";
 
-const Id = z.string().min(1).max(100);
-const Title = z.string().trim().min(1).max(200);
-const Text = z.string().max(5000);
+const Text = LongText;
 
 const PlaceInput = z.object({
   name: Title,
@@ -50,7 +48,9 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
     {
       description:
         "Create a stop in dayId (omit stopId) or update one. `summary` is the revision summary; the stop's own text is `summary_text`. " +
-        "Omitted optional fields keep their value on update; null clears them. position (0-based) places the stop in dayId.",
+        "title, lat and lng are required and always overwritten on update (read the stop first with get_stop). " +
+        "Omitted optional fields keep their value on update; null clears them. position (0-based) places the stop in dayId; " +
+        "an existing stop given with another dayId moves there.",
       input: {
         summary: Summary,
         tripId: TripId,
@@ -91,6 +91,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
         }
         if (fields.bookingId) requireBooking(p, fields.bookingId);
         const stop: Stop = { ...base, ...defined(fields), ...defined({ summary: summary_text }) };
+        checkTimes(stop);
         if (fromDay === dayId && position === undefined) {
           return { ...p, days: p.days.map((d) => ({ ...d, stops: d.stops.map((s) => (s.id === id ? stop : s)) })) };
         }
@@ -110,7 +111,8 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
     server,
     "delete_stop",
     {
-      description: "Delete a stop and its places.",
+      description:
+        "Delete a stop and its places. Diary notes and checks of the stop are kept (they are not part of the plan).",
       input: { summary: Summary, tripId: TripId, stopId: Id },
       annotations: DESTRUCTIVE,
     },
@@ -146,6 +148,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
         let next = setDayStops(p, toDayId, order);
         const patch: StopPatch = defined({ startTime, endTime });
         if (Object.keys(patch).length > 0) next = editStop(next, stopId, patch);
+        checkTimes(findStop(next, stopId).stop);
         return next;
       });
       return { dayId: toDayId, position: finalPosition };
@@ -191,10 +194,10 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
         kind: GuideEntry.shape.kind,
         title: Title,
         category: z.string().max(100).nullable().optional(),
-        body: z.string().max(10000),
+        body: LongText,
         wiki: PageTitle.nullable().optional(),
         commons: PageTitle.nullable().optional(),
-        extra: z.record(z.string(), z.unknown()).optional().describe("Kind-specific extra fields"),
+        extra: Extra.optional().describe("Kind-specific extra fields (JSON, depth ≤ 3, strings ≤ 5000 chars)"),
       },
       annotations: WRITE,
     },
@@ -250,7 +253,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
         startsAt: LocalDateTimeInput.nullable().optional(),
         endsAt: LocalDateTimeInput.nullable().optional(),
         status: Booking.shape.status,
-        details: z.string().max(5000).optional(),
+        details: LongText.optional(),
         planB: z.string().max(2000).nullable().optional(),
       },
       annotations: WRITE,

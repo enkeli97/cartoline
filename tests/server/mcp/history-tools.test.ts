@@ -25,7 +25,7 @@ describe("history tools", () => {
     expect(revs[0]).toEqual({ id: expect.any(Number), createdAt: expect.any(String), actor: "llm:antonio", summary: "Secondo titolo" });
     expect(revs.length).toBe(3);
     expect(await ok(ctx.client, "list_revisions", { tripId: T, limit: 1 })).toHaveLength(1);
-    expect((await call(ctx.client, "list_revisions", { tripId: T, limit: 51 })).isError).toBe(true);
+    expect((await call(ctx.client, "list_revisions", { tripId: T, limit: 16 })).isError).toBe(true);
 
     const res = await ok(ctx.client, "revert_to_revision", { tripId: T, revisionId: revs[0].id });
     expect(res.ok).toBe(true);
@@ -33,6 +33,18 @@ describe("history tools", () => {
     expect(loadPlan(ctx.db, T)).toEqual(afterFirst);
     expect(afterFirst).not.toEqual(original);
     expect(listRevisions(ctx.db, T)[0]!.actor).toBe("llm:antonio");
+  });
+
+  it("list stays under budget: max 15, summaries truncated to 120 chars", async () => {
+    for (let i = 0; i < 16; i++) {
+      const summary = `${i} Spostato il volo di ritorno perché è cambiato l'orario; aggiornate le date e la città. `.repeat(3).slice(0, 200);
+      await ok(ctx.client, "update_trip", { summary, tripId: T, title: `Dublino ${i}` });
+    }
+    const r = await call(ctx.client, "list_revisions", { tripId: T, limit: 15 });
+    expect(r.json).toHaveLength(15);
+    for (const rev of r.json) expect([...rev.summary].length).toBeLessThanOrEqual(120);
+    expect(r.json[0].summary.endsWith("…")).toBe(true);
+    expect(Buffer.byteLength(r.text, "utf8")).toBeLessThanOrEqual(4096);
   });
 
   it("the creation revision cannot be restored, in Italian", async () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deletePlan } from "../../../src/server/trips/plan-store.js";
 import { call, ok, setup, type Ctx } from "./helpers.js";
 
 let ctx: Ctx;
@@ -9,7 +10,7 @@ afterEach(async () => {
   await ctx.close();
 });
 
-const READ_TOOLS = ["list_trips", "get_trip_overview", "get_day", "get_stop", "get_guide"];
+const READ_TOOLS = ["list_trips", "get_trip_overview", "get_trip_settings", "get_day", "get_stop", "get_guide"];
 
 describe("read tools", () => {
   it("every read tool has readOnlyHint", async () => {
@@ -53,7 +54,52 @@ describe("read tools", () => {
       expect.objectContaining({ food: expect.any(Number), art: expect.any(Number), tip: expect.any(Number) }),
     );
     expect(o.bookings.length).toBeGreaterThan(0);
-    expect(o.theme.primary).toMatch(/^#/);
+    expect(o.theme).toBeUndefined();
+    expect(o.homeBase).toBeUndefined();
+    expect(o.timezone).toBeUndefined();
+    const stops = o.days.flatMap((d: any) => d.stops);
+    expect(stops.some((s: any) => s.badgeType === "tag")).toBe(false);
+    expect(stops.some((s: any) => s.badgeType === "booked")).toBe(true);
+  });
+
+  it("get_trip_settings returns theme, home base, timezone and intro", async () => {
+    const s = await ok(ctx.client, "get_trip_settings", { tripId: "dublino-2026" });
+    expect(s.theme.primary).toMatch(/^#/);
+    expect(s.homeBase.name).toEqual(expect.any(String));
+    expect(s.timezone).toBe("Europe/Dublin");
+    expect((await call(ctx.client, "get_trip_settings", { tripId: "nope" })).text).toBe("Viaggio non trovato");
+  });
+
+  it("overview of an MCP-created Dublin-sized trip stays under budget with headroom", async () => {
+    // Title lengths at or above the imported Dublin trip (stops avg 32, bookings avg 19, days 47–66 chars).
+    const title = (i: number) => `Tappa ${String(i).padStart(2, "0")} — Museo e quartiere vecchio`; // 36 chars
+    const days = [0, 1, 2].map((d) => ({
+      date: `2026-12-1${d}`,
+      title: `Giovedì 1${d} Dicembre — Ovest, Docklands, Liffey e Temple Bar`, // 62 chars
+      stops: Array.from({ length: d === 2 ? 6 : 7 }, (_, i) => ({
+        title: title(d * 10 + i), startTime: "10:00", endTime: "11:30", lat: 53.34, lng: -6.26,
+        badgeType: i % 3 === 0 ? "booked" : i % 3 === 1 ? "walkin" : "tag",
+      })),
+    }));
+    deletePlan(ctx.db, "dublino-2026"); // so the new trip gets the plain slug and ids like dublino-2026-abcd1234
+    const { tripId } = await ok(ctx.client, "create_trip", {
+      summary: "Dublino via MCP", title: "Dublino '26 bis", destination: "Dublino",
+      startDate: "2026-12-10", endDate: "2026-12-12", timezone: "Europe/Dublin",
+      theme: { primary: "#1C4532", accent: "#B8860B", eyebrow: "Céad Míle Fáilte! · Editorial Irish Heritage" },
+      homeBase: { name: "Drury Court Hotel", lat: 53.3413, lng: -6.2636 }, days,
+    });
+    expect(tripId).toBe("dublino-2026");
+    for (let i = 0; i < 8; i++) {
+      await ok(ctx.client, "upsert_booking", {
+        summary: `Prenotazione ${i}`, tripId, kind: "ticket", title: `Biglietto Kilmainham ${i}`, // 22 chars
+        startsAt: "2026-12-10T10:00", status: "booked",
+      });
+    }
+    const r = await call(ctx.client, "get_trip_overview", { tripId });
+    expect(r.json.days.flatMap((d: any) => d.stops)).toHaveLength(20);
+    expect(r.json.bookings).toHaveLength(8);
+    expect(r.json.bookings[0].status).toBeUndefined(); // "booked" is the default and omitted
+    expect(Buffer.byteLength(r.text, "utf8")).toBeLessThanOrEqual(3900);
   });
 
   it("overview formats stop times as ranges", async () => {
@@ -86,6 +132,7 @@ describe("read tools", () => {
   it("unknown trip gives an Italian error", async () => {
     for (const [name, args] of [
       ["get_trip_overview", { tripId: "nope" }],
+      ["get_trip_settings", { tripId: "nope" }],
       ["get_day", { tripId: "nope", dayId: "day1" }],
       ["get_stop", { tripId: "nope", stopId: "d1-1" }],
       ["get_guide", { tripId: "nope", kind: "food" }],
