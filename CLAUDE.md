@@ -26,3 +26,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - `homeserver-ops` — runs commands on the home server over Tailscale; read-only unless the user approves.
 - `security-reviewer` — read-only review of anything touching the public surface (OAuth, MCP, ports, funnel, deploy).
 - `data-migration-reviewer` — read-only review of schema/migration changes; keeps old revision snapshots restorable.
+
+## Home server
+
+Tailscale name `home-server`, SSH as `antonio` (`ssh antonio@home-server`). Shared with Plex, Pi-hole, qBittorrent, Samba: never touch those services. Use the `homeserver-ops` agent for anything that runs there.
