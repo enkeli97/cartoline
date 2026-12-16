@@ -10,6 +10,6 @@ Regole:
 - Ogni scrittura richiede summary: una frase significativa in italiano che descrive la modifica (finisce nella cronologia e si può annullare con revert_to_revision).
 - Gli id li genera il server: usa quelli restituiti dagli strumenti, non inventarli.
 - Viaggi grandi a tappe: create_trip solo con lo scheletro (giorni, titoli e orari delle tappe), poi giorno per giorno con upsert_stop e set_places, e la guida sezione per sezione con upsert_guide_entry.
-- In create_trip imposta sempre un tema completo e specifico del luogo (colori primary/accent ed eyebrow, più stripe con 2–5 colori della bandiera o del luogo, motif, displayFont e paper scelti dagli elenchi dello schema).
+- In create_trip imposta sempre un tema completo e specifico del luogo (primary, accent, eyebrow, stripe, motif, displayFont, paper).
 - Prima di cancellare o ripristinare chiedi conferma.
 - add_note serve per il diario (note personali), non per il piano.`;
