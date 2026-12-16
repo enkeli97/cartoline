@@ -1,0 +1,2836 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Dublino '26 — Antonio &amp; Francesca</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --bg: #F5F1E8;
+      --card: #FCFBF7;
+      --card-alt: #F1EBE0;
+      --ink: #1A241F;
+      --muted: #525E57;
+      --emerald-deep: #133A29;
+      --emerald: #1C4532;
+      --emerald-soft: #E5EFE9;
+      --gold: #B8860B;
+      --gold-bright: #D4AF37;
+      --gold-soft: #FBF4E2;
+      --brick: #9E4722;
+      --brick-soft: #F9ECE6;
+      --border: #DED6C6;
+      --radius: 14px;
+      --font-serif: 'Fraunces', Georgia, serif;
+      --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow-x: clip;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.58;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.no-scroll { overflow: hidden; }
+
+    /* Barra tricolore irlandese */
+    .tricolor-bar {
+      height: 5px;
+      width: 100%;
+      background: linear-gradient(90deg, #169B62 0% 33.33%, #FFFFFF 33.33% 66.66%, #FF883E 66.66% 100%);
+      position: relative;
+      z-index: 950;
+    }
+
+    /* Sticky Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 900;
+      height: 56px;
+      background: rgba(252, 251, 247, 0.96);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+    }
+
+    .nav-inner {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--emerald-deep);
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 1.05rem;
+      white-space: nowrap;
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+
+    .brand-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--emerald-deep);
+      color: var(--gold-bright);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Desktop Menu */
+    .desktop-nav {
+      display: none;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-link, .dropdown-trigger {
+      background: transparent;
+      border: none;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .nav-link:hover, .dropdown-trigger:hover, .nav-link.active {
+      background: var(--emerald-soft);
+      color: var(--emerald-deep);
+    }
+
+    .dropdown { position: relative; }
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: 235px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 10px 28px rgba(19, 58, 41, 0.12);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 950;
+    }
+    .dropdown.open .dropdown-menu { display: flex; }
+
+    .dropdown-item {
+      background: none;
+      border: none;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dropdown-item:hover, .dropdown-item.active {
+      background: var(--emerald-soft);
+      color: var(--emerald-deep);
+      font-weight: 600;
+    }
+
+    /* Mobile Menu Button (44x44px min) */
+    .menu-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--emerald-deep);
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .hamburger {
+      width: 18px;
+      height: 12px;
+      position: relative;
+      display: inline-block;
+      pointer-events: none;
+    }
+    .hamburger span {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: var(--emerald-deep);
+      border-radius: 2px;
+      transition: transform 0.22s ease, opacity 0.22s ease, top 0.22s ease;
+    }
+    .hamburger span:nth-child(1) { top: 0; }
+    .hamburger span:nth-child(2) { top: 5px; }
+    .hamburger span:nth-child(3) { top: 10px; }
+    .menu-btn.open .hamburger span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+    .menu-btn.open .hamburger span:nth-child(2) { opacity: 0; }
+    .menu-btn.open .hamburger span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+
+    @media (min-width: 860px) {
+      .desktop-nav { display: flex; }
+      .menu-btn { display: none; }
+    }
+
+    /* Mobile Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(19, 58, 41, 0.45);
+      z-index: 990;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(86vw, 340px);
+      height: 100dvh;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      z-index: 1000;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--emerald-deep);
+      color: #fff;
+    }
+    .drawer-title {
+      font-family: var(--font-serif);
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--gold-bright);
+    }
+    .icon-close {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-size: 1.2rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .drawer-label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      padding: 10px 12px 4px;
+    }
+    .drawer-item {
+      min-height: 48px;
+      width: 100%;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 0.94rem;
+      font-weight: 600;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .drawer-item.active {
+      background: var(--emerald-soft);
+      color: var(--emerald-deep);
+    }
+    .drawer-footer {
+      padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    /* Quick Chip Bar */
+    .chip-bar {
+      position: sticky;
+      top: 56px;
+      z-index: 880;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px;
+    }
+    .chip-scroll {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .chip-scroll::-webkit-scrollbar { display: none; }
+
+    .nav-chip {
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .nav-chip.active {
+      background: var(--emerald-deep);
+      border-color: var(--emerald-deep);
+      color: #fff;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0E2B1E 0%, #133A29 55%, #1C4532 100%);
+      color: #F8F5EE;
+      padding: 24px 16px 22px;
+      position: relative;
+      overflow: hidden;
+      border-bottom: 2px solid var(--gold);
+    }
+    .hero-watermark {
+      position: absolute;
+      right: -18px;
+      bottom: -24px;
+      width: 180px;
+      height: 180px;
+      opacity: 0.08;
+      pointer-events: none;
+      color: var(--gold-bright);
+    }
+    .hero-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #E7D29A;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 6px;
+      font-family: var(--font-serif);
+      font-size: clamp(1.55rem, 4.2vw, 2.3rem);
+      font-weight: 700;
+      line-height: 1.15;
+    }
+    .hero-names { color: var(--gold-bright); }
+    .hero-meta {
+      margin: 0 0 14px;
+      font-size: 0.88rem;
+      color: rgba(248, 245, 238, 0.86);
+    }
+
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: #D9E8DF;
+    }
+    .progress-track {
+      flex: 1;
+      max-width: 320px;
+      height: 6px;
+      background: rgba(255,255,255,0.18);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #48B985, var(--gold-bright));
+      transition: width 0.3s ease;
+    }
+
+    /* Main Layout */
+    main {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px 14px 56px;
+    }
+
+    .view-panel { display: none; }
+    .view-panel.active { display: block; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .section-head { margin-bottom: 16px; }
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--brick);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .section-head h2 {
+      margin: 0 0 6px;
+      font-family: var(--font-serif);
+      font-size: clamp(1.35rem, 3.2vw, 1.75rem);
+      color: var(--emerald-deep);
+      line-height: 1.2;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    /* Map Card */
+    .map-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .map-bar {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-alt);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .map-bar-title {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--emerald-deep);
+    }
+    .btn-gmaps {
+      text-decoration: none;
+      background: var(--emerald-deep);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+    }
+    .day-map {
+      width: 100%;
+      height: 245px;
+      isolation: isolate;
+      z-index: 1;
+      position: relative;
+      background: #E9EFEA;
+    }
+    @media (min-width: 768px) {
+      .day-map { height: 340px; }
+    }
+
+    .map-pin {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--emerald);
+      color: #fff;
+      border: 2px solid #fff;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .map-pin.hotel { background: #E06D2B; font-size: 0.78rem; }
+    .popup-jump {
+      margin-top: 6px;
+      display: inline-block;
+      background: var(--emerald-soft);
+      color: var(--emerald-deep);
+      border: 1px solid #BCD3C5;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Stop Cards */
+    .stop-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .stop-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--emerald);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 32px 1fr;
+      gap: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .stop-card:hover { border-color: var(--emerald-deep); }
+    .stop-card.done {
+      background: #F4F8F5;
+      border-left-color: #7FA893;
+    }
+    .stop-card.done .stop-title { text-decoration: line-through; color: var(--muted); }
+    .stop-card.pulse { border-color: var(--brick); box-shadow: 0 0 0 3px rgba(158, 71, 34, 0.22); }
+
+    @media (min-width: 680px) {
+      .stop-card { grid-template-columns: 34px 1fr 176px; align-items: start; }
+    }
+
+    .stop-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .stop-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--emerald-soft);
+      color: var(--emerald-deep);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stop-check {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--emerald);
+      cursor: pointer;
+    }
+
+    .stop-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .badge-time {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: var(--emerald-soft);
+      color: var(--emerald-deep);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .badge-booked {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: var(--gold-soft);
+      color: #7D5B12;
+      border: 1px solid #E5CE94;
+      padding: 2px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .badge-tag {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 500;
+      background: var(--card-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .badge-walkin {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: var(--brick-soft);
+      color: var(--brick);
+      border: 1px solid #E4C3B4;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .stop-title {
+      margin: 0 0 5px;
+      font-family: var(--font-serif);
+      font-size: 1.08rem;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+    .stop-summary {
+      margin: 0 0 8px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .subplace-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .sub-pill {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      background: #F4EFE4;
+      color: var(--emerald-deep);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    /* Image Frames (opacity fade-in, NEVER display:none) */
+    .img-frame {
+      position: relative;
+      width: 100%;
+      height: 165px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #E3ECE6, #EFE9DC);
+      border: 1px solid var(--border);
+      grid-column: 1 / -1;
+    }
+    @media (min-width: 680px) {
+      .stop-card .img-frame {
+        grid-column: auto;
+        width: 176px;
+        height: 118px;
+      }
+    }
+    .img-frame img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      display: block;
+      cursor: zoom-in;
+    }
+    .img-frame img.loaded { opacity: 1; }
+    .img-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: var(--emerald);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-align: center;
+      padding: 8px;
+      pointer-events: none;
+    }
+    .img-frame.has-img .img-placeholder { opacity: 0; }
+
+    /* Filters */
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 16px;
+    }
+    .filter-btn {
+      min-height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-btn.active {
+      background: var(--emerald-deep);
+      border-color: var(--emerald-deep);
+      color: #fff;
+    }
+
+    /* Editorial Grids */
+    .card-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    @media (min-width: 680px) {
+      .card-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 980px) {
+      .card-grid.three { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .editorial-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .editorial-card .img-frame {
+      height: 185px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+    }
+    .editorial-body {
+      padding: 14px 16px 16px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .editorial-body h3 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.08rem;
+      color: var(--emerald-deep);
+      line-height: 1.25;
+    }
+    .editorial-body p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .where-box {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      font-size: 0.83rem;
+      color: var(--ink);
+    }
+    .where-box strong { color: var(--emerald-deep); }
+
+    .callout {
+      background: var(--gold-soft);
+      border: 1px solid #E5CE94;
+      border-left: 4px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 13px 15px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+      color: #543D0B;
+    }
+    .callout.emerald {
+      background: var(--emerald-soft);
+      border-color: #BDD3C5;
+      border-left-color: var(--emerald-deep);
+      color: var(--emerald-deep);
+    }
+
+    /* Timeline (History) */
+    .timeline {
+      border-left: 2px solid var(--gold);
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .tl-card {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .tl-card::before {
+      content: "";
+      position: absolute;
+      left: -25px;
+      top: 18px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--emerald-deep);
+      border: 2px solid var(--gold-bright);
+    }
+    .tl-era {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--brick);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .tl-card h3 {
+      margin: 4px 0 6px;
+      font-family: var(--font-serif);
+      font-size: 1.06rem;
+      color: var(--emerald-deep);
+    }
+    .tl-card p { margin: 0 0 10px; font-size: 0.88rem; color: var(--muted); }
+    .tl-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .jump-tag {
+      background: var(--emerald-soft);
+      color: var(--emerald-deep);
+      border: 1px solid #C2D7CA;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Bottom-Sheet Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(19, 58, 41, 0.56);
+      z-index: 1500;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-sheet {
+      width: 100%;
+      max-height: 92dvh;
+      background: var(--card);
+      border-radius: 20px 20px 0 0;
+      border-top: 3px solid var(--gold);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes slideUp { from { transform: translateY(36px); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }
+
+    @media (min-width: 720px) {
+      .modal-backdrop { align-items: center; padding: 20px; }
+      .modal-sheet {
+        max-width: 720px;
+        max-height: 88dvh;
+        border-radius: 16px;
+        border: 1px solid var(--border);
+        border-top: 4px solid var(--gold);
+      }
+    }
+
+    .modal-head {
+      padding: 12px 14px 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--emerald-deep);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .modal-head-info { min-width: 0; }
+    .modal-time {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #E7D29A;
+    }
+    .modal-title {
+      margin: 2px 0 0;
+      font-family: var(--font-serif);
+      font-size: 1.12rem;
+      line-height: 1.2;
+      color: #fff;
+    }
+
+    .subtab-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 10px 16px;
+      background: var(--card-alt);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      scrollbar-width: none;
+    }
+    .subtab-bar::-webkit-scrollbar { display: none; }
+    .subtab-btn {
+      flex: 0 0 auto;
+      min-height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .subtab-btn.active {
+      background: var(--emerald-deep);
+      border-color: var(--emerald-deep);
+      color: #fff;
+    }
+
+    .modal-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .place-block {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 16px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .place-block:last-child { border-bottom: none; padding-bottom: 0; }
+    .place-block h4 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.12rem;
+      color: var(--emerald-deep);
+    }
+    .place-block .img-frame { height: 210px; }
+    .detail-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 0.88rem;
+    }
+    .detail-box strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--emerald-deep);
+      margin-bottom: 4px;
+    }
+    .detail-box.curiosity { background: var(--gold-soft); border-color: #E5CE94; }
+    .detail-box.curiosity strong { color: #7D5B12; }
+    .detail-box.tip { background: var(--brick-soft); border-color: #E4C3B4; }
+    .detail-box.tip strong { color: var(--brick); }
+
+    .modal-foot {
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+      background: var(--card-alt);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .modal-nav-btn {
+      flex: 1;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--emerald-deep);
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .modal-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(10, 26, 19, 0.94);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lb-close {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lightbox img {
+      max-width: 94vw;
+      max-height: 76dvh;
+      border-radius: 10px;
+      object-fit: contain;
+    }
+    .lb-cap {
+      margin-top: 12px;
+      color: #F5F1E8;
+      font-size: 0.9rem;
+      text-align: center;
+      max-width: 640px;
+    }
+
+    footer.site-footer {
+      text-align: center;
+      padding: 20px 16px 36px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-family: var(--font-mono);
+    }
+  </style>
+</head>
+<body>
+
+<div class="tricolor-bar" aria-hidden="true"></div>
+
+<!-- Sticky Navbar -->
+<header class="navbar">
+  <div class="nav-inner">
+    <button type="button" class="brand" data-view="day1" aria-label="Torna a Giorno 1">
+      <span class="brand-dot" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C9.8 2 8 3.8 8 6c0 1.4.7 2.6 1.8 3.3C8.5 9.1 7.3 9 6 9c-2.2 0-4 1.8-4 4s1.8 4 4 4c1.6 0 3-.9 3.6-2.3-.2 2.4-.9 4.7-2.2 6.8l1.7 1c1.6-2.6 2.5-5.5 2.7-8.5.6 1.8 2.3 3 4.2 3 2.2 0 4-1.8 4-4s-1.8-4-4-4c-1.3 0-2.5.1-3.8.3C15.3 8.6 16 7.4 16 6c0-2.2-1.8-4-4-4z"/></svg>
+      </span>
+      <span>Dublino '26</span>
+    </button>
+
+    <nav class="desktop-nav" aria-label="Navigazione principale">
+      <div class="dropdown" id="itinerary-dropdown">
+        <button type="button" class="dropdown-trigger" data-action="toggle-dropdown">
+          Itinerario
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="dropdown-menu">
+          <button type="button" class="dropdown-item active" data-view="day1"><span>Gio 10 · Ovest &amp; Docklands</span></button>
+          <button type="button" class="dropdown-item" data-view="day2"><span>Ven 11 · Medioevo, Arte &amp; Trinity</span></button>
+          <button type="button" class="dropdown-item" data-view="day3"><span>Sab 12 · Nord, Rock &amp; Volo</span></button>
+        </div>
+      </div>
+      <button type="button" class="nav-link" data-view="food">Cibo Tipico</button>
+      <button type="button" class="nav-link" data-view="art">Arte &amp; Musei</button>
+      <button type="button" class="nav-link" data-view="history">Storia</button>
+      <button type="button" class="nav-link" data-view="tips">Tips &amp; Curiosità</button>
+      <button type="button" class="nav-link" data-view="info">Info &amp; Prenotazioni</button>
+    </nav>
+
+    <button type="button" class="menu-btn" id="menu-btn" data-action="toggle-drawer" aria-label="Apri menù">
+      <span class="hamburger"><span></span><span></span><span></span></span>
+      <span>Menù</span>
+    </button>
+  </div>
+</header>
+
+<!-- Quick Chip Bar -->
+<div class="chip-bar">
+  <div class="chip-scroll">
+    <button type="button" class="nav-chip active" data-view="day1">Gio 10</button>
+    <button type="button" class="nav-chip" data-view="day2">Ven 11</button>
+    <button type="button" class="nav-chip" data-view="day3">Sab 12</button>
+    <button type="button" class="nav-chip" data-view="food">Cibo</button>
+    <button type="button" class="nav-chip" data-view="art">Arte</button>
+    <button type="button" class="nav-chip" data-view="history">Storia</button>
+    <button type="button" class="nav-chip" data-view="tips">Tips</button>
+    <button type="button" class="nav-chip" data-view="info">Info</button>
+  </div>
+</div>
+
+<!-- Mobile Drawer -->
+<div class="drawer-backdrop" id="drawer-backdrop" data-action="close-drawer"></div>
+<aside class="drawer" id="drawer" aria-label="Menù laterale">
+  <div class="drawer-header">
+    <span class="drawer-title">Dublino '26 · Guida</span>
+    <button type="button" class="icon-close" data-action="close-drawer" aria-label="Chiudi menù">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div class="drawer-label">Itinerario</div>
+    <button type="button" class="drawer-item active" data-view="day1"><span>Gio 10 · Ovest &amp; Docklands</span></button>
+    <button type="button" class="drawer-item" data-view="day2"><span>Ven 11 · Medioevo, Arte &amp; Trinity</span></button>
+    <button type="button" class="drawer-item" data-view="day3"><span>Sab 12 · Nord, Rock &amp; Volo</span></button>
+    <div class="drawer-label">Approfondimenti</div>
+    <button type="button" class="drawer-item" data-view="food"><span>Cibo Tipico</span></button>
+    <button type="button" class="drawer-item" data-view="art"><span>Arte &amp; Musei</span></button>
+    <button type="button" class="drawer-item" data-view="history"><span>Storia d'Irlanda</span></button>
+    <button type="button" class="drawer-item" data-view="tips"><span>Tips &amp; Curiosità</span></button>
+    <button type="button" class="drawer-item" data-view="info"><span>Info &amp; Prenotazioni</span></button>
+  </div>
+  <div class="drawer-footer">
+    <div class="progress-wrap" style="color: var(--emerald-deep);">
+      <span id="drawer-progress-text">0 / 0 tappe</span>
+      <div class="progress-track" style="background: var(--border);"><div class="progress-fill" id="drawer-progress-fill"></div></div>
+    </div>
+  </div>
+</aside>
+
+<!-- Hero -->
+<section class="hero">
+  <svg class="hero-watermark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 2C9.8 2 8 3.8 8 6c0 1.4.7 2.6 1.8 3.3C8.5 9.1 7.3 9 6 9c-2.2 0-4 1.8-4 4s1.8 4 4 4c1.6 0 3-.9 3.6-2.3-.2 2.4-.9 4.7-2.2 6.8l1.7 1c1.6-2.6 2.5-5.5 2.7-8.5.6 1.8 2.3 3 4.2 3 2.2 0 4-1.8 4-4s-1.8-4-4-4c-1.3 0-2.5.1-3.8.3C15.3 8.6 16 7.4 16 6c0-2.2-1.8-4-4-4z"/>
+  </svg>
+  <div class="hero-inner">
+    <div class="hero-eyebrow">Céad Míle Fáilte! · Editorial Irish Heritage</div>
+    <h1>Dublino '26 — <span class="hero-names">Antonio &amp; Francesca</span></h1>
+    <p class="hero-meta">10 – 12 Dicembre 2026 · Drury Court Hotel (Dublin 2)</p>
+    <div class="progress-wrap">
+      <span id="hero-progress-text">Tappe: 0 / 0</span>
+      <div class="progress-track"><div class="progress-fill" id="hero-progress-fill"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- Main Content -->
+<main id="app-main">
+  <section id="view-day1" class="view-panel active"></section>
+  <section id="view-day2" class="view-panel"></section>
+  <section id="view-day3" class="view-panel"></section>
+  <section id="view-food" class="view-panel"></section>
+  <section id="view-art" class="view-panel"></section>
+  <section id="view-history" class="view-panel"></section>
+  <section id="view-tips" class="view-panel"></section>
+  <section id="view-info" class="view-panel"></section>
+</main>
+
+<footer class="site-footer">
+  Dublino '26 · Antonio &amp; Francesca · 10–12 Dicembre 2026 · Sláinte!
+</footer>
+
+<!-- Detail Modal -->
+<div class="modal-backdrop" id="modal-backdrop" data-action="close-modal-backdrop">
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <div class="modal-head-info">
+        <div class="modal-time" id="modal-time"></div>
+        <h3 class="modal-title" id="modal-title"></h3>
+      </div>
+      <button type="button" class="icon-close" data-action="close-modal" aria-label="Chiudi scheda">✕</button>
+    </div>
+    <div class="subtab-bar" id="modal-subtabs" style="display:none;"></div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot">
+      <button type="button" class="modal-nav-btn" id="modal-prev" data-action="modal-prev">← Precedente</button>
+      <button type="button" class="modal-nav-btn" id="modal-next" data-action="modal-next">Successiva →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" data-action="close-lightbox-backdrop">
+  <button type="button" class="lb-close" data-action="close-lightbox" aria-label="Chiudi immagine">✕</button>
+  <img id="lb-img" src="" alt="" referrerpolicy="no-referrer" />
+  <div class="lb-cap" id="lb-cap"></div>
+</div>
+
+<!-- DATI STRUTTURATI IN JSON PURO (ZERO RISCHIO APICI) -->
+<script id="app-data" type="application/json">
+{
+  "hotel": {
+    "name": "Drury Court Hotel",
+    "lat": 53.3413,
+    "lng": -6.2636
+  },
+  "days": {
+    "day1": {
+      "kicker": "Giorno 1 · Pass 24h fino alle 20:00",
+      "title": "Giovedì 10 Dicembre — Ovest, Docklands & Liffey",
+      "intro": "Partenza dall'hotel verso le 09:15 (bus da Dame Street, a 5 min a piedi). Sfruttiamo bus e Luas Red Line per tutta la fascia ovest e i Docklands con la luce del giorno. Clicca su una tappa per aprire storia, curiosità e foto.",
+      "gmaps": "https://www.google.com/maps/dir/Drury+Court+Hotel,+Dublin/Kilmainham+Gaol,+Dublin/Royal+Hospital+Kilmainham,+Dublin/Collins+Barracks,+Dublin/Samuel+Beckett+Bridge,+Dublin/Guinness+Storehouse,+Dublin/Ha'penny+Bridge,+Dublin/Gallagher's+Boxty+House,+Temple+Bar,+Dublin",
+      "stops": [
+        {
+          "id": "d1-1",
+          "time": "10:00 – 11:30",
+          "badge": "Prenotato",
+          "badgeType": "booked",
+          "title": "Kilmainham Gaol",
+          "lat": 53.3419,
+          "lng": -6.3098,
+          "wiki": "Kilmainham Gaol",
+          "commons": "File:Kilmainham_Gaol_East_Wing.jpg",
+          "summary": "La prigione storica del 1796, simbolo della Rivolta di Pasqua del 1916 e dell'indipendenza irlandese.",
+          "places": [
+            {
+              "name": "Kilmainham Gaol",
+              "wiki": "Kilmainham Gaol",
+              "commons": "File:Kilmainham_Gaol_East_Wing.jpg",
+              "history": "Inaugurata nel 1796, ospitò per oltre un secolo prigionieri comuni e i protagonisti delle lotte per l'indipendenza irlandese. Nel maggio 1916 qui furono fucilati 14 leader della Rivolta di Pasqua.",
+              "observe": "La spettacolare East Wing vittoriana (1861) con struttura panottica a ballatoi in ferro, la cappella e il cortile delle esecuzioni (Stonebreakers' Yard).",
+              "curiosity": "Nella cappella della prigione, poche ore prima della fucilazione, Joseph Plunkett sposò Grace Gifford: la loro storia è raccontata nella celebre ballata \"Grace\".",
+              "tips": "L'edificio è freddo e non riscaldato: vestirsi a strati. Presentarsi 15 minuti prima del turno prenotato."
+            }
+          ]
+        },
+        {
+          "id": "d1-2",
+          "time": "11:30 – 12:00",
+          "badge": "Gratuito",
+          "badgeType": "tag",
+          "title": "Royal Hospital Kilmainham (IMMA)",
+          "lat": 53.3430,
+          "lng": -6.2999,
+          "wiki": "Royal Hospital Kilmainham",
+          "commons": "File:Royal_Hospital_Kilmainham.jpg",
+          "summary": "A 5 minuti a piedi: il più antico edificio classico d'Irlanda (1684), oggi sede del Museo d'Arte Moderna.",
+          "places": [
+            {
+              "name": "Royal Hospital Kilmainham (IMMA)",
+              "wiki": "Royal Hospital Kilmainham",
+              "commons": "File:Royal_Hospital_Kilmainham.jpg",
+              "history": "Costruito nel 1684 sul modello de Les Invalides di Parigi per ospitare i soldati in pensione, dal 1991 è la sede dell'Irish Museum of Modern Art (IMMA).",
+              "observe": "Il grande cortile quadrangolare barocco con porticati e i giardini formali geometrici sul lato nord, restaurati nel loro splendore seicentesco.",
+              "curiosity": "È il più antico edificio classico rimasto intatto in tutta l'Irlanda.",
+              "tips": "Ingresso gratuito sia al cortile e ai giardini sia alle principali mostre d'arte contemporanea."
+            }
+          ]
+        },
+        {
+          "id": "d1-3",
+          "time": "12:05 – 13:30",
+          "badge": "Gratuito · Luas Museum",
+          "badgeType": "tag",
+          "title": "National Museum of Ireland – Collins Barracks",
+          "lat": 53.3486,
+          "lng": -6.2865,
+          "wiki": "Collins Barracks, Dublin",
+          "commons": "File:Collins_Barracks_Dublin.jpg",
+          "summary": "Ex caserma del 1702 raggiungibile in Luas Red Line (fermata Museum): Eileen Gray, Rivolta del 1916 e arti decorative.",
+          "places": [
+            {
+              "name": "Collins Barracks",
+              "wiki": "Collins Barracks, Dublin",
+              "commons": "File:Collins_Barracks_Dublin.jpg",
+              "history": "Aperta nel 1702, fu una delle caserme più antiche d'Europa in uso continuativo fino al 1997, quando divenne sede della sezione Arti Decorative e Storia del Museo Nazionale.",
+              "observe": "Clarke Square (una delle piazze d'armi più grandi d'Europa), la galleria permanente dedicata alla designer modernista Eileen Gray, la mostra \"Proclaiming a Republic\" sul 1916 e il rarissimo Fonthill Vase (porcellana cinese del XIV secolo).",
+              "curiosity": "Il nome rende omaggio a Michael Collins, figura chiave della Guerra d'Indipendenza irlandese.",
+              "tips": "Perfetto subito dopo Kilmainham Gaol per approfondire la Rivolta del 1916. Fermata Luas Red Line \"Museum\" proprio davanti."
+            }
+          ]
+        },
+        {
+          "id": "d1-4",
+          "time": "14:30 – 16:00",
+          "badge": "4 luoghi · All'aperto",
+          "badgeType": "tag",
+          "title": "Docklands con la luce del giorno",
+          "lat": 53.3485,
+          "lng": -6.2450,
+          "wiki": "Samuel Beckett Bridge",
+          "commons": "File:Samuel_Beckett_Bridge_Dublin.jpg",
+          "summary": "Luas Red Line diretta fino a George's Dock / Spencer Dock per vedere i monumenti sul Liffey prima del tramonto (16:05).",
+          "places": [
+            {
+              "name": "Custom House",
+              "wiki": "The Custom House",
+              "commons": "File:Custom_House_Dublin.jpg",
+              "history": "Capolavoro neoclassico progettato da James Gandon e completato nel 1791 come sede della dogana portuale. Fu gravemente incendiato dall'IRA nel 1921 durante la Guerra d'Indipendenza e poi restaurato.",
+              "observe": "La cupola in rame verde coronata dalla statua del Commercio e le 14 teste scolpite sulle chiavi di volta, che rappresentano i principali fiumi d'Irlanda.",
+              "curiosity": "L'incendio del 1921 bruciò per cinque giorni distruggendo secoli di archivi fiscali britannici.",
+              "tips": "Splendida vista fotografica dalla sponda opposta del Liffey."
+            },
+            {
+              "name": "Famine Memorial",
+              "wiki": "Famine Memorial (Dublin)",
+              "commons": "File:Famine_Memorial_Dublin.jpg",
+              "history": "Gruppo scultoreo in bronzo realizzato da Rowan Gillespie nel 1997 per commemorare la Grande Carestia irlandese (An Gorta Mór, 1845–1852).",
+              "observe": "Le figure emaciate a grandezza naturale che camminano verso le navi degli emigranti lungo Custom House Quay.",
+              "curiosity": "Un gruppo scultoreo gemello dello stesso artista si trova a Toronto, in Canada, meta di molti emigrati irlandesi.",
+              "tips": "Tappa breve ma intensissima lungo il molo nord."
+            },
+            {
+              "name": "Jeanie Johnston",
+              "wiki": "Jeanie Johnston",
+              "commons": "File:Jeanie_Johnston_Dublin.jpg",
+              "history": "Fedele replica del veliero a tre alberi che tra il 1847 e il 1855 trasportò oltre 2.500 emigranti irlandesi verso il Nord America durante la carestia.",
+              "observe": "Lo scafo in legno e gli alberi ormeggiati proprio accanto al Famine Memorial.",
+              "curiosity": "A differenza delle tragiche \"coffin ships\", la Jeanie Johnston compì 16 traversate atlantiche senza perdere neppure un passeggero, grazie a un medico di bordo e a regole igieniche rigorose.",
+              "tips": "Molto scenografica anche solo dall'esterno lungo la passeggiata sui moli."
+            },
+            {
+              "name": "Samuel Beckett Bridge",
+              "wiki": "Samuel Beckett Bridge",
+              "commons": "File:Samuel_Beckett_Bridge_Dublin.jpg",
+              "history": "Inaugurato nel 2009 e firmato dall'architetto spagnolo Santiago Calatrava, collega i Docklands nord e sud.",
+              "observe": "La sagoma bianca strallata che richiama un'arpa celtica sdraiata sul fiume.",
+              "curiosity": "Il ponte è girevole: può ruotare di 90 gradi sul proprio asse per lasciar passare le grandi imbarcazioni.",
+              "tips": "Da qui riprendi la Luas Red Line (Spencer Dock o George's Dock) direttamente fino a James's per la Guinness."
+            }
+          ]
+        },
+        {
+          "id": "d1-5",
+          "time": "16:30 – 18:30",
+          "badge": "Prenotato · Luas James's",
+          "badgeType": "booked",
+          "title": "Guinness Storehouse",
+          "lat": 53.3419,
+          "lng": -6.2867,
+          "wiki": "Guinness Storehouse",
+          "commons": "File:Guinness_Storehouse.jpg",
+          "summary": "Sette piani a forma di pinta gigante nella storica fabbrica di St. James's Gate, fino al Gravity Bar panoramico.",
+          "places": [
+            {
+              "name": "Guinness Storehouse",
+              "wiki": "Guinness Storehouse",
+              "commons": "File:Guinness_Storehouse.jpg",
+              "history": "Nel 1759 Arthur Guinness firmò un contratto d'affitto di 9.000 anni per il birrificio di St. James's Gate. L'edificio del 1904 oggi ospita il percorso museale più visitato d'Irlanda.",
+              "observe": "L'atrio centrale a forma di pinta alta 7 piani, il contratto originale del 1759 sotto il pavimento di vetro, la galleria delle storiche pubblicità e la vista a 360° su Dublino illuminata dal Gravity Bar.",
+              "curiosity": "La spillatura perfetta richiede esattamente 119,5 secondi in due tempi, con il bicchiere inclinato a 45 gradi.",
+              "tips": "Con il buio delle 17:30 la vista dal Gravity Bar sulle luci di Dublino è magica."
+            }
+          ]
+        },
+        {
+          "id": "d1-6",
+          "time": "18:30 – 20:00",
+          "badge": "5 luoghi · Serale",
+          "badgeType": "tag",
+          "title": "Passeggiata serale verso Temple Bar",
+          "lat": 53.3463,
+          "lng": -6.2631,
+          "wiki": "Ha'penny Bridge",
+          "commons": "File:Ha'penny_Bridge,_Dublin.jpg",
+          "summary": "Ultimo tratto col pass 24h in Luas (James's → Four Courts / Jervis) o a piedi lungo il fiume fino ai vicoli illuminati di Temple Bar.",
+          "places": [
+            {
+              "name": "The Brazen Head",
+              "wiki": "The Brazen Head",
+              "commons": "File:The_Brazen_Head,_Dublin.jpg",
+              "history": "Considerato il pub più antico d'Irlanda, con origini documentate al 1198 (l'edificio attuale risale al 1754).",
+              "observe": "Il cortile in pietra illuminato e le sale basse piene di cimeli storici.",
+              "curiosity": "Era frequentato da patrioti come Robert Emmet e Wolfe Tone, oltre che da James Joyce (che lo cita nell'Ulisse).",
+              "tips": "Se scendi a piedi dalla Guinness lungo il Liffey ci passi proprio davanti."
+            },
+            {
+              "name": "Four Courts",
+              "wiki": "Four Courts",
+              "commons": "File:Four_Courts_Dublin.jpg",
+              "history": "Sede delle corti superiori irlandesi, progettata da James Gandon tra il 1786 e il 1802. Fu teatro della battaglia del 1922 che aprì la Guerra Civile irlandese.",
+              "observe": "La grande cupola verde riflessa di sera nelle acque scure del Liffey.",
+              "curiosity": "Il bombardamento del 1922 distrusse il Public Record Office, bruciando sette secoli di archivi irlandesi.",
+              "tips": "La fermata Luas Four Courts ti lascia a due passi."
+            },
+            {
+              "name": "Capel Street",
+              "wiki": "Capel Street",
+              "commons": "File:Capel_Street_Dublin.jpg",
+              "history": "Storica arteria commerciale del lato nord, oggi completamente pedonalizzata e molto vivace.",
+              "observe": "Le luminarie natalizie di dicembre, i pub tradizionali e le insegne storiche.",
+              "curiosity": "È la strada pedonale più lunga di Dublino, premiata tra le vie più cool del mondo.",
+              "tips": "Perfetta per scendere verso il Liffey prima di attraversare il Ponte Ha'penny."
+            },
+            {
+              "name": "Ponte Ha'penny",
+              "wiki": "Ha'penny Bridge",
+              "commons": "File:Ha'penny_Bridge,_Dublin.jpg",
+              "history": "Inaugurato nel 1816 (nome ufficiale Liffey Bridge), fu il primo ponte pedonale in ghisa di Dublino.",
+              "observe": "L'arco elegante in ghisa bianca e i lampioni retrò illuminati sopra il fiume.",
+              "curiosity": "Deve il soprannome al pedaggio di mezzo penny (half penny) che si pagava per attraversarlo fino al 1919.",
+              "tips": "Uno degli scorci più fotografati di Dublino di sera."
+            },
+            {
+              "name": "Vicoli di Temple Bar",
+              "wiki": "Temple Bar, Dublin",
+              "commons": "File:Temple_Bar_Dublin.jpg",
+              "history": "Quartiere culturale dal reticolo medievale salvato dalla demolizione negli anni '80.",
+              "observe": "Meeting House Square (piazza culturale con grandi ombrelloni) e Love Lane, il vicolo decorato con piastrelle d'autore e frasi d'amore.",
+              "curiosity": "Il nome non deriva da un tempio, ma da Sir William Temple, rettore del Trinity College nel Seicento che aveva qui la sua casa.",
+              "tips": "Arrivo comodissimo per la cena delle 20:15."
+            }
+          ]
+        },
+        {
+          "id": "d1-7",
+          "time": "Dalle 20:15",
+          "badge": "Prenotato · 2 luoghi",
+          "badgeType": "booked",
+          "title": "Cena & Serata a Temple Bar",
+          "lat": 53.3453,
+          "lng": -6.2644,
+          "wiki": "Temple Bar, Dublin",
+          "commons": "File:The_Temple_Bar_Pub_Dublin.jpg",
+          "summary": "Cena irlandese prenotata da Gallagher's Boxty House (20:15), seguita da musica folk live a Temple Bar.",
+          "places": [
+            {
+              "name": "Gallagher's Boxty House",
+              "wiki": "Boxty",
+              "commons": "File:Boxty_with_stew.jpg",
+              "history": "Istituzione dublinese aperta nel 1980 al 20-21 di Temple Bar per celebrare la cucina tradizionale irlandese.",
+              "observe": "L'atmosfera calda da bistrot irlandese e il celebre boxty (pancake di patate) farcito con stufato alla Guinness o agnello.",
+              "curiosity": "Un vecchio proverbio irlandese recita: \"Boxty on the griddle, boxty in the pan; if you can't make boxty, you'll never get a man!\"",
+              "tips": "Prenotazione confermata per le ore 20:15."
+            },
+            {
+              "name": "The Temple Bar Pub",
+              "wiki": "Temple Bar, Dublin",
+              "commons": "File:The_Temple_Bar_Pub_Dublin.jpg",
+              "history": "Storico pub dal 1840, diventato l'icona fotografica di Dublino con la sua facciata rossa.",
+              "observe": "Le spettacolari decorazioni natalizie esterne e le sessioni di musica folk dal vivo.",
+              "curiosity": "Vanta una delle più vaste collezioni di whiskey irlandesi della città.",
+              "tips": "A soli 7–8 minuti a piedi dal Drury Court Hotel per il rientro."
+            }
+          ]
+        }
+      ]
+    },
+    "day2": {
+      "kicker": "Giorno 2 · Tutto a piedi (aggiornato)",
+      "title": "Venerdì 11 Dicembre — Medioevo, Arte, Centro & Trinity",
+      "intro": "Nessuna pausa pranzo dopo l'abbondante Irish Breakfast al The Mill: anticipiamo a oggi pomeriggio la National Gallery of Ireland & Merrion Square, rientrando poi verso Grafton Street e il Trinity College per la prenotazione delle 16:00. Cena walk-in da The Hairy Lemon.",
+      "gmaps": "https://www.google.com/maps/dir/Drury+Court+Hotel,+Dublin/Dublin+Castle/Christ+Church+Cathedral,+Dublin/St+Patrick's+Cathedral,+Dublin/George's+Street+Arcade,+Dublin/National+Gallery+of+Ireland,+Dublin/Merrion+Square+Park,+Dublin/Molly+Malone+Statue,+Dublin/Trinity+College+Dublin/The+Hairy+Lemon,+Dublin",
+      "stops": [
+        {
+          "id": "d2-1",
+          "time": "09:30 – 10:15",
+          "badge": "2 luoghi · Esterni gratuiti",
+          "badgeType": "tag",
+          "title": "Castello di Dublino & Dubh Linn Garden",
+          "lat": 53.3429,
+          "lng": -6.2674,
+          "wiki": "Dublin Castle",
+          "commons": "File:Dublin_Castle_Upper_Yard.jpg",
+          "summary": "A 6 minuti dall'hotel: cortili storici del castello normanno e il giardino circolare dove nacque il nome della città.",
+          "places": [
+            {
+              "name": "Castello di Dublino",
+              "wiki": "Dublin Castle",
+              "commons": "File:Dublin_Castle_Upper_Yard.jpg",
+              "history": "Eretto nel 1204 per ordine di re Giovanni d'Inghilterra, fu per oltre sette secoli il centro del potere britannico in Irlanda fino al 1922.",
+              "observe": "La Record Tower (l'unica torre medievale originale del XIII secolo), la neogotica Chapel Royal e l'elegante Upper Yard georgiano.",
+              "curiosity": "Sulla statua della Giustizia sopra il portale si scherzava che desse le spalle alla città e guardasse verso il castello.",
+              "tips": "Gli esterni e i cortili sono gratuiti e molto tranquilli al mattino presto."
+            },
+            {
+              "name": "Dubh Linn Garden",
+              "wiki": "Dubh Linn",
+              "commons": "File:Dubh_Linn_Garden_Dublin_Castle.jpg",
+              "history": "Giardino circolare sul retro del castello, sorto esattamente sul sito della \"pozza nera\" (Dubh Linn) dove nell'841 i Vichinghi ormeggiavano le navi.",
+              "observe": "I disegni celtici intarsiati nel prato circolare e le sculture commemorative.",
+              "curiosity": "Da \"Dubh Linn\" deriva il nome inglese Dublin.",
+              "tips": "Accesso libero attraverso il passaggio tra Upper Yard e Chester Beatty."
+            }
+          ]
+        },
+        {
+          "id": "d2-2",
+          "time": "10:15 – 11:30",
+          "badge": "3 luoghi",
+          "badgeType": "tag",
+          "title": "Cattedrali Medievali & Parco",
+          "lat": 53.3395,
+          "lng": -6.2715,
+          "wiki": "Christ Church Cathedral, Dublin",
+          "commons": "File:Christ_Church_Cathedral_Dublin.jpg",
+          "summary": "Le due grandi cattedrali medievali (a 7 min a piedi l'una dall'altra) e il verde di St Patrick's Park.",
+          "places": [
+            {
+              "name": "Christ Church Cathedral",
+              "wiki": "Christ Church Cathedral, Dublin",
+              "commons": "File:Christ_Church_Cathedral_Dublin.jpg",
+              "history": "Fondata intorno al 1030 dal re vichingo Sitric Silkenbeard e ricostruita in pietra dai Normanni nel XII secolo.",
+              "observe": "Il ponte coperto neogotico in pietra su Winetavern Street, la cripta medievale del XII secolo e la teca con il cuore di San Lorenzo O'Toole.",
+              "curiosity": "Nella cripta sono esposti \"Tom & Jerry\", un gatto e un topo mummificati rimasti incastrati in una canna d'organo nel XIX secolo.",
+              "tips": "Da qui in 7 minuti verso sud si raggiunge San Patrizio."
+            },
+            {
+              "name": "Cattedrale di San Patrizio",
+              "wiki": "St Patrick's Cathedral, Dublin",
+              "commons": "File:St._Patrick's_Cathedral,_Dublin.jpg",
+              "history": "La più grande cattedrale d'Irlanda, costruita vicino al pozzo dove secondo la tradizione San Patrizio battezzò i primi convertiti nel V secolo.",
+              "observe": "Le navate gotiche, gli stendardi dei Cavalieri di San Patrizio e le lapidi di Jonathan Swift (autore de I viaggi di Gulliver, decano qui dal 1713 al 1745) e della sua amata Stella.",
+              "curiosity": "All'ingresso si conserva la \"Door of Reconciliation\" (1492), da cui nacque l'espressione inglese \"to chance your arm\".",
+              "tips": "Da qui alle 12:00 proseguiamo dritti verso est verso le gallerie vittoriane."
+            },
+            {
+              "name": "St Patrick's Park",
+              "wiki": "St Patrick's Park",
+              "commons": "File:St_Patrick's_Park_Dublin.jpg",
+              "history": "Parco pubblico inaugurato nel 1904 grazie alla famiglia Guinness sul lato nord della cattedrale.",
+              "observe": "La Literary Parade dedicata ai grandi scrittori dublinesi e la prospettiva migliore sulla facciata di San Patrizio.",
+              "curiosity": "Sorge sul sito di antichi vicoli medievali bonificati a fine Ottocento.",
+              "tips": "Ottimo punto per una foto panoramica della cattedrale."
+            }
+          ]
+        },
+        {
+          "id": "d2-3",
+          "time": "12:00 – 12:45",
+          "badge": "2 luoghi · ~10 min a piedi",
+          "badgeType": "tag",
+          "title": "Gallerie Vittoriane Coperte",
+          "lat": 53.3425,
+          "lng": -6.2630,
+          "wiki": "George's Street Arcade",
+          "commons": "File:George's_Street_Arcade_Dublin.jpg",
+          "summary": "Da San Patrizio verso est: giro tra le due gallerie coperte storiche addobbate per Natale, nel pieno dell'orario di apertura.",
+          "places": [
+            {
+              "name": "George's Street Arcade",
+              "wiki": "George's Street Arcade",
+              "commons": "File:George's_Street_Arcade_Dublin.jpg",
+              "history": "Aperta nel 1881, è la prima galleria commerciale coperta d'Irlanda, realizzata in mattoni rossi e ferro battuto.",
+              "observe": "Le bancarelle di vinili, libri usati, gioielli artigianali, vintage e le luci natalizie sotto la volta.",
+              "curiosity": "È a soli due minuti a piedi dal Drury Court Hotel.",
+              "tips": "Farla intorno a mezzogiorno garantisce di trovare tutti i negozietti aperti."
+            },
+            {
+              "name": "Powerscourt Townhouse Centre",
+              "wiki": "Powerscourt Townhouse",
+              "commons": "File:Powerscourt_Townhouse_Dublin.jpg",
+              "history": "Sfarzosa residenza georgiana del 1774 costruita per il Visconte Powerscourt, oggi elegante centro di boutique e antiquariato.",
+              "observe": "Il grande cortile interno coperto da una volta vetrata con l'albero di Natale e gli stucchi rococò dei piani superiori.",
+              "curiosity": "La facciata originale del cortile è rimasta intatta all'interno della galleria coperta.",
+              "tips": "A 2 minuti da George's Street Arcade, proprio sul percorso verso la National Gallery."
+            }
+          ]
+        },
+        {
+          "id": "d2-4",
+          "time": "13:00 – 15:00",
+          "badge": "4 luoghi · Anticipata da Sab",
+          "badgeType": "tag",
+          "title": "National Gallery of Ireland & Merrion Square",
+          "lat": 53.3409,
+          "lng": -6.2525,
+          "wiki": "National Gallery of Ireland",
+          "commons": "File:National_Gallery_of_Ireland_Merrion_Square.jpg",
+          "summary": "~10 min a piedi da Powerscourt. Ingresso gratuito: 6 capolavori (13:00–14:30) e poi Merrion Square & Oscar Wilde con la luce del giorno (14:30–15:00).",
+          "places": [
+            {
+              "name": "National Gallery of Ireland",
+              "wiki": "National Gallery of Ireland",
+              "commons": "File:National_Gallery_of_Ireland_Merrion_Square.jpg",
+              "history": "Inaugurata nel 1864, custodisce oltre 16.000 opere europee e irlandesi ed è completamente gratuita.",
+              "observe": "I 6 capolavori imperdibili (Caravaggio, Vermeer, Velázquez, Monet, Maclise, Jack B. Yeats — tutti nella sezione Arte & Musei).",
+              "curiosity": "La cattura di Cristo di Caravaggio fu riscoperta per caso nel 1990 nel refettorio dei Gesuiti di Dublino.",
+              "tips": "Alternativa a 2 minuti a piedi su Kildare Street: National Museum of Ireland – Archaeology (gratuito, tesori celtici d'oro e Calice di Ardagh)."
+            },
+            {
+              "name": "Casa di Oscar Wilde",
+              "wiki": "Oscar Wilde House",
+              "commons": "File:1_Merrion_Square_Dublin.jpg",
+              "history": "Al n. 1 di Merrion Square North visse la famiglia Wilde: qui crebbe Oscar insieme al padre Sir William (celebre oculista) e alla madre Jane (\"Speranza\", poetessa nazionalista).",
+              "observe": "La targa commemorativa sulla facciata georgiana d'angolo.",
+              "curiosity": "Oggi l'edificio ospita l'American College Dublin.",
+              "tips": "Proprio di fronte all'angolo nord-ovest del parco."
+            },
+            {
+              "name": "Merrion Square Park",
+              "wiki": "Merrion Square",
+              "commons": "File:Oscar_Wilde_Memorial_Sculpture_Dublin.jpg",
+              "history": "Uno dei più eleganti parchi georgiani di Dublino, un tempo giardino privato dei residenti della piazza.",
+              "observe": "La celebre statua policroma di Oscar Wilde disteso su un masso di quarzo, affiancata da due pilastri incisi con i suoi aforismi più brillanti.",
+              "curiosity": "Il volto della statua è scolpito in modo da apparire sorridente da un lato e malinconico dall'altro.",
+              "tips": "Vederla tra le 14:30 e le 15:00 permette di fotografarla con la luce naturale prima del tramonto."
+            },
+            {
+              "name": "Porte Georgiane Colorate",
+              "wiki": "Georgian Dublin",
+              "commons": "File:Georgian_doors_Dublin.jpg",
+              "history": "I palazzi del XVIII secolo attorno a Merrion Square e Fitzwilliam Square rappresentano il cuore della Dublino georgiana.",
+              "observe": "Le porte dipinte in rosso, blu, giallo e verde sormontate dai caratteristici sopraluce a ventaglio (fanlights) e battenti in ottone.",
+              "curiosity": "La leggenda vuole che i colori servissero ai mariti ubriachi per riconoscere casa propria al rientro dal pub.",
+              "tips": "Passeggiata di 5 minuti lungo il perimetro della piazza prima di rientrare verso Grafton Street."
+            }
+          ]
+        },
+        {
+          "id": "d2-5",
+          "time": "15:00 – 15:30",
+          "badge": "2 luoghi · ~8 min a piedi",
+          "badgeType": "tag",
+          "title": "Grafton Street & Statua di Molly Malone",
+          "lat": 53.3437,
+          "lng": -6.2608,
+          "wiki": "Grafton Street",
+          "commons": "File:Grafton_Street_Dublin.jpg",
+          "summary": "Rientro verso il centro tra negozi, buskers sotto le luminarie natalizie e sosta su Suffolk Street.",
+          "places": [
+            {
+              "name": "Grafton Street",
+              "wiki": "Grafton Street",
+              "commons": "File:Grafton_Street_Dublin.jpg",
+              "history": "La via pedonale più celebre di Dublino, cuore dello shopping e della musica di strada.",
+              "observe": "Le luminarie natalizie sospese, lo storico Bewley's Café e le esibizioni dei buskers.",
+              "curiosity": "Qui hanno suonato agli inizi della carriera Bono (U2), Damien Rice, Glen Hansard e Rodrigo y Gabriela.",
+              "tips": "Eventuale caffè o dolce al volo se viene fame prima del Trinity."
+            },
+            {
+              "name": "Statua di Molly Malone",
+              "wiki": "Molly Malone",
+              "commons": "File:Molly_Malone_statue_Dublin.jpg",
+              "history": "Statua in bronzo creata da Jeanne Rynhart nel 1988 per il millenario di Dublino, oggi situata su Suffolk Street davanti all'ex chiesa di St. Andrew.",
+              "observe": "La pescivendola leggendaria con il suo carretto di vongole e cozze (\"Cockles and Mussels\").",
+              "curiosity": "I dublinesi la chiamano ironicamente \"The Tart with the Cart\".",
+              "tips": "A soli 3 minuti a piedi dall'ingresso principale del Trinity College."
+            }
+          ]
+        },
+        {
+          "id": "d2-6",
+          "time": "15:30 – 16:00",
+          "badge": "Campus gratuito",
+          "badgeType": "tag",
+          "title": "Trinity College Dublin",
+          "lat": 53.3438,
+          "lng": -6.2546,
+          "wiki": "Trinity College Dublin",
+          "commons": "File:Trinity_College_Dublin_Campanile.jpg",
+          "summary": "Giro nei cortili storici della più antica università d'Irlanda (1592) prima del tramonto (16:05).",
+          "places": [
+            {
+              "name": "Trinity College Dublin",
+              "wiki": "Trinity College Dublin",
+              "commons": "File:Trinity_College_Dublin_Campanile.jpg",
+              "history": "Fondata nel 1592 dalla regina Elisabetta I, è l'università più antica e prestigiosa d'Irlanda, frequentata da Oscar Wilde, Jonathan Swift e Samuel Beckett.",
+              "observe": "Parliament Square con il Campanile del 1853, le facciate palladiane e la scultura \"Sfera con sfera\" di Arnaldo Pomodoro.",
+              "curiosity": "Secondo una superstizione studentesca, passare sotto il Campanile mentre suona la campana fa bocciare agli esami.",
+              "tips": "Arrivare alle 15:30 permette di godersi il campus con l'ultima luce prima dell'ingresso delle 16:00."
+            }
+          ]
+        },
+        {
+          "id": "d2-7",
+          "time": "16:00 – 17:30",
+          "badge": "Prenotato · 2 luoghi",
+          "badgeType": "booked",
+          "title": "The Book of Kells Experience",
+          "lat": 53.3439,
+          "lng": -6.2567,
+          "wiki": "Book of Kells",
+          "commons": "File:Long_Room_Interior,_Trinity_College_Dublin.jpg",
+          "summary": "Il leggendario manoscritto miniato del IX secolo e la spettacolare Long Room della Old Library.",
+          "places": [
+            {
+              "name": "Book of Kells",
+              "wiki": "Book of Kells",
+              "commons": "File:Book_of_Kells_Chi_Rho.jpg",
+              "history": "Evangeliario miniato realizzato intorno all'800 d.C. dai monaci dell'abbazia di Iona e poi trasferito a Kells per sfuggire alle incursioni vichinghe.",
+              "observe": "La finezza microscopica delle spirali celtiche e dei pigmenti, tra cui il blu lapislazzuli proveniente dall'Afghanistan.",
+              "curiosity": "Due pagine vengono girate periodicamente per proteggere la pergamena dalla luce.",
+              "tips": "Prenotazione confermata per le ore 16:00."
+            },
+            {
+              "name": "Long Room / Old Library",
+              "wiki": "Library of Trinity College Dublin",
+              "commons": "File:Long_Room_Interior,_Trinity_College_Dublin.jpg",
+              "history": "Sala monumentale lunga 65 metri con volte a botte in legno di quercia, costruita tra il 1712 e il 1732.",
+              "observe": "I 40 busti in marmo di filosofi e scrittori e l'Arpa di Brian Boru (XV secolo), simbolo nazionale d'Irlanda.",
+              "curiosity": "È in corso un grande progetto di restauro conservativo dei volumi antichi, quindi alcuni scaffali sono temporaneamente vuoti ma la sala resta mozzafiato.",
+              "tips": "Incluso nello stesso biglietto del Book of Kells."
+            }
+          ]
+        },
+        {
+          "id": "d2-8",
+          "time": "Dalle 17:30",
+          "badge": "Cena Walk-in 19–20",
+          "badgeType": "walkin",
+          "title": "Sera in centro & Cena da The Hairy Lemon",
+          "lat": 53.3411,
+          "lng": -6.2625,
+          "wiki": "South William Street",
+          "commons": "File:The_Hairy_Lemon_Dublin.jpg",
+          "summary": "Passeggiata tra le luci natalizie di Grafton St e South William St, poi cena tipica da The Hairy Lemon (a 2 min dall'hotel).",
+          "places": [
+            {
+              "name": "Passeggiata natalizia in centro",
+              "wiki": "Grafton Street",
+              "commons": "File:Grafton_Street_Christmas_lights.jpg",
+              "history": "Tra le 17:30 e le 19:00 il cuore di Dublin 2 si accende con le luminarie natalizie più belle della città.",
+              "observe": "Le vetrine di Grafton Street, South William Street e Drury Street (con eventuale breve sosta in hotel a 2 minuti).",
+              "curiosity": "La zona tra Drury Street e South William Street è chiamata il \"Creative Quarter\" di Dublino.",
+              "tips": "Perfetta per arrivare rilassati a cena intorno alle 19:00."
+            },
+            {
+              "name": "Cena da The Hairy Lemon",
+              "wiki": "Coddle",
+              "commons": "File:Irish_stew.jpg",
+              "history": "Pub storico e amatissimo su Stephen Street Lower, riconoscibile dalla facciata gialla vivace e dagli interni pieni di cimeli dublinesi.",
+              "observe": "Il celebre Dublin Coddle, il Beef & Guinness in crosta di sfoglia, l'Irish Stew e il Seafood Chowder.",
+              "curiosity": "Il nome rende omaggio a un simpatico personaggio dublinese degli anni '50 dal viso giallo-limone e dalla barba ispida.",
+              "tips": "Walk-in (nessuna prenotazione sotto le 10 persone), cucina aperta fino alle 22:00. A 2 min dall'hotel. Piano B a 3 min: The Stag's Head (Dame Court) o O'Neill's Pub & Kitchen (Suffolk St)."
+            }
+          ]
+        }
+      ]
+    },
+    "day3": {
+      "kicker": "Giorno 3 · Tutto a piedi (aggiornato)",
+      "title": "Sabato 12 Dicembre — Nord del Liffey, Rock 'n' Roll, Parchi & Volo",
+      "intro": "Lascia i bagagli in deposito al Drury Court Hotel dopo il check-out. Spostando il Rock 'n' Roll Museum a questa mattina il giro a piedi diventa ancora più lineare da O'Connell Street verso Temple Bar e i parchi del sud, prima del volo delle 21:00.",
+      "gmaps": "https://www.google.com/maps/dir/Drury+Court+Hotel,+Dublin/General+Post+Office,+O'Connell+Street,+Dublin/The+Irish+Rock+'N'+Roll+Museum+Experience,+Dublin/St+Stephen's+Green,+Dublin/Iveagh+Gardens,+Dublin/Drury+Court+Hotel,+Dublin",
+      "stops": [
+        {
+          "id": "d3-1",
+          "time": "09:30 – 10:30",
+          "badge": "3 luoghi · All'aperto",
+          "badgeType": "tag",
+          "title": "O'Connell Street",
+          "lat": 53.3498,
+          "lng": -6.2603,
+          "wiki": "General Post Office, Dublin",
+          "commons": "File:General_Post_Office,_Dublin.jpg",
+          "summary": "A 15 minuti a piedi dall'hotel: il viale monumentale a nord del Liffey tra storia del 1916, architettura moderna e letteratura.",
+          "places": [
+            {
+              "name": "General Post Office (GPO)",
+              "wiki": "General Post Office, Dublin",
+              "commons": "File:General_Post_Office,_Dublin.jpg",
+              "history": "Inaugurato nel 1818, fu il quartier generale dei ribelli durante la Rivolta di Pasqua del 1916, dove Patrick Pearse lesse la Proclamazione della Repubblica Irlandese.",
+              "observe": "I fori dei proiettili del 1916 ancora visibili sulle colonne ioniche della facciata e la statua di Cú Chulainn all'interno.",
+              "curiosity": "È ancora oggi un ufficio postale pienamente funzionante.",
+              "tips": "Ingresso gratuito nell'atrio principale per vedere la statua."
+            },
+            {
+              "name": "The Spire",
+              "wiki": "Spire of Dublin",
+              "commons": "File:Spire_of_Dublin.jpg",
+              "history": "Inaugurato nel 2003 (nome ufficiale Monument of Light) sul sito della vecchia colonna di Nelson.",
+              "observe": "Lo spillo in acciaio inossidabile alto 120 metri che riflette il cielo di Dublino.",
+              "curiosity": "I dublinesi lo hanno ribattezzato \"The Stiletto in the Ghetto\" o \"The Erection at the Intersection\".",
+              "tips": "Punto di riferimento visibile da mezza città."
+            },
+            {
+              "name": "Statua di James Joyce",
+              "wiki": "James Joyce",
+              "commons": "File:James_Joyce_statue_Dublin.jpg",
+              "history": "Statua in bronzo su North Earl Street, proprio all'angolo con O'Connell Street, dedicata all'autore dell'Ulisse.",
+              "observe": "Joyce ritratto in posa disinvolta appoggiato al suo bastone da passeggio.",
+              "curiosity": "Il soprannome locale è irresistibilmente irriverente: \"The Prick with the Stick\".",
+              "tips": "A 1 minuto dal GPO, lungo la strada verso sud."
+            }
+          ]
+        },
+        {
+          "id": "d3-2",
+          "time": "10:45 – 12:15",
+          "badge": "Spostato da Ven · ~10 min a piedi",
+          "badgeType": "tag",
+          "title": "The Irish Rock 'n' Roll Museum Experience",
+          "lat": 53.3451,
+          "lng": -6.2654,
+          "wiki": "Temple Bar, Dublin",
+          "commons": "File:Temple_Bar_Dublin.jpg",
+          "summary": "Scendendo da O'Connell Street verso Temple Bar (~10 min a piedi attraversando il Liffey): 60 anni di musica irlandese negli studi originali.",
+          "places": [
+            {
+              "name": "The Irish Rock 'n' Roll Museum Experience",
+              "wiki": "U2",
+              "commons": "File:Wall_of_Fame_Temple_Bar.jpg",
+              "history": "Ospitato negli storici Temple Lane Studios e nel Button Factory a Temple Bar, celebra oltre 60 anni di rock e musica irlandese.",
+              "observe": "Gli studi di registrazione reali usati da U2, Thin Lizzy, Van Morrison, Sinéad O'Connor, The Cranberries e Rory Gallagher, la sala dedicata agli U2 e il Wall of Fame esterno.",
+              "curiosity": "Gli studi sono tuttora attivi: capita spesso che band internazionali registrino nelle sale accanto durante il tour.",
+              "tips": "Tour guidato interattivo e divertente; poi si prosegue verso St Stephen's Green."
+            }
+          ]
+        },
+        {
+          "id": "d3-3",
+          "time": "13:45 – 16:00",
+          "badge": "4 luoghi · Parchi & Musei",
+          "badgeType": "tag",
+          "title": "St Stephen's Green, Iveagh Gardens & Musei",
+          "lat": 53.3382,
+          "lng": -6.2591,
+          "wiki": "St Stephen's Green",
+          "commons": "File:St_Stephen's_Green_Dublin.jpg",
+          "summary": "Passeggiata nei due parchi del sud abbinata a MoLI e/o The Little Museum of Dublin (più eventuale recupero di Merrion Square).",
+          "places": [
+            {
+              "name": "St Stephen's Green",
+              "wiki": "St Stephen's Green",
+              "commons": "File:St_Stephen's_Green_Dublin.jpg",
+              "history": "Parco vittoriano di 9 ettari riaperto al pubblico nel 1880 grazie a Lord Ardilaun (famiglia Guinness).",
+              "observe": "Il Fusiliers' Arch all'ingresso nord-ovest (con i segni dei proiettili del 1916), il laghetto con ponte in pietra e il gazebo vittoriano.",
+              "curiosity": "Durante la Rivolta del 1916 il parco fu occupato dai ribelli, che concordarono una tregua quotidiana per permettere al custode di dare da mangiare alle anatre.",
+              "tips": "A 5 minuti a piedi dal Drury Court Hotel."
+            },
+            {
+              "name": "Iveagh Gardens",
+              "wiki": "Iveagh Gardens",
+              "commons": "File:Iveagh_Gardens_Dublin.jpg",
+              "history": "Progettati nel 1865 e donati alla città dalla famiglia Guinness, sono considerati il \"giardino segreto\" di Dublino.",
+              "observe": "La cascata rocciosa, il labirinto di siepi di bosso, il roseto e le fontane ottocentesche.",
+              "curiosity": "Nonostante siano a 3 minuti da St Stephen's Green, restano sorprendentemente tranquilli e poco affollati.",
+              "tips": "Ingresso gratuito da Clonmel Street o dietro la National Concert Hall."
+            },
+            {
+              "name": "MoLI – Museum of Literature Ireland",
+              "wiki": "Museum of Literature Ireland",
+              "commons": "File:Newman_House_Dublin.jpg",
+              "history": "Ospitato nella storica Newman House sul lato sud di St Stephen's Green, racconta la straordinaria tradizione letteraria irlandese.",
+              "observe": "La primissima copia stampata dell'Ulisse di James Joyce (\"Copy No. 1\") e il caffè luminoso affacciato sul giardino segreto.",
+              "curiosity": "In questo edificio studiò lo stesso James Joyce quando era sede dell'University College Dublin.",
+              "tips": "Perfetto per gli amanti della letteratura e delle case georgiane."
+            },
+            {
+              "name": "The Little Museum of Dublin",
+              "wiki": "Little Museum of Dublin",
+              "commons": "File:St_Stephen's_Green_North.jpg",
+              "history": "Ospitato in una casa georgiana sul lato nord di St Stephen's Green, racconta la Dublino del Novecento attraverso 5.000 oggetti donati dai cittadini.",
+              "observe": "La sala dedicata agli U2, i cimeli della storica visita di John F. Kennedy nel 1963 e le visite guidate brillanti e ironiche.",
+              "curiosity": "È stato votato più volte come la migliore esperienza museale di Dublino.",
+              "tips": "Visita rapida (circa 45 minuti), molto coinvolgente."
+            }
+          ]
+        },
+        {
+          "id": "d3-4",
+          "time": "16:00 – 17:45",
+          "badge": "Relax & Shopping",
+          "badgeType": "tag",
+          "title": "Recuperi, Souvenir & Pausa Calda",
+          "lat": 53.3408,
+          "lng": -6.2605,
+          "wiki": "Irish coffee",
+          "commons": "File:Irish_coffee_glass.jpg",
+          "summary": "Eventuale secondo museo su St Stephen's Green, ultimi souvenir irlandesi e un Irish Coffee caldo prima di rientrare in hotel.",
+          "places": [
+            {
+              "name": "Souvenir & Pausa Calda",
+              "wiki": "Irish coffee",
+              "commons": "File:Irish_coffee_glass.jpg",
+              "history": "Ultime ore nel cuore di Dublin 2 attorno a Grafton Street e Drury Street.",
+              "observe": "Maglioni in lana Aran, tè Barry's, cioccolato Butler's e un autentico Irish Coffee caldo.",
+              "curiosity": "L'Irish Coffee nacque negli anni '40 a Foynes, in Irlanda, per riscaldare i passeggeri dei voli transatlantici.",
+              "tips": "Tutto a 3–5 minuti a piedi dal Drury Court Hotel."
+            }
+          ]
+        },
+        {
+          "id": "d3-5",
+          "time": "17:45 – 19:00",
+          "badge": "Volo ore 21:00",
+          "badgeType": "booked",
+          "title": "Ritiro Bagagli & Trasferimento a Dublin Airport",
+          "lat": 53.3413,
+          "lng": -6.2636,
+          "wiki": "Dublin Airport",
+          "commons": "File:Dublin_Airport_Terminal_2.jpg",
+          "summary": "Ritiro bagagli al Drury Court Hotel (17:45–18:15) e partenza tra le 18:15 e le 18:30 verso l'aeroporto (30–40 min).",
+          "places": [
+            {
+              "name": "Trasferimento in Aeroporto",
+              "wiki": "Dublin Airport",
+              "commons": "File:Dublin_Airport_Terminal_2.jpg",
+              "history": "Rientro dal viaggio a Dublino con volo delle ore 21:00.",
+              "observe": "Fermate Dublin Express / Aircoach su Dame Street o O'Connell Street, oppure taxi diretto dall'hotel.",
+              "curiosity": "Il tunnel portuale (Dublin Port Tunnel) permette a bus express e taxi di raggiungere l'aeroporto in 30–40 minuti.",
+              "tips": "Partenza consigliata dal centro tra le 18:15 e le 18:30 per arrivare con margine comodo."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "food": [
+    {
+      "cat": "Piatti Caldi",
+      "title": "Boxty",
+      "wiki": "Boxty",
+      "commons": "File:Boxty_with_stew.jpg",
+      "desc": "Tradizionale pancake di patate irlandese (patate grattugiate crude e purè), croccante fuori e morbido dentro, farcito con stufato alla Guinness, agnello o salmone.",
+      "where": "<strong>Gallagher's Boxty House</strong> (20-21 Temple Bar · <em>Prenotato Gio 10 ore 20:15</em>)."
+    },
+    {
+      "cat": "Piatti Caldi",
+      "title": "Beef & Guinness Stew / Irish Stew",
+      "wiki": "Irish stew",
+      "commons": "File:Irish_stew.jpg",
+      "desc": "Stufato lento di manzo sfumato alla Guinness (o agnello nella versione classica) con patate, carote e cipolle: il comfort food invernale per eccellenza.",
+      "where": "<strong>The Brazen Head</strong>, <strong>O'Neill's Pub &amp; Kitchen</strong>, <strong>The Bank on College Green</strong>, <strong>The Hairy Lemon</strong>."
+    },
+    {
+      "cat": "Piatti Caldi",
+      "title": "Dublin Coddle",
+      "wiki": "Coddle",
+      "commons": "File:Dublin_coddle.jpg",
+      "desc": "Il piatto più autenticamente dublinese: stufato casalingo a fuoco lento di salsicce di maiale, bacon, patate, cipolle e prezzemolo in brodo saporito.",
+      "where": "<strong>The Gravediggers (John Kavanagh)</strong>, <strong>The Hairy Lemon</strong> (Stephen St Lower · <em>Cena Ven 11 ore 19:00–20:00 walk-in</em>)."
+    },
+    {
+      "cat": "Mare & Zuppe",
+      "title": "Seafood Chowder & Irish Soda Bread",
+      "wiki": "Seafood chowder",
+      "commons": "File:Seafood_chowder_Ireland.jpg",
+      "desc": "Zuppa cremosa di pesce, salmone affumicato, merluzzo e cozze servita bollente con pane integrale irlandese al bicarbonato e burro salato.",
+      "where": "<strong>The Winding Stair</strong>, <strong>Klaw / Seafood Café</strong>, <strong>The Woollen Mills</strong>."
+    },
+    {
+      "cat": "Pub & Colazione",
+      "title": "Full Irish Breakfast",
+      "wiki": "Full breakfast",
+      "commons": "File:Full_Irish_breakfast.jpg",
+      "desc": "Colazione monumentale con uova, salsicce irlandesi, bacon, black & white pudding, pomodoro grigliato, fagioli e toast o soda bread.",
+      "where": "<strong>Vicino al Drury Court Hotel:</strong> Keogh's Cafe (1-2 Trinity St, 4 min, apre 06:30), Bewley's Grafton Street (78-79 Grafton St, 3 min, apre 08:00), Gerry's Coffee Shop (6 Montague St, 7 min, apre 08:00), The Stage Door Cafe (11 Essex St East, Temple Bar, apre 06:00).<br><strong>Verso il Liffey / O'Connell St:</strong> Murphy's Bistro (22 Bachelors Walk, ~15,50 €), Beanhive Coffee (26 Dawson St, 6 min, apre 07:15 ven / 08:30 sab), The Woollen Mills (42 Lower Ormond Quay, vista Ha'penny Bridge)."
+    },
+    {
+      "cat": "Mare & Zuppe",
+      "title": "Fish & Chips",
+      "wiki": "Fish and chips",
+      "commons": "File:Fish_and_chips_blackpool.jpg",
+      "desc": "Merluzzo o eglefino freschissimo in pastella croccante servito con patatine spesse tagliate a mano, sale e aceto di malto.",
+      "where": "<strong>Fish Shop</strong> (Benburb St, Smithfield), <strong>Leo Burdock</strong> (Werburgh St, dal 1913)."
+    },
+    {
+      "cat": "Mare & Zuppe",
+      "title": "Ostriche Irlandesi & Pinta di Guinness",
+      "wiki": "Oyster",
+      "commons": "File:Oysters_and_Guinness.jpg",
+      "desc": "Abbinamento classico irlandese: la sapidità minerale delle ostriche di Galway o Carlingford bilancia la cremosità tostata della stout.",
+      "where": "<strong>The Seafood Café</strong>, <strong>Fallon &amp; Byrne</strong>, <strong>Sole Seafood &amp; Grill</strong>."
+    },
+    {
+      "cat": "Dolci & Caffè",
+      "title": "Bread & Butter Pudding & Irish Coffee",
+      "wiki": "Irish coffee",
+      "commons": "File:Irish_coffee_glass.jpg",
+      "desc": "Dolce caldo al forno con pane brioche, crema al whiskey e uvetta, ideale accanto a un autentico Irish Coffee con panna fredda in superficie.",
+      "where": "<strong>The Winding Stair</strong>, <strong>The Bank on College Green</strong>, <strong>The Stag's Head</strong>, <strong>Bewley's Grafton Street</strong>."
+    }
+  ],
+  "art": [
+    {
+      "artist": "Caravaggio · 1602",
+      "title": "La cattura di Cristo",
+      "wiki": "The Taking of Christ (Caravaggio)",
+      "commons": "File:The_Taking_of_Christ-Caravaggio_(c.1602).jpg",
+      "desc": "Il tesoro più celebre della galleria. Perduto per due secoli e riscoperto nel 1990 nel refettorio dei Gesuiti di Dublino: l'uomo con la lanterna a destra è un autoritratto di Caravaggio."
+    },
+    {
+      "artist": "Johannes Vermeer · c. 1670",
+      "title": "Donna che scrive una lettera alla presenza della domestica",
+      "wiki": "Lady Writing a Letter with her Maid",
+      "commons": "File:Woman_writing_a_letter,_with_her_maid,_by_Johannes_Vermeer.jpg",
+      "desc": "Uno dei rarissimi Vermeer esistenti al mondo. Luce fredda dalla finestra e contrasto magnetico tra la dama assorta e la domestica in attesa."
+    },
+    {
+      "artist": "Diego Velázquez · c. 1618",
+      "title": "Una domestica per la cena in Emmaus",
+      "wiki": "Kitchen Maid with the Supper at Emmaus",
+      "commons": "File:La_mulata,_by_Diego_Velázquez.jpg",
+      "desc": "Capolavoro giovanile: in primo piano una serva tra stoviglie di straordinario realismo, mentre sullo sfondo si apre la scena sacra di Cristo a Emmaus."
+    },
+    {
+      "artist": "Claude Monet · 1874",
+      "title": "Il bacino di Argenteuil con una barca a vela",
+      "wiki": "Argenteuil Basin with a Single Sailboat",
+      "commons": "File:Monet-ArgenteuilBasinWithASingleSailboat.jpg",
+      "desc": "Dipinto nell'anno della prima mostra impressionista: pennellate rapide e riflessi luminosi lungo la Senna."
+    },
+    {
+      "artist": "Daniel Maclise · 1854",
+      "title": "Il matrimonio di Strongbow e Aoife",
+      "wiki": "The Marriage of Strongbow and Aoife",
+      "commons": "File:Marriage_of_strongbow_and_aoife.jpg",
+      "desc": "Tela monumentale larga oltre 5 metri, simbolo della pittura storica irlandese: racconta l'alleanza del 1170 tra il condottiero normanno Strongbow e la principessa Aoife."
+    },
+    {
+      "artist": "Jack B. Yeats · 1923",
+      "title": "The Liffey Swim",
+      "wiki": "The Liffey Swim",
+      "commons": "File:National_Gallery_of_Ireland_interior.jpg",
+      "desc": "Il dipinto più amato del fratello del poeta W.B. Yeats: esplosione di colore che ritrae la storica gara di nuoto nel Liffey (medaglia alle Olimpiadi d'Arte di Parigi 1924)."
+    }
+  ],
+  "history": [
+    {
+      "era": "IX – XI Secolo",
+      "title": "1. Vichinghi, Monaci e la \"Pozza Nera\"",
+      "text": "Nell'841 i Vichinghi fondarono un insediamento commerciale attorno a una pozza scura chiamata in gaelico Dubh Linn. Negli stessi secoli i monasteri irlandesi creavano manoscritti miniati leggendari come il Book of Kells. Nel 1014 il re supremo Brian Boru sconfisse i Vichinghi a Clontarf.",
+      "links": [
+        { "label": "Dubh Linn Garden (Ven 11)", "view": "day2", "id": "d2-1" },
+        { "label": "Book of Kells (Ven 11)", "view": "day2", "id": "d2-7" }
+      ]
+    },
+    {
+      "era": "1169 – XVI Secolo",
+      "title": "2. Anglo-Normanni, Castello e Cattedrali",
+      "text": "L'arrivo di Strongbow (1169–1170) e il matrimonio con Aoife segnarono l'inizio del dominio inglese. Nel 1204 re Giovanni costruì il Castello di Dublino, attorno al quale sorse The Pale e presero forma Christ Church e San Patrizio.",
+      "links": [
+        { "label": "Castello (Ven 11)", "view": "day2", "id": "d2-1" },
+        { "label": "Cattedrali (Ven 11)", "view": "day2", "id": "d2-2" }
+      ]
+    },
+    {
+      "era": "1592 – XVIII Secolo",
+      "title": "3. Età Georgiana, Trinity e Guinness",
+      "text": "Nel 1592 Elisabetta I fondò il Trinity College. Nel Settecento Dublino visse una grande fioritura architettonica con le piazze georgiane (Merrion Square), la Custom House e la nascita della Guinness (1759).",
+      "links": [
+        { "label": "Trinity (Ven 11)", "view": "day2", "id": "d2-6" },
+        { "label": "Merrion Sq (Ven 11)", "view": "day2", "id": "d2-4" },
+        { "label": "Guinness (Gio 10)", "view": "day1", "id": "d1-5" }
+      ]
+    },
+    {
+      "era": "1845 – 1852",
+      "title": "4. La Grande Carestia (An Gorta Mór)",
+      "text": "La malattia delle patate provocò una catastrofe umanitaria: circa un milione di morti e un milione di emigrati verso America e Gran Bretagna, ricordati oggi dal Famine Memorial e dal veliero Jeanie Johnston.",
+      "links": [
+        { "label": "Docklands & Memorial (Gio 10)", "view": "day1", "id": "d1-4" }
+      ]
+    },
+    {
+      "era": "1916 – 1922",
+      "title": "5. Rivolta di Pasqua e Indipendenza",
+      "text": "Nel 1916 i patrioti occuparono il GPO su O'Connell Street proclamando la Repubblica. Le fucilazioni a Kilmainham Gaol ribaltarono l'opinione pubblica, portando alla Guerra d'Indipendenza e allo Stato Libero d'Irlanda (1922).",
+      "links": [
+        { "label": "Kilmainham Gaol (Gio 10)", "view": "day1", "id": "d1-1" },
+        { "label": "GPO (Sab 12)", "view": "day3", "id": "d3-1" }
+      ]
+    },
+    {
+      "era": "XX – XXI Secolo",
+      "title": "6. Capitale Letteraria e Dublino Moderna",
+      "text": "Patria di Joyce, Wilde, Yeats e Beckett (4 Premi Nobel per la letteratura), dagli anni '90 con la Tigre Celtica e i giganti tech ai Docklands Dublino è diventata una capitale giovane e cosmopolita.",
+      "links": [
+        { "label": "MoLI & Parchi (Sab 12)", "view": "day3", "id": "d3-3" },
+        { "label": "Docklands (Gio 10)", "view": "day1", "id": "d1-4" }
+      ]
+    }
+  ],
+  "glossary": [
+    ["Dubh Linn", "Letteralmente \"pozza nera\" in gaelico: lo stagno vichingo sotto il giardino del Castello."],
+    ["Craic", "Si legge \"crack\": divertimento, bella compagnia e atmosfera da pub (\"What's the craic?\")."],
+    ["Sláinte", "Si legge \"slancia\": il brindisi irlandese per eccellenza (\"salute!\")."],
+    ["Boxty", "Tradizionale pancake di patate irlandese, spesso servito con stufato alla Guinness."],
+    ["Buskers", "Gli artisti e musicisti di strada che animano ogni giorno Grafton Street."],
+    ["Luas", "Il tram moderno di Dublino (in gaelico significa \"velocità\")."]
+  ],
+  "tips": [
+    { "cat": "Curiosità Storiche", "title": "1. Perché le porte georgiane sono colorate?", "text": "Tra leggende popolari (riconoscere casa al rientro dal pub) e ribellione estetica all'uniformità delle facciate in mattoni del Settecento, le porte colorate con fanlights sono oggi il simbolo di Merrion Square." },
+    { "cat": "Curiosità Storiche", "title": "2. La birra col contratto di 9.000 anni", "text": "Nel 1759 Arthur Guinness firmò un affitto di 9.000 anni a 45 sterline l'anno per St. James's Gate: un gesto di fiducia diventato leggenda." },
+    { "cat": "Curiosità Storiche", "title": "3. I soprannomi irriverenti delle statue", "text": "I dublinesi danno nomignoli ironici a ogni monumento: Molly Malone è \"The Tart with the Cart\", James Joyce è \"The Prick with the Stick\" e The Spire è \"The Stiletto in the Ghetto\"." },
+    { "cat": "Curiosità Storiche", "title": "4. Due cattedrali, nessuna cattolica", "text": "Sia Christ Church sia San Patrizio appartengono alla Chiesa d'Irlanda (anglicana): la principale chiesa cattolica di Dublino è la St. Mary's Pro-Cathedral." },
+    { "cat": "Etichetta & Pub", "title": "5. La regola sacra del \"Round\"", "text": "In gruppo al pub si offre a turno (\"getting a round in\"): ordinare solo per sé senza chiedere agli altri è considerato poco elegante." },
+    { "cat": "Etichetta & Pub", "title": "6. Non toccare la pinta prima che si assesti", "text": "Una Guinness spillata correttamente richiede 119,5 secondi: aspetta sempre che la schiuma risalga e il nero diventi uniforme prima di bere." },
+    { "cat": "Etichetta & Pub", "title": "7. Temple Bar vs Pub autentici", "text": "Temple Bar è scenografico e divertente, ma per atmosfera più autentica e prezzi onesti prova The Stag's Head, The Long Hall o Kehoe's (tutti vicinissimi al Drury Court Hotel)." },
+    { "cat": "Etichetta & Pub", "title": "8. Musica \"Trad\" dal vivo", "text": "Le sessioni di musica tradizionale irlandese (violino, bodhrán, flauto) spesso non hanno palco: i musicisti si siedono a un tavolo in un angolo del pub." },
+    { "cat": "Consigli Pratici Dicembre", "title": "9. Tramonto alle 16:05", "text": "A metà dicembre fa buio molto presto: abbiamo concentrato le visite all'aperto (parchi, Docklands, Merrion Square) prima delle 15:30–16:00." },
+    { "cat": "Consigli Pratici Dicembre", "title": "10. Meteo \"4 stagioni in un giorno\"", "text": "Vento, pioggerella improvvisa e schiarite si alternano rapidamente: meglio giacca impermeabile con cappuccio e strati comodi piuttosto che l'ombrello." },
+    { "cat": "Consigli Pratici Dicembre", "title": "11. Pagamenti contactless & Mance", "text": "Le carte contactless e Apple/Google Pay sono accettate ovunque, anche per una singola pinta. Nei ristoranti la mancia tipica è del 10% se il servizio non è incluso; al bancone del pub non è richiesta." },
+    { "cat": "Consigli Pratici Dicembre", "title": "12. Prese elettriche & Rientro in aeroporto", "text": "In Irlanda si usano prese di tipo G (tre poli rettangolari, come nel Regno Unito). Per il volo di sabato alle 21:00, parti dal centro tra le 18:15 e le 18:30 (30–40 min di bus express o taxi)." }
+  ]
+}
+</script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+  (function () {
+    "use strict";
+
+    var STORAGE_KEY = "dublino26_af_checklist_v4";
+    var DATA = JSON.parse(document.getElementById("app-data").textContent);
+    var HOTEL = DATA.hotel;
+    var DAYS_DATA = DATA.days;
+    var FOOD_DATA = DATA.food;
+    var ART_MASTERPIECES = DATA.art;
+    var HISTORY_CHAPTERS = DATA.history;
+    var GLOSSARY = DATA.glossary;
+    var TIPS_DATA = DATA.tips;
+
+    var foodFilter = "Tutti";
+    var tipFilter = "Tutti";
+    var checklist = {};
+    var mapsRegistry = {};
+    var imageCache = new Map();
+    var activeModal = { dayKey: null, stopIndex: 0, subIndex: 0 };
+
+    // Escape sicuro per attributi HTML
+    function escAttr(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    // Storage protetto per anteprime sandboxed
+    function loadChecklist() {
+      try {
+        var raw = window.localStorage.getItem(STORAGE_KEY);
+        checklist = raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        checklist = {};
+      }
+    }
+
+    function saveChecklist() {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(checklist));
+      } catch (e) {}
+      updateProgress();
+    }
+
+    function getAllStops() {
+      return DAYS_DATA.day1.stops.concat(DAYS_DATA.day2.stops, DAYS_DATA.day3.stops);
+    }
+
+    function updateProgress() {
+      var all = getAllStops();
+      var done = all.filter(function (s) { return !!checklist[s.id]; }).length;
+      var pct = all.length ? Math.round((done / all.length) * 100) : 0;
+      var heroTxt = document.getElementById("hero-progress-text");
+      var heroFill = document.getElementById("hero-progress-fill");
+      var drawerTxt = document.getElementById("drawer-progress-text");
+      var drawerFill = document.getElementById("drawer-progress-fill");
+      if (heroTxt) heroTxt.textContent = "Tappe: " + done + " / " + all.length;
+      if (heroFill) heroFill.style.width = pct + "%";
+      if (drawerTxt) drawerTxt.textContent = done + " / " + all.length + " tappe";
+      if (drawerFill) drawerFill.style.width = pct + "%";
+    }
+
+    function placeholderSvg(label) {
+      return '<div class="img-placeholder"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" opacity="0.55"><path d="M12 2C9.8 2 8 3.8 8 6c0 1.4.7 2.6 1.8 3.3C8.5 9.1 7.3 9 6 9c-2.2 0-4 1.8-4 4s1.8 4 4 4c1.6 0 3-.9 3.6-2.3-.2 2.4-.9 4.7-2.2 6.8l1.7 1c1.6-2.6 2.5-5.5 2.7-8.5.6 1.8 2.3 3 4.2 3 2.2 0 4-1.8 4-4s-1.8-4-4-4c-1.3 0-2.5.1-3.8.3C15.3 8.6 16 7.4 16 6c0-2.2-1.8-4-4-4z"/></svg><span>' + escAttr(label) + "</span></div>";
+    }
+
+    // =========================================================
+    // RENDERING SEZIONI
+    // =========================================================
+    function renderDay(dayKey) {
+      var d = DAYS_DATA[dayKey];
+      var container = document.getElementById("view-" + dayKey);
+      var stopsHtml = d.stops.map(function (s, idx) {
+        var checked = !!checklist[s.id];
+        var badgeClass = s.badgeType === "booked" ? "badge-booked" : (s.badgeType === "walkin" ? "badge-walkin" : "badge-tag");
+        var subTags = s.places.length > 1
+          ? '<div class="subplace-tags">' + s.places.map(function (p, i) {
+              return '<span class="sub-pill">' + (i + 1) + ". " + escAttr(p.name) + "</span>";
+            }).join("") + "</div>"
+          : "";
+
+        return (
+          '<article class="stop-card ' + (checked ? "done" : "") + '" id="card-' + s.id + '" data-open-modal="1" data-day="' + dayKey + '" data-idx="' + idx + '">' +
+            '<div class="stop-left">' +
+              '<span class="stop-num">' + (idx + 1) + "</span>" +
+              '<input type="checkbox" class="stop-check" data-stop-id="' + s.id + '" ' + (checked ? "checked" : "") + ' aria-label="Segna ' + escAttr(s.title) + '" />' +
+            "</div>" +
+            "<div>" +
+              '<div class="stop-meta">' +
+                '<span class="badge-time">' + escAttr(s.time) + "</span>" +
+                '<span class="' + badgeClass + '">' + escAttr(s.badge) + "</span>" +
+              "</div>" +
+              '<h3 class="stop-title">' + escAttr(s.title) + "</h3>" +
+              '<p class="stop-summary">' + escAttr(s.summary) + "</p>" +
+              subTags +
+            "</div>" +
+            '<div class="img-frame">' +
+              placeholderSvg(s.title) +
+              '<img data-wiki="' + escAttr(s.wiki) + '" data-commons="' + escAttr(s.commons) + '" data-cap="' + escAttr(s.title) + '" alt="' + escAttr(s.title) + '" referrerpolicy="no-referrer" />' +
+            "</div>" +
+          "</article>"
+        );
+      }).join("");
+
+      container.innerHTML =
+        '<div class="section-head">' +
+          '<div class="section-kicker">' + escAttr(d.kicker) + "</div>" +
+          "<h2>" + escAttr(d.title) + "</h2>" +
+          "<p>" + escAttr(d.intro) + "</p>" +
+        "</div>" +
+        '<div class="map-card">' +
+          '<div class="map-bar">' +
+            '<span class="map-bar-title">Mappa interattiva · Drury Court Hotel + ' + d.stops.length + " tappe</span>" +
+            '<a class="btn-gmaps" href="' + escAttr(d.gmaps) + '" target="_blank" rel="noopener">Apri in Google Maps ↗</a>' +
+          "</div>" +
+          '<div id="map-' + dayKey + '" class="day-map"></div>' +
+        "</div>" +
+        '<div class="stop-list">' + stopsHtml + "</div>";
+    }
+
+    function renderFood() {
+      var cats = ["Tutti", "Piatti Caldi", "Mare & Zuppe", "Pub & Colazione", "Dolci & Caffè"];
+      var items = foodFilter === "Tutti" ? FOOD_DATA : FOOD_DATA.filter(function (f) { return f.cat === foodFilter; });
+      var el = document.getElementById("view-food");
+      el.innerHTML =
+        '<div class="section-head">' +
+          '<div class="section-kicker">Gastronomia Irlandese</div>' +
+          "<h2>Cibo Tipico &amp; Dove Mangiarlo</h2>" +
+          "<p>8 specialità irlandesi da provare a Dublino, con i locali consigliati e i 7 indirizzi migliori per la Full Irish Breakfast.</p>" +
+        "</div>" +
+        '<div class="filter-row">' +
+          cats.map(function (c) {
+            return '<button type="button" class="filter-btn ' + (foodFilter === c ? "active" : "") + '" data-food-filter="' + escAttr(c) + '">' + escAttr(c) + "</button>";
+          }).join("") +
+        "</div>" +
+        '<div class="card-grid">' +
+          items.map(function (f) {
+            return (
+              '<article class="editorial-card">' +
+                '<div class="img-frame">' +
+                  placeholderSvg(f.title) +
+                  '<img data-wiki="' + escAttr(f.wiki) + '" data-commons="' + escAttr(f.commons) + '" data-cap="' + escAttr(f.title) + '" alt="' + escAttr(f.title) + '" referrerpolicy="no-referrer" />' +
+                "</div>" +
+                '<div class="editorial-body">' +
+                  '<span class="badge-tag" style="align-self:flex-start;">' + escAttr(f.cat) + "</span>" +
+                  "<h3>" + escAttr(f.title) + "</h3>" +
+                  "<p>" + escAttr(f.desc) + "</p>" +
+                  '<div class="where-box">' + f.where + "</div>" +
+                "</div>" +
+              "</article>"
+            );
+          }).join("") +
+        "</div>";
+      hydrateImages(el);
+    }
+
+    function renderArt() {
+      var el = document.getElementById("view-art");
+      el.innerHTML =
+        '<div class="section-head">' +
+          '<div class="section-kicker">Pinacoteca &amp; Musei · Venerdì 11 Dicembre</div>' +
+          "<h2>Arte &amp; Musei: gli imperdibili</h2>" +
+          "<p>La <strong>National Gallery of Ireland</strong> (anticipata a Venerdì 11 pomeriggio, ingresso gratuito) custodisce oltre 16.000 opere. Clicca su qualsiasi dipinto per ingrandirlo.</p>" +
+        "</div>" +
+        '<div class="callout emerald">' +
+          "<strong>Mostre temporanee dicembre 2026 (National Gallery):</strong> <em>Hilma af Klint: Artist and Visionary</em> e <em>Jan Steen: Sacred and Profane</em>." +
+        "</div>" +
+        '<div class="card-grid three" style="margin-bottom:16px;">' +
+          ART_MASTERPIECES.map(function (a) {
+            return (
+              '<article class="editorial-card">' +
+                '<div class="img-frame">' +
+                  placeholderSvg(a.title) +
+                  '<img data-wiki="' + escAttr(a.wiki) + '" data-commons="' + escAttr(a.commons) + '" data-cap="' + escAttr(a.artist + " — " + a.title) + '" alt="' + escAttr(a.title) + '" referrerpolicy="no-referrer" />' +
+                "</div>" +
+                '<div class="editorial-body">' +
+                  '<span class="badge-time" style="align-self:flex-start;">' + escAttr(a.artist) + "</span>" +
+                  "<h3>" + escAttr(a.title) + "</h3>" +
+                  "<p>" + escAttr(a.desc) + "</p>" +
+                "</div>" +
+              "</article>"
+            );
+          }).join("") +
+        "</div>" +
+        '<div class="callout">' +
+          "<strong>Nota su <em>The Meeting on the Turret Stairs</em> (Frederic William Burton, 1864):</strong> visibile solo il giovedì (11:30–12:30) e la domenica (14:00–15:00) in Sala 20; visitando la galleria di venerdì la teca protettiva è chiusa." +
+        "</div>" +
+        '<div class="callout emerald">' +
+          "<strong>Alternativa a 2 min a piedi (Kildare Street):</strong> <strong>National Museum of Ireland – Archaeology</strong> (gratuito) — tesori celtici d'oro, Calice di Ardagh e bog bodies." +
+        "</div>" +
+        '<div class="card-grid">' +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-tag" style="align-self:flex-start;">Gio 10 · Gratuito</span>' +
+            "<h3>National Museum – Collins Barracks</h3>" +
+            "<p>Galleria permanente su Eileen Gray, mostra <em>Proclaiming a Republic (1916)</em>, arti decorative irlandesi e il celebre <em>Fonthill Vase</em>.</p>" +
+          "</div></article>" +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-tag" style="align-self:flex-start;">Gio 10 · Gratuito</span>' +
+            "<h3>Royal Hospital Kilmainham / IMMA</h3>" +
+            "<p>Cortile barocco del 1684, giardini formali geometrici e sale d'arte contemporanea a 5 minuti da Kilmainham Gaol.</p>" +
+          "</div></article>" +
+        "</div>";
+      hydrateImages(el);
+    }
+
+    function renderHistory() {
+      var el = document.getElementById("view-history");
+      el.innerHTML =
+        '<div class="section-head">' +
+          '<div class="section-kicker">Sei capitoli essenziali</div>' +
+          "<h2>Storia di Dublino e dell'Irlanda</h2>" +
+          "<p>Un filo rosso storico legato direttamente ai luoghi che visitiamo: clicca sui tag per saltare subito alla tappa corrispondente.</p>" +
+        "</div>" +
+        '<div class="timeline">' +
+          HISTORY_CHAPTERS.map(function (h) {
+            return (
+              '<article class="tl-card">' +
+                '<div class="tl-era">' + escAttr(h.era) + "</div>" +
+                "<h3>" + escAttr(h.title) + "</h3>" +
+                "<p>" + escAttr(h.text) + "</p>" +
+                '<div class="tl-tags">' +
+                  h.links.map(function (l) {
+                    return '<button type="button" class="jump-tag" data-jump-view="' + l.view + '" data-jump-id="' + l.id + '">' + escAttr(l.label) + " →</button>";
+                  }).join("") +
+                "</div>" +
+              "</article>"
+            );
+          }).join("") +
+        "</div>" +
+        '<div class="section-head" style="margin-top:8px;">' +
+          '<div class="section-kicker">Parole da conoscere</div>' +
+          "<h2>Mini-glossario dublinese</h2>" +
+        "</div>" +
+        '<div class="card-grid three">' +
+          GLOSSARY.map(function (g) {
+            return '<article class="editorial-card"><div class="editorial-body"><h3>' + escAttr(g[0]) + "</h3><p>" + escAttr(g[1]) + "</p></div></article>";
+          }).join("") +
+        "</div>";
+    }
+
+    function renderTips() {
+      var cats = ["Tutti", "Curiosità Storiche", "Etichetta & Pub", "Consigli Pratici Dicembre"];
+      var items = tipFilter === "Tutti" ? TIPS_DATA : TIPS_DATA.filter(function (t) { return t.cat === tipFilter; });
+      var el = document.getElementById("view-tips");
+      el.innerHTML =
+        '<div class="section-head">' +
+          '<div class="section-kicker">Vivere Dublino al meglio</div>' +
+          "<h2>Tips &amp; Curiosità</h2>" +
+          "<p>12 dritte pratiche, aneddoti storici e regole non scritte dei pub irlandesi per il nostro weekend di dicembre.</p>" +
+        "</div>" +
+        '<div class="filter-row">' +
+          cats.map(function (c) {
+            return '<button type="button" class="filter-btn ' + (tipFilter === c ? "active" : "") + '" data-tip-filter="' + escAttr(c) + '">' + escAttr(c) + "</button>";
+          }).join("") +
+        "</div>" +
+        '<div class="card-grid">' +
+          items.map(function (t) {
+            return (
+              '<article class="editorial-card"><div class="editorial-body">' +
+                '<span class="badge-tag" style="align-self:flex-start;">' + escAttr(t.cat) + "</span>" +
+                "<h3>" + escAttr(t.title) + "</h3>" +
+                "<p>" + escAttr(t.text) + "</p>" +
+              "</div></article>"
+            );
+          }).join("") +
+        "</div>";
+    }
+
+    function renderInfo() {
+      document.getElementById("view-info").innerHTML =
+        '<div class="section-head">' +
+          '<div class="section-kicker">Riepilogo operativo</div>' +
+          "<h2>Info &amp; Prenotazioni</h2>" +
+          "<p>Tutti i riferimenti logistici, gli orari confermati e i piani B per Antonio &amp; Francesca.</p>" +
+        "</div>" +
+        '<div class="card-grid" style="margin-bottom:16px;">' +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-time" style="align-self:flex-start;">Alloggio</span>' +
+            "<h3>Drury Court Hotel</h3>" +
+            "<p>Dublin 2, a 2 minuti a piedi da Grafton Street, George's Street Arcade e The Hairy Lemon. Deposito bagagli disponibile sabato mattina dopo il check-out.</p>" +
+          "</div></article>" +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-time" style="align-self:flex-start;">Trasporti</span>' +
+            "<h3>Pass Trasporti 24h</h3>" +
+            "<p>Valido fino a <strong>Giovedì 10 Dicembre ore 20:00</strong> su bus e Luas (usato per Kilmainham, Collins Barracks, Docklands, Guinness e rientro serale).</p>" +
+          "</div></article>" +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-booked" style="align-self:flex-start;">Volo di Rientro</span>' +
+            "<h3>Sabato 12 Dicembre · Ore 21:00</h3>" +
+            "<p>Ritiro bagagli al Drury Court Hotel tra le <strong>17:45 e le 18:15</strong>; partenza dal centro tra le <strong>18:15 e le 18:30</strong> (Dublin Express / Aircoach da Dame St o O'Connell St, oppure taxi: 30–40 min).</p>" +
+          "</div></article>" +
+        "</div>" +
+        '<div class="section-head">' +
+          '<div class="section-kicker">Agenda confermata</div>' +
+          "<h2>Prenotazioni &amp; Cene</h2>" +
+        "</div>" +
+        '<div class="card-grid">' +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-booked" style="align-self:flex-start;">Prenotato · Gio 10</span>' +
+            "<h3>Kilmainham Gaol — Ore 10:00</h3>" +
+            "<p>Visita guidata alla prigione storica. Partenza dall'hotel verso le 09:15 in bus da Dame Street.</p>" +
+          "</div></article>" +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-booked" style="align-self:flex-start;">Prenotato · Gio 10</span>' +
+            "<h3>Guinness Storehouse — Ore 16:30</h3>" +
+            "<p>Raggiungibile in Luas Red Line fino a fermata <em>James's</em>.</p>" +
+          "</div></article>" +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-booked" style="align-self:flex-start;">Prenotato · Gio 10</span>' +
+            "<h3>Cena: Gallagher's Boxty House — Ore 20:15</h3>" +
+            "<p>20-21 Temple Bar. Boxty tradizionale nel cuore di Temple Bar.</p>" +
+          "</div></article>" +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-booked" style="align-self:flex-start;">Prenotato · Ven 11</span>' +
+            "<h3>The Book of Kells Experience — Ore 16:00</h3>" +
+            "<p>Trinity College Dublin: manoscritto miniato e Long Room della Old Library.</p>" +
+          "</div></article>" +
+          '<article class="editorial-card"><div class="editorial-body">' +
+            '<span class="badge-walkin" style="align-self:flex-start;">Walk-in · Ven 11</span>' +
+            "<h3>Cena: The Hairy Lemon — Ore 19:00–20:00</h3>" +
+            "<p>Stephen Street Lower (a 2 min dall'hotel). Nessuna prenotazione sotto le 10 persone; cucina aperta 12:00–22:00. <strong>Piano B a 3 min:</strong> The Stag's Head (Dame Court) o O'Neill's (Suffolk St).</p>" +
+          "</div></article>" +
+        "</div>";
+    }
+
+    // =========================================================
+    // NAVIGAZIONE, DRAWER, MODALE & LIGHTBOX
+    // =========================================================
+    function switchView(viewId) {
+      document.querySelectorAll(".view-panel").forEach(function (p) {
+        p.classList.toggle("active", p.id === "view-" + viewId);
+      });
+      document.querySelectorAll("[data-view]").forEach(function (el) {
+        el.classList.toggle("active", el.getAttribute("data-view") === viewId);
+      });
+      var dd = document.getElementById("itinerary-dropdown");
+      if (dd) dd.classList.remove("open");
+      closeDrawer();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (mapsRegistry[viewId]) {
+        setTimeout(function () {
+          try { mapsRegistry[viewId].invalidateSize(); } catch (e) {}
+        }, 160);
+      }
+    }
+
+    function toggleDrawer() {
+      var drawer = document.getElementById("drawer");
+      var open = !drawer.classList.contains("open");
+      drawer.classList.toggle("open", open);
+      document.getElementById("drawer-backdrop").classList.toggle("open", open);
+      document.getElementById("menu-btn").classList.toggle("open", open);
+      document.body.classList.toggle("no-scroll", open);
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawer").classList.remove("open");
+      document.getElementById("drawer-backdrop").classList.remove("open");
+      document.getElementById("menu-btn").classList.remove("open");
+      if (!document.getElementById("modal-backdrop").classList.contains("open")) {
+        document.body.classList.remove("no-scroll");
+      }
+    }
+
+    function jumpToStop(viewId, stopId) {
+      switchView(viewId);
+      setTimeout(function () {
+        var el = document.getElementById("card-" + stopId);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.classList.add("pulse");
+          setTimeout(function () { el.classList.remove("pulse"); }, 1400);
+        }
+      }, 220);
+    }
+
+    function openModal(dayKey, stopIndex) {
+      activeModal = { dayKey: dayKey, stopIndex: Number(stopIndex), subIndex: 0 };
+      renderModalContent();
+      document.getElementById("modal-backdrop").classList.add("open");
+      document.body.classList.add("no-scroll");
+    }
+
+    function closeModal() {
+      document.getElementById("modal-backdrop").classList.remove("open");
+      document.body.classList.remove("no-scroll");
+    }
+
+    function stepModal(delta) {
+      if (!activeModal.dayKey) return;
+      var stops = DAYS_DATA[activeModal.dayKey].stops;
+      var next = activeModal.stopIndex + delta;
+      if (next >= 0 && next < stops.length) {
+        activeModal.stopIndex = next;
+        activeModal.subIndex = 0;
+        renderModalContent();
+      }
+    }
+
+    function renderModalContent() {
+      var stops = DAYS_DATA[activeModal.dayKey].stops;
+      var stop = stops[activeModal.stopIndex];
+      document.getElementById("modal-time").textContent = stop.time + " · " + stop.badge;
+      document.getElementById("modal-title").textContent = stop.title;
+      document.getElementById("modal-prev").disabled = activeModal.stopIndex === 0;
+      document.getElementById("modal-next").disabled = activeModal.stopIndex === stops.length - 1;
+
+      var subBar = document.getElementById("modal-subtabs");
+      if (stop.places.length > 1) {
+        subBar.style.display = "flex";
+        subBar.innerHTML = stop.places.map(function (p, i) {
+          return '<button type="button" class="subtab-btn ' + (activeModal.subIndex === i ? "active" : "") + '" data-subtab="' + i + '">' + (i + 1) + ". " + escAttr(p.name) + "</button>";
+        }).join("") + '<button type="button" class="subtab-btn ' + (activeModal.subIndex === -1 ? "active" : "") + '" data-subtab="-1">Vedi tutti</button>';
+      } else {
+        subBar.style.display = "none";
+        subBar.innerHTML = "";
+      }
+
+      var placesToShow = activeModal.subIndex === -1 ? stop.places : [stop.places[activeModal.subIndex]];
+      var body = document.getElementById("modal-body");
+      body.innerHTML = placesToShow.map(function (p) {
+        return (
+          '<div class="place-block">' +
+            (stop.places.length > 1 ? "<h4>" + escAttr(p.name) + "</h4>" : "") +
+            '<div class="img-frame">' +
+              placeholderSvg(p.name) +
+              '<img data-wiki="' + escAttr(p.wiki) + '" data-commons="' + escAttr(p.commons) + '" data-cap="' + escAttr(p.name) + '" alt="' + escAttr(p.name) + '" referrerpolicy="no-referrer" />' +
+            "</div>" +
+            '<div class="detail-box"><strong>Storia &amp; Contesto</strong>' + escAttr(p.history) + "</div>" +
+            '<div class="detail-box"><strong>Cosa Osservare</strong>' + escAttr(p.observe) + "</div>" +
+            '<div class="detail-box curiosity"><strong>Curiosità &amp; Aneddoti</strong>' + escAttr(p.curiosity) + "</div>" +
+            '<div class="detail-box tip"><strong>Consigli Pratici</strong>' + escAttr(p.tips) + "</div>" +
+          "</div>"
+        );
+      }).join("");
+      body.scrollTop = 0;
+      hydrateImages(body);
+    }
+
+    function openLightbox(src, cap) {
+      document.getElementById("lb-img").src = src;
+      document.getElementById("lb-cap").textContent = cap || "";
+      document.getElementById("lightbox").classList.add("open");
+    }
+
+    function closeLightbox() {
+      document.getElementById("lightbox").classList.remove("open");
+    }
+
+    // =========================================================
+    // EVENT DELEGATION GLOBALE (PULITA E ANTI-BLOCCO)
+    // =========================================================
+    document.addEventListener("click", function (e) {
+      var target = e.target;
+
+      // 1. Lightbox su immagine caricata
+      var loadedImg = target.closest(".img-frame img.loaded");
+      if (loadedImg) {
+        e.stopPropagation();
+        openLightbox(loadedImg.src, loadedImg.getAttribute("data-cap") || loadedImg.alt);
+        return;
+      }
+
+      // 2. Checkbox checklist (non apre la modale)
+      if (target.matches(".stop-check")) {
+        e.stopPropagation();
+        return;
+      }
+
+      // 3. Azioni dedicate
+      var actionEl = target.closest("[data-action]");
+      if (actionEl) {
+        var act = actionEl.getAttribute("data-action");
+        if (act === "toggle-dropdown") {
+          e.stopPropagation();
+          document.getElementById("itinerary-dropdown").classList.toggle("open");
+          return;
+        }
+        if (act === "toggle-drawer") { toggleDrawer(); return; }
+        if (act === "close-drawer") { closeDrawer(); return; }
+        if (act === "close-modal") { closeModal(); return; }
+        if (act === "close-modal-backdrop" && target === actionEl) { closeModal(); return; }
+        if (act === "modal-prev") { stepModal(-1); return; }
+        if (act === "modal-next") { stepModal(1); return; }
+        if (act === "close-lightbox") { closeLightbox(); return; }
+        if (act === "close-lightbox-backdrop" && target === actionEl) { closeLightbox(); return; }
+      }
+
+      // 4. Cambio vista (navbar, dropdown, drawer, chip, brand)
+      var viewBtn = target.closest("[data-view]");
+      if (viewBtn) {
+        switchView(viewBtn.getAttribute("data-view"));
+        return;
+      }
+
+      // 5. Sub-tab modale
+      var subBtn = target.closest("[data-subtab]");
+      if (subBtn) {
+        activeModal.subIndex = Number(subBtn.getAttribute("data-subtab"));
+        renderModalContent();
+        return;
+      }
+
+      // 6. Filtri Cibo & Tips
+      var foodBtn = target.closest("[data-food-filter]");
+      if (foodBtn) {
+        foodFilter = foodBtn.getAttribute("data-food-filter");
+        renderFood();
+        return;
+      }
+      var tipBtn = target.closest("[data-tip-filter]");
+      if (tipBtn) {
+        tipFilter = tipBtn.getAttribute("data-tip-filter");
+        renderTips();
+        return;
+      }
+
+      // 7. Jump da Storia o popup Mappa
+      var jumpBtn = target.closest("[data-jump-view]");
+      if (jumpBtn) {
+        jumpToStop(jumpBtn.getAttribute("data-jump-view"), jumpBtn.getAttribute("data-jump-id"));
+        return;
+      }
+
+      // 8. Apertura modale cliccando sulla card tappa
+      var card = target.closest("[data-open-modal]");
+      if (card) {
+        openModal(card.getAttribute("data-day"), card.getAttribute("data-idx"));
+        return;
+      }
+
+      // 9. Chiudi dropdown cliccando fuori
+      var dd = document.getElementById("itinerary-dropdown");
+      if (dd && !target.closest("#itinerary-dropdown")) {
+        dd.classList.remove("open");
+      }
+    });
+
+    document.addEventListener("change", function (e) {
+      if (e.target.matches(".stop-check")) {
+        var id = e.target.getAttribute("data-stop-id");
+        checklist[id] = e.target.checked;
+        var card = document.getElementById("card-" + id);
+        if (card) card.classList.toggle("done", e.target.checked);
+        saveChecklist();
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        closeLightbox();
+        closeModal();
+        closeDrawer();
+      }
+    });
+
+    // =========================================================
+    // CARICAMENTO BATCH IMMAGINI WIKIPEDIA + FALLBACK COMMONS
+    // =========================================================
+    function applyImage(img, url) {
+      if (!url) return;
+      img.onload = function () {
+        img.classList.add("loaded");
+        var frame = img.closest(".img-frame");
+        if (frame) frame.classList.add("has-img");
+      };
+      img.src = url;
+      if (img.complete && img.naturalWidth > 0) {
+        img.classList.add("loaded");
+        var frame = img.closest(".img-frame");
+        if (frame) frame.classList.add("has-img");
+      }
+    }
+
+    async function hydrateImages(rootEl) {
+      if (!rootEl) return;
+      var imgs = Array.from(rootEl.querySelectorAll("img[data-wiki]"));
+      var missingWiki = [];
+      imgs.forEach(function (img) {
+        var w = img.getAttribute("data-wiki");
+        if (imageCache.has("w:" + w)) {
+          applyImage(img, imageCache.get("w:" + w));
+        } else if (w) {
+          missingWiki.push(w);
+        }
+      });
+
+      var uniqueWiki = Array.from(new Set(missingWiki));
+      for (var i = 0; i < uniqueWiki.length; i += 35) {
+        var batch = uniqueWiki.slice(i, i + 35);
+        try {
+          var res = await fetch("https://en.wikipedia.org/w/api.php?action=query&prop=pageimages&format=json&origin=*&pilimit=50&pithumbsize=640&redirects=1&titles=" + encodeURIComponent(batch.join("|")));
+          var data = await res.json();
+          var norm = {}, redir = {}, byTitle = {};
+          (data.query && data.query.normalized || []).forEach(function (n) { norm[n.from] = n.to; });
+          (data.query && data.query.redirects || []).forEach(function (r) { redir[r.from] = r.to; });
+          Object.values(data.query && data.query.pages || {}).forEach(function (p) {
+            if (p.thumbnail && p.thumbnail.source) byTitle[p.title] = p.thumbnail.source;
+          });
+          batch.forEach(function (orig) {
+            var t = norm[orig] || orig;
+            t = redir[t] || t;
+            if (byTitle[t]) imageCache.set("w:" + orig, byTitle[t]);
+          });
+        } catch (e) {}
+      }
+
+      var needCommons = [];
+      imgs.forEach(function (img) {
+        var w = img.getAttribute("data-wiki");
+        var c = img.getAttribute("data-commons");
+        if (imageCache.has("w:" + w)) {
+          applyImage(img, imageCache.get("w:" + w));
+        } else if (c && imageCache.has("c:" + c)) {
+          applyImage(img, imageCache.get("c:" + c));
+        } else if (c) {
+          needCommons.push(c);
+        }
+      });
+
+      var uniqueCommons = Array.from(new Set(needCommons));
+      for (var j = 0; j < uniqueCommons.length; j += 35) {
+        var cBatch = uniqueCommons.slice(j, j + 35);
+        try {
+          var cRes = await fetch("https://commons.wikimedia.org/w/api.php?action=query&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json&origin=*&titles=" + encodeURIComponent(cBatch.join("|")));
+          var cData = await cRes.json();
+          var cNorm = {}, byFile = {};
+          (cData.query && cData.query.normalized || []).forEach(function (n) { cNorm[n.from] = n.to; });
+          Object.values(cData.query && cData.query.pages || {}).forEach(function (p) {
+            var info = p.imageinfo && p.imageinfo[0];
+            if (info && (info.thumburl || info.url)) byFile[p.title] = info.thumburl || info.url;
+          });
+          cBatch.forEach(function (orig) {
+            var t = cNorm[orig] || orig;
+            if (byFile[t]) imageCache.set("c:" + orig, byFile[t]);
+          });
+        } catch (e) {}
+      }
+
+      imgs.forEach(function (img) {
+        var c = img.getAttribute("data-commons");
+        if (!img.getAttribute("src") && c && imageCache.has("c:" + c)) {
+          applyImage(img, imageCache.get("c:" + c));
+        }
+      });
+    }
+
+    // =========================================================
+    // MAPPE LEAFLET (PROTETTO CON TRY/CATCH)
+    // =========================================================
+    function initMaps() {
+      try {
+        if (typeof L === "undefined") return;
+        ["day1", "day2", "day3"].forEach(function (dayKey) {
+          var mapEl = document.getElementById("map-" + dayKey);
+          if (!mapEl) return;
+          var map = L.map(mapEl, { scrollWheelZoom: false });
+          L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+            attribution: "&copy; OpenStreetMap &copy; CARTO",
+            maxZoom: 19
+          }).addTo(map);
+
+          var coords = [[HOTEL.lat, HOTEL.lng]];
+          var hotelIcon = L.divIcon({
+            className: "",
+            html: '<div class="map-pin hotel">H</div>',
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+          L.marker([HOTEL.lat, HOTEL.lng], { icon: hotelIcon }).addTo(map)
+            .bindPopup("<strong>" + escAttr(HOTEL.name) + "</strong><br><small>Dublin 2 · Base del viaggio</small>");
+
+          DAYS_DATA[dayKey].stops.forEach(function (s, idx) {
+            coords.push([s.lat, s.lng]);
+            var icon = L.divIcon({
+              className: "",
+              html: '<div class="map-pin">' + (idx + 1) + "</div>",
+              iconSize: [26, 26],
+              iconAnchor: [13, 13]
+            });
+            L.marker([s.lat, s.lng], { icon: icon }).addTo(map)
+              .bindPopup(
+                "<strong>" + (idx + 1) + ". " + escAttr(s.title) + "</strong><br><small>" + escAttr(s.time) + "</small><br>" +
+                '<button type="button" class="popup-jump" data-jump-view="' + dayKey + '" data-jump-id="' + s.id + '">Vai alla tappa ↓</button>'
+              );
+          });
+
+          L.polyline(coords, { color: "#1C4532", weight: 3, opacity: 0.85, dashArray: "6, 6" }).addTo(map);
+          map.fitBounds(coords, { padding: [28, 28] });
+          mapsRegistry[dayKey] = map;
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================
+    // AVVIO SICURO
+    // =========================================================
+    loadChecklist();
+    renderDay("day1");
+    renderDay("day2");
+    renderDay("day3");
+    renderFood();
+    renderArt();
+    renderHistory();
+    renderTips();
+    renderInfo();
+    updateProgress();
+    hydrateImages(document.getElementById("app-main"));
+    initMaps();
+  })();
+</script>
+</body>
+</html>
