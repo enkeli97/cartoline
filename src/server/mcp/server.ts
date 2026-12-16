@@ -5,6 +5,7 @@ import type { McpActor, ToolContext } from "./tools/common.js";
 import { registerReadTools } from "./tools/read.js";
 import { registerTripTools } from "./tools/trip.js";
 import { registerContentTools } from "./tools/content.js";
+import { registerHistoryTools } from "./tools/history.js";
 
 /** One server per request (stateless); every write is attributed to `llm:<actor.userId>`. */
 export function createMcpServer(db: Db, actor: McpActor): McpServer {
@@ -13,5 +14,6 @@ export function createMcpServer(db: Db, actor: McpActor): McpServer {
   registerReadTools(ctx);
   registerTripTools(ctx);
   registerContentTools(ctx);
+  registerHistoryTools(ctx);
   return server;
 }
