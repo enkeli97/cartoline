@@ -2,13 +2,25 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z, ZodError } from "zod";
 import type { Db } from "../../db/index.js";
-import { BadRequestError, ConflictError, NotFoundError } from "../../errors.js";
+import { BadRequestError, ConflictError, NotFoundError, RateLimitedError } from "../../errors.js";
+import { logError } from "../../log.js";
 import { loadPlan } from "../../trips/plan-store.js";
 import type { Day, Stop, TripPlan } from "../../../shared/trip.js";
 import { compact } from "../compact.js";
 
+export { logError };
+
 export type McpActor = { userId: string };
-export type ToolContext = { db: Db; actor: McpActor; server: McpServer };
+export type ToolContext = {
+  db: Db;
+  actor: McpActor;
+  server: McpServer;
+  /**
+   * Runs before every write tool: throws `RateLimitedError` when the caller is over the write
+   * throttle, and `BadRequestError` when `tripId` is given and the trip is over its revision budget.
+   */
+  guardWrite: (tripId?: string) => void;
+};
 
 /** Revision actor for MCP writes. */
 export const llmActor = (actor: McpActor): string => `llm:${actor.userId}`;
@@ -17,13 +29,14 @@ export const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false 
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const DESTRUCTIVE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
-/** Logs only the error itself (name, message, stack): never request bodies or headers. */
-export function logError(err: unknown): void {
-  console.error(err instanceof Error ? (err.stack ?? `${err.name}: ${err.message}`) : "Errore non previsto");
-}
-
 function errorText(err: unknown): string {
-  if (err instanceof NotFoundError || err instanceof BadRequestError || err instanceof ConflictError) return err.message;
+  if (
+    err instanceof NotFoundError ||
+    err instanceof BadRequestError ||
+    err instanceof ConflictError ||
+    err instanceof RateLimitedError
+  )
+    return err.message;
   if (err instanceof ZodError) {
     const issues = err.issues.slice(0, 3).map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message));
     return `Dati non validi: ${issues.join("; ")}`;
@@ -41,17 +54,30 @@ export function respond(fn: () => unknown): CallToolResult {
   }
 }
 
-/** Registers a tool whose input is a Zod 4 object shape; the handler gets the parsed arguments. */
+/**
+ * Registers a tool whose input is a Zod 4 object shape; the handler gets the parsed arguments.
+ * Every tool that is not read-only calls `ctx.guardWrite` first, with the `tripId` argument when
+ * the tool writes revisions (`revisions: false` for tools that never do, e.g. notes).
+ */
 export function defineTool<S extends z.ZodRawShape>(
-  server: McpServer,
+  ctx: ToolContext,
   name: string,
-  cfg: { description: string; input: S; annotations: ToolAnnotations },
+  cfg: { description: string; input: S; annotations: ToolAnnotations; revisions?: false },
   handler: (args: z.infer<z.ZodObject<S>>) => unknown,
 ): void {
-  server.registerTool(
+  const write = cfg.annotations.readOnlyHint !== true;
+  ctx.server.registerTool(
     name,
     { description: cfg.description, inputSchema: z.object(cfg.input), annotations: cfg.annotations },
-    async (args: unknown) => respond(() => handler(args as z.infer<z.ZodObject<S>>)),
+    async (args: unknown) =>
+      respond(() => {
+        const a = args as z.infer<z.ZodObject<S>>;
+        if (write) {
+          const tripId = (a as { tripId?: unknown }).tripId;
+          ctx.guardWrite(cfg.revisions !== false && typeof tripId === "string" ? tripId : undefined);
+        }
+        return handler(a);
+      }),
   );
 }
 

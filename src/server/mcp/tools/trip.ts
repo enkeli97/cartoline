@@ -33,9 +33,10 @@ const SkeletonDay = z.object({
   stops: z.array(SkeletonStop).max(30).optional(),
 });
 
-export function registerTripTools({ server, db, actor }: ToolContext): void {
+export function registerTripTools(ctx: ToolContext): void {
+  const { db, actor } = ctx;
   defineTool(
-    server,
+    ctx,
     "create_trip",
     {
       description:
@@ -108,7 +109,7 @@ export function registerTripTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "update_trip",
     {
       description: "Change trip metadata: title, destination, dates, status, intro, timezone, theme (whole object), home base (null removes it).",
@@ -140,7 +141,7 @@ export function registerTripTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "upsert_day",
     {
       description:
@@ -190,7 +191,7 @@ export function registerTripTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "delete_day",
     {
       description:

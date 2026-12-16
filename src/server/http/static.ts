@@ -35,12 +35,15 @@ async function readFileIn(root: string, urlPath: string): Promise<Buffer | null>
   }
 }
 
+const RESERVED = ["/health", "/api", "/mcp", "/oauth", "/.well-known"];
+
 /** Serves the built SPA; GETs outside /api and /health that are not files get index.html. */
 export function mountStatic(app: Hono<AppEnv>, staticDir: string): void {
   const root = normalize(staticDir).replace(/[\\/]+$/, "");
   app.get("*", async (c) => {
     const path = c.req.path;
-    if (path === "/health" || path === "/api" || path.startsWith("/api/")) return c.notFound();
+    // Never mask API, health or public-surface paths (they live only on the MCP listener) with index.html.
+    if (RESERVED.some((p) => path === p || path.startsWith(`${p}/`))) return c.notFound();
     const file = path === "/" ? null : await readFileIn(root, path);
     if (file) {
       const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";

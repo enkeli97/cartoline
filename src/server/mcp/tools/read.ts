@@ -4,9 +4,10 @@ import {
   Id, READ, TripId, defineTool, findDay, findStop, formatTime, requirePlan, type ToolContext,
 } from "./common.js";
 
-export function registerReadTools({ server, db }: ToolContext): void {
+export function registerReadTools(ctx: ToolContext): void {
+  const { db } = ctx;
   defineTool(
-    server,
+    ctx,
     "list_trips",
     { description: "List all trips: id, title, destination, dates, status.", input: {}, annotations: READ },
     () =>
@@ -16,7 +17,7 @@ export function registerReadTools({ server, db }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "get_trip_overview",
     {
       description:
@@ -58,7 +59,7 @@ export function registerReadTools({ server, db }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "get_trip_settings",
     {
       description: "Trip settings: theme, home base, timezone and intro.",
@@ -72,7 +73,7 @@ export function registerReadTools({ server, db }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "get_day",
     {
       description: "One day in full: intro, stops with all fields and their places (history, observe, curiosity, tips).",
@@ -83,7 +84,7 @@ export function registerReadTools({ server, db }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "get_stop",
     {
       description: "One stop in full with its places and the id of its day.",
@@ -97,7 +98,7 @@ export function registerReadTools({ server, db }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "get_guide",
     {
       description: "Guide entries of one kind (food, art, history, glossary, tip) in full.",

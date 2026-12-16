@@ -8,7 +8,6 @@
   import { applyTheme, clearTheme } from "../lib/theme.js";
   import Navbar from "../components/Navbar.svelte";
   import ChipBar from "../components/ChipBar.svelte";
-  import Drawer from "../components/Drawer.svelte";
   import Hero from "../components/Hero.svelte";
   import Lightbox from "../components/Lightbox.svelte";
   import DayView from "./DayView.svelte";
@@ -28,7 +27,6 @@
   let users = $state([] as UserInfo[]);
   // Bumped after every successful refresh so the history list reloads.
   let version = $state(0);
-  let drawerOpen = $state(false);
   let lightbox = $state(null as { src: string; caption: string } | null);
   let focusStop = $state(null as string | null);
 
@@ -93,23 +91,12 @@
     { id: "diary", label: "Diario" },
     { id: "history-log", label: "Storico" },
   ];
-  const GUIDE_LONG: Record<string, string> = {
-    food: "Cibo tipico",
-    art: "Arte & Musei",
-    history: "Storia",
-    tips: "Tips & Curiosità",
-    info: "Info & Prenotazioni",
-    diary: "Diario",
-    "history-log": "Storico modifiche",
-  };
 
   const days = $derived((trip?.days ?? []).map((d) => ({ id: `day:${d.id}`, label: formatDayChip(d) })));
-  const dayLong = $derived((trip?.days ?? []).map((d) => ({ id: `day:${d.id}`, label: `${formatDayChip(d)} · ${d.title}` })));
   const chips = $derived([...days, ...GUIDE]);
   const prog = $derived(trip ? progress(trip) : { done: 0, total: 0 });
 
   function go(id: string) {
-    drawerOpen = false;
     location.hash = toHash({ name: "trip", tripId, section: id });
     window.scrollTo({ top: 0 });
   }
@@ -183,21 +170,8 @@
       <div class="skeleton skeleton-card" aria-hidden="true"></div>
     </main>
   {:else}
-    <Navbar brand={trip.title} motif={trip.theme.motif} {days} guide={GUIDE} active={section} menuOpen={drawerOpen} onselect={go} onmenu={() => (drawerOpen = !drawerOpen)} onhome={home} />
+    <Navbar brand={trip.title} motif={trip.theme.motif} {days} guide={GUIDE} active={section} onselect={go} onhome={home} />
     <ChipBar items={chips} active={section} onselect={go} />
-    <Drawer
-      open={drawerOpen}
-      title={`${trip.title} · Guida`}
-      groups={[
-        { label: "Itinerario", items: dayLong },
-        { label: "Approfondimenti", items: GUIDE.map((g) => ({ id: g.id, label: GUIDE_LONG[g.id] ?? g.label })) },
-      ]}
-      active={section}
-      done={prog.done}
-      total={prog.total}
-      onselect={go}
-      onclose={() => (drawerOpen = false)}
-    />
     <Hero {trip} diary={section === "diary"} done={prog.done} total={prog.total} />
 
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

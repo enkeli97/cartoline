@@ -39,11 +39,12 @@ function requireEntry(plan: TripPlan, entryId: string) {
   return g;
 }
 
-export function registerContentTools({ server, db, actor }: ToolContext): void {
+export function registerContentTools(ctx: ToolContext): void {
+  const { db, actor } = ctx;
   const who = llmActor(actor);
 
   defineTool(
-    server,
+    ctx,
     "upsert_stop",
     {
       description:
@@ -108,7 +109,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "delete_stop",
     {
       description:
@@ -123,7 +124,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "move_stop",
     {
       description: "Move a stop to another day and/or position (0-based, default end), optionally changing its times.",
@@ -156,7 +157,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "set_places",
     {
       description:
@@ -182,7 +183,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "upsert_guide_entry",
     {
       description:
@@ -221,7 +222,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "delete_guide_entry",
     {
       description: "Delete a guide entry.",
@@ -238,7 +239,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "upsert_booking",
     {
       description:
@@ -278,7 +279,7 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "delete_booking",
     {
       description: "Delete a booking; stops linked to it lose the link.",
@@ -302,12 +303,13 @@ export function registerContentTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "add_note",
     {
       description: "Add a diary note to the trip or to one of its stops. Notes are not part of the plan: no revision, no summary.",
       input: { tripId: TripId, stopId: Id.optional(), body: z.string().trim().min(1).max(2000) },
       annotations: WRITE,
+      revisions: false,
     },
     ({ tripId, stopId, body }) => {
       const plan = requirePlan(db, tripId);
