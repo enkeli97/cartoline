@@ -88,14 +88,21 @@ export const Note = z.object({
 });
 export type Note = z.infer<typeof Note>;
 
-/** Curated motifs drawn by the web app (src/web/lib/motifs.ts); "compass" is the default. */
+/**
+ * Curated motifs drawn by the web app (src/web/lib/motifs.ts); "compass" is the default.
+ * APPEND-ONLY: stored trips and revision snapshots are parsed with this enum, so
+ * removing or renaming a name makes them unloadable. Add names, never remove them.
+ */
 export const MOTIF_NAMES = [
   "compass", "shamrock", "tower", "bridge", "wave", "mountain", "sun", "castle", "tram", "leaf", "star",
 ] as const;
 export const MotifName = z.enum(MOTIF_NAMES);
 export type MotifName = z.infer<typeof MotifName>;
 
-/** Heading fonts; body text always stays DM Sans. "fraunces" is the default. */
+/**
+ * Heading fonts; body text always stays DM Sans. "fraunces" is the default.
+ * APPEND-ONLY, for the same reason as MOTIF_NAMES.
+ */
 export const DISPLAY_FONTS = ["fraunces", "playfair", "cormorant", "dm-serif", "space-grotesk", "archivo"] as const;
 export const DisplayFont = z.enum(DISPLAY_FONTS);
 export type DisplayFont = z.infer<typeof DisplayFont>;

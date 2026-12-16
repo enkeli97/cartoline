@@ -179,7 +179,27 @@ export function listTrips(db: Db): TripSummary[] {
     .from(trips)
     .orderBy(desc(trips.startDate))
     .all()
-    .map(({ themeJson, ...t }) => ({ ...t, theme: Theme.parse(JSON.parse(themeJson)) }) as TripSummary);
+    .map(({ themeJson, ...t }) => ({ ...t, theme: storedTheme(t.id, themeJson) }) as TripSummary);
+}
+
+const NEUTRAL_THEME: Theme = { primary: "#2f4f5f", accent: "#a8741a", eyebrow: "" };
+
+/**
+ * One unreadable theme must not break the whole trip list: keep the valid core
+ * colours if possible, else fall back to the neutral look, and log it.
+ */
+function storedTheme(tripId: string, json: string): Theme {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    raw = null;
+  }
+  const full = Theme.safeParse(raw);
+  if (full.success) return full.data;
+  console.error(`listTrips: invalid theme for trip ${tripId}`, full.error.issues);
+  const core = Theme.pick({ primary: true, accent: true, eyebrow: true }).safeParse(raw);
+  return core.success ? core.data : NEUTRAL_THEME;
 }
 
 /** Remove a trip and everything that cascades from it (including checks, notes, revisions). */

@@ -147,6 +147,17 @@
     return () => document.body.classList.remove("no-scroll");
   });
 
+  // If the opener is gone (stop deleted, card re-rendered) go back to this stop's card.
+  let shownStopId = "";
+  $effect(() => {
+    shownStopId = stop.id;
+  });
+  function cardFor(): HTMLElement | null {
+    if (!shownStopId) return null;
+    const sel = `[data-stop-id="${CSS.escape(shownStopId)}"]`;
+    return document.querySelector<HTMLElement>(`${sel} .stop-open`) ?? document.querySelector<HTMLElement>(sel);
+  }
+
   // Arrow keys move between the place tabs (WAI-ARIA tabs pattern).
   function onTabKey(e: KeyboardEvent) {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -168,7 +179,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="modal-backdrop open" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" use:dialogFocus>
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" use:dialogFocus={{ fallback: cardFor }}>
     <div class="modal-head">
       <div class="modal-head-info">
         <div class="modal-time">{meta}</div>

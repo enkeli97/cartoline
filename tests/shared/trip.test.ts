@@ -168,6 +168,17 @@ describe("TripPlan theme", () => {
     }
   });
 
+  test("motif and font lists are append-only: every released name stays", () => {
+    // Stored trips and revision snapshots are parsed with these enums: dropping
+    // a name would make them unloadable. Add names, never remove them.
+    expect(MOTIF_NAMES).toEqual(
+      expect.arrayContaining(["compass", "shamrock", "tower", "bridge", "wave", "mountain", "sun", "castle", "tram", "leaf", "star"]),
+    );
+    expect(DISPLAY_FONTS).toEqual(
+      expect.arrayContaining(["fraunces", "playfair", "cormorant", "dm-serif", "space-grotesk", "archivo"]),
+    );
+  });
+
   test("theme stays a field of TripPlanBase", () => {
     expect(TripPlanBase.shape.theme.safeParse({ primary: "#112233", accent: "#aabbcc", eyebrow: "" }).success).toBe(true);
   });

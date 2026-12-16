@@ -112,4 +112,20 @@ describe("dialogFocus action", () => {
     document.getElementById("c")!.focus();
     expect(press().defaultPrevented).toBe(false);
   });
+
+  it("falls back to a chosen element, else <main>, when the opener is gone", () => {
+    const dlg = setup();
+    document.body.insertAdjacentHTML("beforeend", `<main id="m"><article data-stop-id="s1"><button id="card">c</button></article></main>`);
+    const opener = document.getElementById("outside")!;
+    opener.focus();
+    const a = dialogFocus(dlg, { fallback: () => document.getElementById("card") });
+    opener.remove();
+    a.destroy();
+    expect(document.activeElement?.id).toBe("card");
+
+    const b = dialogFocus(dlg);
+    document.getElementById("card")!.remove();
+    b.destroy(); // opener (the card) is gone and no fallback given
+    expect(document.activeElement?.tagName).toBe("MAIN");
+  });
 });

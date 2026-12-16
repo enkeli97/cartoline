@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, openDb } from "../../src/server/db/index.js";
 import { listTrips } from "../../src/server/trips/plan-store.js";
 import { TripPlan } from "../../src/shared/trip.js";
-import { lisbonPlan, runDemoLisbona } from "../../scripts/demo-lisbona.js";
+import { upsertUser } from "../../src/server/users.js";
+import { demoDbPath, lisbonPlan, runDemoLisbona } from "../../scripts/demo-lisbona.js";
 
 let dir: string;
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "viaggi-lisbona-"))));
@@ -24,6 +25,9 @@ describe("Lisbon demo trip", () => {
 
   it("creates the trip once", () => {
     const dbPath = join(dir, "t.db");
+    const seed = openDb(dbPath);
+    upsertUser(seed, { id: "antonio", name: "Antonio", tailscaleLogin: "antonio@tailnet.invalid" });
+    closeDb(seed);
     expect(runDemoLisbona({ dbPath })).toEqual({ tripId: "lisbona-2027", created: true });
     expect(runDemoLisbona({ dbPath })).toEqual({ tripId: "lisbona-2027", created: false });
     const db = openDb(dbPath);
@@ -32,5 +36,23 @@ describe("Lisbon demo trip", () => {
     } finally {
       closeDb(db);
     }
+  });
+
+  it("refuses a database without user antonio, in Italian, and writes nothing", () => {
+    const dbPath = join(dir, "t.db");
+    expect(() => runDemoLisbona({ dbPath })).toThrow(/utente "antonio"/);
+    const db = openDb(dbPath);
+    try {
+      expect(listTrips(db)).toEqual([]);
+    } finally {
+      closeDb(db);
+    }
+  });
+
+  it("needs an explicit --db and never runs in production", () => {
+    expect(demoDbPath({ db: "/tmp/x.db" }, {})).toBe("/tmp/x.db");
+    // VIAGGI_DB is deliberately ignored: the fixture must never land in the real DB by accident.
+    expect(() => demoDbPath({}, { VIAGGI_DB: "/srv/viaggi.db" })).toThrow(/--db/);
+    expect(() => demoDbPath({ db: "/tmp/x.db" }, { NODE_ENV: "production" })).toThrow(/produzione/);
   });
 });

@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { closeDb, openDb } from "../src/server/db/index.js";
 import { loadPlan } from "../src/server/trips/plan-store.js";
 import { createTrip } from "../src/server/trips/revisions.js";
+import { listUsers } from "../src/server/users.js";
 import type { Place, Stop, TripPlan } from "../src/shared/trip.js";
 
 /**
@@ -10,6 +11,8 @@ import type { Place, Stop, TripPlan } from "../src/shared/trip.js";
  * yellow/blue stripe, Playfair headings, cool paper). Used for the visual
  * check of per-trip themes; not real travel content.
  */
+// Fixed id on purpose: this is a test fixture, a deliberate exception to the
+// `<trip-slug>-<random>` rule for server-generated ids, so reruns stay idempotent.
 const ID = "lisbona-2027";
 
 function place(id: string, name: string, wiki: string | null, text: Partial<Place> = {}): Place {
@@ -128,6 +131,9 @@ export function runDemoLisbona(opts: { dbPath: string }): { tripId: string; crea
   const db = openDb(opts.dbPath);
   try {
     if (loadPlan(db, ID)) return { tripId: ID, created: false };
+    if (!listUsers(db).some((u) => u.id === "antonio")) {
+      throw new Error('Manca l\'utente "antonio" in questo database: importa prima Dublino (npm run import:dublino -- --db <percorso>).');
+    }
     createTrip(db, "antonio", "Viaggio di prova Lisbona", lisbonPlan());
     return { tripId: ID, created: true };
   } finally {
@@ -135,15 +141,30 @@ export function runDemoLisbona(opts: { dbPath: string }): { tripId: string; crea
   }
 }
 
+/**
+ * The database to write the fixture into. Only an explicit `--db` counts:
+ * VIAGGI_DB is ignored on purpose so the fake trip never lands in the real DB,
+ * and production is refused outright.
+ */
+export function demoDbPath(values: { db?: string }, env: NodeJS.ProcessEnv): string {
+  if (env.NODE_ENV === "production") {
+    throw new Error("Il viaggio di prova non si crea in produzione (NODE_ENV=production).");
+  }
+  if (!values.db) {
+    throw new Error("Indica un database di prova con --db <percorso> (VIAGGI_DB viene ignorata di proposito).");
+  }
+  return values.db;
+}
+
 function cli(): void {
   const { values } = parseArgs({ options: { db: { type: "string" } } });
-  const dbPath = values.db ?? process.env.VIAGGI_DB;
-  if (!dbPath) {
-    console.error("Errore: indica il database con --db <percorso> oppure con la variabile VIAGGI_DB.");
+  try {
+    const { tripId, created } = runDemoLisbona({ dbPath: demoDbPath(values, process.env) });
+    console.log(created ? `Creato ${tripId}` : `${tripId} già presente, nulla da fare`);
+  } catch (e) {
+    console.error(`Errore: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
   }
-  const { tripId, created } = runDemoLisbona({ dbPath });
-  console.log(created ? `Creato ${tripId}` : `${tripId} già presente, nulla da fare`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) cli();

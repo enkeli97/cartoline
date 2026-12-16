@@ -49,9 +49,13 @@ function onKeydown(e: KeyboardEvent) {
 /**
  * Svelte action for modal dialogs: moves focus into `node` on open (to
  * `initial` if given, else the dialog itself), traps Tab while it is the
- * topmost dialog and gives focus back to the opener on close.
+ * topmost dialog and gives focus back to the opener on close (or to
+ * `fallback`, or to <main>, when the opener has left the page).
  */
-export function dialogFocus(node: HTMLElement, opts: { initial?: string } = {}): { destroy: () => void } {
+export function dialogFocus(
+  node: HTMLElement,
+  opts: { initial?: string; fallback?: () => HTMLElement | null | undefined } = {},
+): { destroy: () => void } {
   const opener = document.activeElement as HTMLElement | null;
   if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "-1");
   if (stack.length === 0) document.addEventListener("keydown", onKeydown);
@@ -63,7 +67,14 @@ export function dialogFocus(node: HTMLElement, opts: { initial?: string } = {}):
       const i = stack.indexOf(node);
       if (i >= 0) stack.splice(i, 1);
       if (stack.length === 0) document.removeEventListener("keydown", onKeydown);
-      if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+      // The opener may be gone (e.g. the stop was deleted): try the fallback, then <main>.
+      const back =
+        (opener?.isConnected && opener !== document.body ? opener : null) ??
+        opts.fallback?.() ??
+        document.querySelector<HTMLElement>("main");
+      if (!back) return;
+      if (back.tagName === "MAIN" && !back.hasAttribute("tabindex")) back.setAttribute("tabindex", "-1");
+      back.focus({ preventScroll: true });
     },
   };
 }
