@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, setContext, tick } from "svelte";
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
   import { formatDayChip, progress } from "../lib/format.js";
   import { applyCheck, revertCheck } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
-  import { applyTheme } from "../lib/theme.js";
+  import { applyTheme, clearTheme } from "../lib/theme.js";
   import Navbar from "../components/Navbar.svelte";
   import ChipBar from "../components/ChipBar.svelte";
   import Drawer from "../components/Drawer.svelte";
@@ -31,7 +31,8 @@
   let drawerOpen = $state(false);
   let lightbox = $state(null as { src: string; caption: string } | null);
   let focusStop = $state(null as string | null);
-  let shell: HTMLElement | undefined = $state();
+
+  setContext("viaggi:motif", () => trip?.theme.motif);
 
   onMount(() => {
     load();
@@ -53,8 +54,19 @@
     }
   }
 
+  // The theme goes on <html> so the page background, iOS overscroll and the
+  // status bar colour follow the trip; it is removed when leaving the trip.
   $effect(() => {
-    if (trip && shell) applyTheme(shell, trip.theme);
+    if (!trip) return;
+    const root = document.documentElement;
+    const { primaryDeep } = applyTheme(root, trip.theme);
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const before = meta?.content;
+    meta?.setAttribute("content", primaryDeep);
+    return () => {
+      clearTheme(root);
+      if (meta && before !== undefined) meta.content = before;
+    };
   });
   $effect(() => {
     document.title = trip ? trip.title : "Viaggi";
@@ -136,7 +148,7 @@
   const day = $derived(trip?.days.find((d) => d.id === dayId) ?? null);
 </script>
 
-<div bind:this={shell}>
+<div>
   {#if error}
     <div class="list-head">
       <h1>Viaggio non disponibile</h1>
@@ -146,7 +158,7 @@
   {:else if !trip}
     <p class="empty-note">Caricamento…</p>
   {:else}
-    <Navbar brand={trip.title} {days} guide={GUIDE} active={section} menuOpen={drawerOpen} onselect={go} onmenu={() => (drawerOpen = !drawerOpen)} onhome={home} />
+    <Navbar brand={trip.title} motif={trip.theme.motif} {days} guide={GUIDE} active={section} menuOpen={drawerOpen} onselect={go} onmenu={() => (drawerOpen = !drawerOpen)} onhome={home} />
     <ChipBar items={chips} active={section} onselect={go} />
     <Drawer
       open={drawerOpen}

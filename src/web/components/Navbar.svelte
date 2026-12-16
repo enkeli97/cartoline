@@ -1,7 +1,9 @@
 <script lang="ts">
+  import MotifIcon from "./MotifIcon.svelte";
   type Item = { id: string; label: string };
   let {
     brand,
+    motif,
     days,
     guide,
     active,
@@ -11,6 +13,7 @@
     onhome,
   }: {
     brand: string;
+    motif: string | undefined;
     days: Item[];
     guide: Item[];
     active: string;
@@ -26,8 +29,8 @@
 
 <header class="navbar">
   <div class="nav-inner">
-    <button type="button" class="brand" aria-label="Tutti i viaggi" onclick={onhome}>
-      <span class="brand-dot" aria-hidden="true">✦</span>
+    <button type="button" class="brand" aria-label={`${brand} · torna a tutti i viaggi`} title="Tutti i viaggi" onclick={onhome}>
+      <span class="brand-dot" aria-hidden="true"><MotifIcon name={motif} size="18" strokeWidth={2} /></span>
       <span>{brand}</span>
     </button>
 
@@ -56,7 +59,7 @@
       {/each}
     </nav>
 
-    <button type="button" class="menu-btn" class:open={menuOpen} aria-label="Apri menu" onclick={onmenu}>
+    <button type="button" class="menu-btn" class:open={menuOpen} aria-label={menuOpen ? "Chiudi menu" : "Apri menu"} aria-expanded={menuOpen} onclick={onmenu}>
       <span class="hamburger"><span></span><span></span><span></span></span>
       <span>Menu</span>
     </button>
