@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categories, groupGuide } from "../../src/web/lib/guide.js";
+import { categories, groupGuide, validFilter } from "../../src/web/lib/guide.js";
 import type { GuideEntry } from "../../src/shared/trip.js";
 
 const e = (id: string, kind: GuideEntry["kind"], category: string | null): GuideEntry => ({
@@ -26,5 +26,14 @@ describe("guide", () => {
   it("categories keeps first-seen order", () => {
     expect(categories(groupGuide(guide, "food"))).toEqual(["Tutti", "Dolci", "Piatti"]);
     expect(categories([])).toEqual(["Tutti"]);
+  });
+});
+
+describe("validFilter", () => {
+  it("keeps an existing category", () => {
+    expect(validFilter("Dolci", ["Tutti", "Dolci"])).toBe("Dolci");
+  });
+  it("falls back to Tutti when the category is gone", () => {
+    expect(validFilter("Dolci", ["Tutti", "Pesce"])).toBe("Tutti");
   });
 });
