@@ -29,6 +29,8 @@ export function createMcpServer(db: Db, actor: McpActor, opts: McpServerOptions 
   const server = new McpServer({ name: "viaggi", version: "1.0.0" }, { instructions: INSTRUCTIONS });
   const key = opts.throttleKey ?? `dev:${actor.userId}`;
   const guardWrite = (tripId?: string): void => {
+    // Budget first: a refused write must not use a throttle slot.
+    if (tripId !== undefined && !revisionBudget(db, tripId).ok) throw new BadRequestError(BUDGET_EXCEEDED);
     if (opts.throttle) {
       const r = opts.throttle.take(key);
       if (!r.ok) {
@@ -36,12 +38,15 @@ export function createMcpServer(db: Db, actor: McpActor, opts: McpServerOptions 
         throw new RateLimitedError(r.retryAfterS);
       }
     }
-    if (tripId !== undefined && !revisionBudget(db, tripId).ok) throw new BadRequestError(BUDGET_EXCEEDED);
   };
-  const ctx: ToolContext = { db, actor, server, guardWrite };
+  registerAllTools({ db, actor, server, guardWrite });
+  return server;
+}
+
+/** Registers every tool on `ctx.server` (exported for the write-guard coverage test). */
+export function registerAllTools(ctx: ToolContext): void {
   registerReadTools(ctx);
   registerTripTools(ctx);
   registerContentTools(ctx);
   registerHistoryTools(ctx);
-  return server;
 }

@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { backupDatabase } from "../db/backup.js";
 import type { Db } from "../db/index.js";
 import { inTx } from "./plan-store.js";
@@ -14,7 +15,7 @@ function cutoff(now: Date): string {
  * History pruning (spec §6.3): a trip with status "done" whose endDate is more than 12 calendar
  * months before `now` keeps only its first and last revision (lowest and highest id). Trips in any
  * other status are never touched, and neither are checks or notes. Before deleting anything it
- * awaits `backup("pre-prune-<YYYY-MM-DD>.db")`; if that throws, nothing is deleted. Each trip is
+ * awaits `backup("pre-prune-<YYYY-MM-DD>T<HHMMSS>.db")` (UTC); if that throws, nothing is deleted. Each trip is
  * pruned in its own transaction, which re-reads the first and last id (a write may have landed
  * during the backup).
  */
@@ -33,7 +34,8 @@ export async function pruneDoneTrips(
     .all(cutoff(now)) as Array<{ id: string }>;
   if (eligible.length === 0) return { trips: 0, deleted: 0 };
 
-  await backup(`pre-prune-${now.toISOString().slice(0, 10)}.db`);
+  const iso = now.toISOString();
+  await backup(`pre-prune-${iso.slice(0, 10)}T${iso.slice(11, 19).replaceAll(":", "")}.db`);
 
   let trips = 0;
   let deleted = 0;
@@ -59,15 +61,61 @@ export async function pruneDoneTrips(
   return { trips, deleted };
 }
 
+/** Opens `file` read-only and throws unless `PRAGMA integrity_check` answers "ok". */
+export function verifyBackup(file: string): void {
+  const b = new Database(file, { readonly: true, fileMustExist: true });
+  try {
+    const result = b.pragma("integrity_check", { simple: true });
+    if (result !== "ok") throw new Error(`Backup non valido (${file}): integrity_check = ${String(result)}`);
+  } finally {
+    b.close();
+  }
+}
+
+const KEEP_BACKUPS = 5;
+const BACKUP_NAME = /^pre-prune-.*\.db$/;
+
 /**
- * Backup callback for `pruneDoneTrips`: an online backup into `dir` (created if missing). A file
- * of the same name (an earlier run the same day) is kept and reused, never overwritten.
+ * Backup callback for `pruneDoneTrips`. Every call takes a fresh online backup into `dir`
+ * (created, mode 700): written to `<file>.tmp` (any leftover tmp is removed first), switched to
+ * rollback-journal mode (one self-contained file), verified read-only with `PRAGMA integrity_check`, then renamed to `<file>` (mode 600). An existing file is
+ * never trusted as a backup. On any failure the tmp is removed and the error is thrown, so the
+ * caller deletes nothing. Afterwards only the newest 5 `pre-prune-*.db` files are kept.
  */
-export function backupInto(db: Db, dir: string): (file: string) => Promise<void> {
+export function backupInto(
+  db: Db,
+  dir: string,
+  opts: { verify?: (file: string) => void } = {},
+): (file: string) => Promise<void> {
+  const verify = opts.verify ?? verifyBackup;
   return async (file) => {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const out = join(dir, file);
-    if (existsSync(out)) return;
-    await backupDatabase(db, out);
+    const tmp = `${out}.tmp`;
+    const clean = () => {
+      for (const f of [tmp, `${tmp}-wal`, `${tmp}-shm`, `${tmp}-journal`]) rmSync(f, { force: true });
+    };
+    clean();
+    try {
+      await backupDatabase(db, tmp);
+      // A single self-contained file: the copy inherits WAL mode, which would leave -wal/-shm files.
+      const w = new Database(tmp, { fileMustExist: true });
+      try {
+        w.pragma("journal_mode = DELETE");
+      } finally {
+        w.close();
+      }
+      verify(tmp);
+      renameSync(tmp, out);
+    } catch (err) {
+      clean();
+      throw err;
+    }
+    chmodSync(out, 0o600);
+    const old = readdirSync(dir)
+      .filter((n) => BACKUP_NAME.test(n))
+      .sort()
+      .slice(0, -KEEP_BACKUPS);
+    for (const n of old) rmSync(join(dir, n), { force: true });
   };
 }

@@ -30,6 +30,12 @@ If an attacker wins the 30 s refresh retry race and the victim then signs in aga
 ### OAuth limiters are in memory
 The login, DCR and authorize limiters, the `/mcp` limiters (120 requests/min per grant, 20 writes/min and 200 writes/hour per grant, 60 failed bearer checks/min per client IP) and the pending authorize requests live in memory and reset on every restart. The per-username lock (10 failures / 15 min) is a deliberate DoS lever: anyone who can reach the login page can lock Antonio or Francesca out for 15 minutes; restarting the service clears it, and `npm run oauth:revoke` revokes grants. A global breaker (50 failures / 15 min) bounds scrypt work. At 100 pending authorize requests a new `GET /oauth/authorize` gets a 429 page: an attacker with about 20 addresses (5 pending each) can keep new logins refused for as long as they refresh every 10 minutes; logins already in progress and existing grants keep working.
 
+### MCP revision budget on a live trip
+A trip in `idea`/`planned`/`ongoing` that reaches 2000 revisions (or 200 MB of snapshots) stays blocked for MCP writes: pruning only touches `done` trips and there is no cleanup tool. The web app still works. The budget check runs outside the write transaction, so parallel MCP writes can overshoot the limit by a few revisions.
+
+### Pruned history restores only its last revision
+Pruning keeps the first and last revision of an old `done` trip. The first is usually the creation revision, whose snapshot is `null` and cannot be restored, so in practice only the last revision (the plan before the last change) is restorable. The full history stays in the `pre-prune-*.db` backups (the last 5).
+
 ### Username enumeration through the per-user lock
 The per-username lock answers 429 only for existing usernames, so a caller can learn that a username exists. Accepted: there are two users.
 

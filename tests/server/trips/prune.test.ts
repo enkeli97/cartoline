@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import Database from "better-sqlite3";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, openDb, type Db } from "../../../src/server/db/index.js";
 import { trips } from "../../../src/server/db/schema.js";
 import { createWebApp } from "../../../src/server/http/app.js";
-import { backupInto, pruneDoneTrips } from "../../../src/server/trips/prune.js";
+import { backupInto, pruneDoneTrips, verifyBackup } from "../../../src/server/trips/prune.js";
 import { addNote, loadTripDoc } from "../../../src/server/trips/diary.js";
 import { loadPlan } from "../../../src/server/trips/plan-store.js";
 import { changePlan, createTrip, listRevisions, revertToRevision } from "../../../src/server/trips/revisions.js";
@@ -46,7 +47,7 @@ describe("pruneDoneTrips", () => {
     const files: string[] = [];
     const res = await pruneDoneTrips(db, NOW, async (f: string) => void files.push(f));
     expect(res).toEqual({ trips: 1, deleted: 3 });
-    expect(files).toEqual(["pre-prune-2026-12-16.db"]);
+    expect(files).toEqual(["pre-prune-2026-12-16T030000.db"]);
     expect(revIds("old")).toEqual([before[0], before[4]]);
     expect(loadPlan(db, "old")!.intro).toBe("v3");
   });
@@ -133,17 +134,73 @@ describe("pruned trip history", () => {
 });
 
 describe("backupInto", () => {
-  it("writes the backup into the directory, creating it, and reuses an existing file of the day", async () => {
+  const F = "pre-prune-2026-12-16T030000.db";
+  const tripsIn = (file: string) => {
+    const b = new Database(file, { readonly: true });
+    try {
+      return (b.prepare("SELECT count(*) AS n FROM trips").get() as { n: number }).n;
+    } finally {
+      b.close();
+    }
+  };
+
+  it("writes a verified backup (mode 600) into a new directory", async () => {
     trip("x", "planned", "2027-01-01", 0);
     const out = join(dir, "backups");
-    const backup = backupInto(db, out);
-    await backup("pre-prune-2026-12-16.db");
-    const file = join(out, "pre-prune-2026-12-16.db");
-    expect(existsSync(file)).toBe(true);
-    expect(statSync(file).size).toBeGreaterThan(0);
-    writeFileSync(file, "keep");
-    await backup("pre-prune-2026-12-16.db");
-    expect(readdirSync(out)).toEqual(["pre-prune-2026-12-16.db"]);
-    expect(statSync(file).size).toBe(4);
+    await backupInto(db, out)(F);
+    const file = join(out, F);
+    expect(tripsIn(file)).toBe(1);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readdirSync(out)).toEqual([F]);
+  });
+
+  it("a planted garbage tmp or final file does not count as a backup: a fresh one replaces it", async () => {
+    trip("x", "planned", "2027-01-01", 0);
+    const out = join(dir, "backups");
+    mkdirSync(out);
+    writeFileSync(join(out, `${F}.tmp`), "garbage");
+    writeFileSync(join(out, F), "truncated");
+    await backupInto(db, out)(F);
+    expect(tripsIn(join(out, F))).toBe(1);
+    expect(readdirSync(out)).toEqual([F]);
+  });
+
+  it("verifyBackup refuses a garbage or truncated file", async () => {
+    writeFileSync(join(dir, "g.db"), "not a database at all, really not");
+    expect(() => verifyBackup(join(dir, "g.db"))).toThrow();
+    trip("x", "planned", "2027-01-01", 0);
+    const good = join(dir, "good.db");
+    await db.$client.backup(good);
+    expect(() => verifyBackup(good)).not.toThrow();
+    const bytes = statSync(good).size;
+    writeFileSync(join(dir, "cut.db"), Buffer.alloc(Math.floor(bytes / 2)));
+    expect(() => verifyBackup(join(dir, "cut.db"))).toThrow();
+  });
+
+  it("a failing verification leaves no backup and prune deletes nothing", async () => {
+    trip("old", "done", "2025-01-01");
+    const before = revIds("old");
+    const out = join(dir, "backups");
+    const backup = backupInto(db, out, {
+      verify: () => {
+        throw new Error("integrity_check fallito");
+      },
+    });
+    await expect(pruneDoneTrips(db, NOW, backup)).rejects.toThrow("integrity_check fallito");
+    expect(revIds("old")).toEqual(before);
+    expect(readdirSync(out)).toEqual([]);
+  });
+
+  it("keeps only the last 5 pre-prune backups", async () => {
+    trip("x", "planned", "2027-01-01", 0);
+    const out = join(dir, "backups");
+    mkdirSync(out);
+    for (let i = 1; i <= 6; i++) writeFileSync(join(out, `pre-prune-2026-0${i}-01T000000.db`), "old");
+    writeFileSync(join(out, "manual.db"), "keep");
+    await backupInto(db, out)(F);
+    expect(readdirSync(out).sort()).toEqual(
+      ["manual.db", "pre-prune-2026-03-01T000000.db", "pre-prune-2026-04-01T000000.db", "pre-prune-2026-05-01T000000.db", "pre-prune-2026-06-01T000000.db", F].sort(),
+    );
+    expect(existsSync(join(out, F))).toBe(true);
   });
 });

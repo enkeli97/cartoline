@@ -160,6 +160,7 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 - Allowed OAuth redirect URIs: Claude's callback URLs only (configurable list), so a stolen client registration cannot redirect elsewhere.
 - Every MCP input validated by Zod; no raw SQL from inputs; request body limit 1 MB.
 - MCP limits per OAuth grant: 120 requests/min (HTTP 429), and 20 writes/min and 200 writes/hour (the write tool answers `isError` in Italian and writes nothing). An MCP write is also refused when the trip already has 2000 revisions or 200 MB of snapshots; the web app is not limited (`src/server/mcp/throttle.ts`).
+- Logging: no request logger. Only `logError` (the error itself) and `securityLog(event, fields)` with an allowlist of fields: `event`, `userId`, `clientId`, `ip`, `reason`, `suppressed` (count). Per-request refusals are written at most once a minute per reason (and IP), with the dropped lines counted in `suppressed`.
 - Admin CLI (`npm run user:set-password`) on the server to set or reset passwords; no sign-up flow exists.
 - The service runs as an unprivileged system user; only that user can read the DB file.
 

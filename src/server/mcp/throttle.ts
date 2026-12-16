@@ -42,14 +42,21 @@ export class WriteThrottle {
 /** Per-trip revision budget for MCP writes (the web app is not limited). */
 export const REVISION_BUDGET = { maxRevisions: 2000, maxBytes: 200 * 1024 * 1024 };
 
-/** Revisions and snapshot size of one trip; `ok` is false once either limit is reached. */
+/**
+ * Revisions and snapshot bytes of one trip; `ok` is false once either limit is reached. The count
+ * (cheap, on the `revisions(trip_id, id)` index) comes first; the size is measured only under the
+ * count limit (`bytes` is null otherwise). `octet_length` counts UTF-8 bytes and needs
+ * SQLite >= 3.43 (better-sqlite3 bundles 3.54; a test pins it).
+ */
 export function revisionBudget(
   db: Db,
   tripId: string,
   limits: { maxRevisions: number; maxBytes: number } = REVISION_BUDGET,
-): { count: number; bytes: number; ok: boolean } {
-  const row = db.$client
-    .prepare("SELECT count(*) AS count, coalesce(sum(length(snapshot_json)), 0) AS bytes FROM revisions WHERE trip_id = ?")
-    .get(tripId) as { count: number; bytes: number };
-  return { count: row.count, bytes: row.bytes, ok: row.count < limits.maxRevisions && row.bytes < limits.maxBytes };
+): { count: number; bytes: number | null; ok: boolean } {
+  const { count } = db.$client.prepare("SELECT count(*) AS count FROM revisions WHERE trip_id = ?").get(tripId) as { count: number };
+  if (count >= limits.maxRevisions) return { count, bytes: null, ok: false };
+  const { bytes } = db.$client
+    .prepare("SELECT coalesce(sum(octet_length(snapshot_json)), 0) AS bytes FROM revisions WHERE trip_id = ?")
+    .get(tripId) as { bytes: number };
+  return { count, bytes, ok: bytes < limits.maxBytes };
 }

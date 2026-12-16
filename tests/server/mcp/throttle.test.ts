@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "../../../src/server/db/index.js";
 import { createWebApp } from "../../../src/server/http/app.js";
+import { BadRequestError } from "../../../src/server/errors.js";
+import { registerAllTools } from "../../../src/server/mcp/server.js";
 import { WriteThrottle, revisionBudget } from "../../../src/server/mcp/throttle.js";
 import { changePlan, listRevisions } from "../../../src/server/trips/revisions.js";
 import { upsertUser } from "../../../src/server/users.js";
@@ -69,10 +71,33 @@ describe("revision budget", () => {
     seedRevisions(ctx.db, T, 3, "x".repeat(1000));
     const after = revisionBudget(ctx.db, T);
     expect(after.count).toBe(before.count + 3);
-    expect(after.bytes).toBe(before.bytes + 3000);
+    expect(after.bytes).toBe(before.bytes! + 3000);
     expect(after.ok).toBe(true);
-    expect(revisionBudget(ctx.db, T, { maxRevisions: 10_000, maxBytes: after.bytes }).ok).toBe(false);
+    expect(revisionBudget(ctx.db, T, { maxRevisions: 10_000, maxBytes: after.bytes! }).ok).toBe(false);
     expect(revisionBudget(ctx.db, "nope")).toEqual({ count: 0, bytes: 0, ok: true });
+  });
+
+  it("measures bytes (octet_length, SQLite >= 3.43), not characters", async () => {
+    ctx = await setup();
+    const v = (ctx.db.$client.prepare("SELECT sqlite_version() AS v").get() as { v: string }).v.split(".").map(Number);
+    expect(v[0]! > 3 || (v[0] === 3 && v[1]! >= 43)).toBe(true);
+    const before = revisionBudget(ctx.db, T).bytes!;
+    seedRevisions(ctx.db, T, 1, "è".repeat(1000));
+    expect(revisionBudget(ctx.db, T).bytes).toBe(before + 2000);
+  });
+
+  it("over the revision count the size is not measured", async () => {
+    ctx = await setup();
+    seedRevisions(ctx.db, T, 2000);
+    expect(revisionBudget(ctx.db, T)).toMatchObject({ ok: false, bytes: null });
+  });
+
+  it("a budget refusal uses no throttle slot", async () => {
+    ctx = await setup("antonio", { throttle: new WriteThrottle({ now: () => 0, perMinute: 1 }), throttleKey: "g" });
+    seedRevisions(ctx.db, T, 2000);
+    for (let i = 0; i < 3; i++)
+      expect((await call(ctx.client, "update_trip", { tripId: T, summary: "x", intro: "y" })).text).toBe(BUDGET_MSG);
+    expect((await call(ctx.client, "add_note", { tripId: T, body: "ok" })).isError).toBe(false);
   });
 
   it("an MCP write on a trip with 2000 revisions is refused, add_note and reads still work", async () => {
@@ -102,6 +127,44 @@ describe("revision budget", () => {
       headers: { "Tailscale-User-Login": "antonio@example.com", "Content-Type": "application/json" },
     });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("write guard coverage", () => {
+  it("every tool that is not read-only calls guardWrite first; read tools never do", () => {
+    const tools: Array<{ name: string; readOnly: boolean; cb: (args: unknown) => Promise<{ isError?: boolean; content: Array<{ text: string }> }> }> = [];
+    const server = {
+      registerTool: (name: string, cfg: { annotations: { readOnlyHint?: boolean } }, cb: never) =>
+        tools.push({ name, readOnly: cfg.annotations.readOnlyHint === true, cb }),
+    };
+    const calls: Array<[string, string | undefined]> = [];
+    let current = "";
+    const ctx = {
+      db: {} as never,
+      actor: { userId: "antonio" },
+      server: server as never,
+      guardWrite: (tripId?: string) => {
+        calls.push([current, tripId]);
+        throw new BadRequestError("bloccato");
+      },
+    };
+    registerAllTools(ctx);
+    expect(tools.length).toBe(21);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return (async () => {
+      for (const t of tools) {
+        current = t.name;
+        const before = calls.length;
+        const r = await t.cb({ tripId: "trip-x" });
+        if (t.readOnly) {
+          expect(calls.length, t.name).toBe(before);
+        } else {
+          expect(calls.slice(before), t.name).toEqual([[t.name, t.name === "add_note" ? undefined : "trip-x"]]);
+          expect(r.content[0]!.text, t.name).toBe("bloccato");
+        }
+      }
+      expect(tools.filter((t) => !t.readOnly)).toHaveLength(14);
+    })();
   });
 });
 

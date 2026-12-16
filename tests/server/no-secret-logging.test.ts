@@ -21,7 +21,7 @@ describe("no request logging", () => {
     const offenders: string[] = [];
     for (const file of tsFiles("src/server")) {
       const rel = relative("src/server", file);
-      if (rel === "log.ts" || rel === "main.ts") continue;
+      if (rel === "log.ts" || rel === "main.ts") continue; // pinned below
       readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, i) => {
@@ -29,6 +29,20 @@ describe("no request logging", () => {
         });
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("main.ts writes only its startup lines, the config error and the pruning summary", () => {
+    const calls = readFileSync("src/server/main.ts", "utf8")
+      .split("\n")
+      .filter((l) => /\bconsole\s*\./.test(l))
+      .map((l) => l.trim());
+    expect(calls).toEqual([
+      "console.error(`Errore di configurazione: ${err.message}`);",
+      "if (deleted > 0) console.log(`Storico sfoltito: ${trips} viaggi, ${deleted} revisioni`);",
+      "console.log(`Viaggi in ascolto su http://127.0.0.1:${config.port}`);",
+      "console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);",
+      "if (config.publicUrl) console.log(`Indirizzo pubblico: ${config.publicUrl}`);",
+    ]);
   });
 
   it("log.ts uses console only inside securityLog and logError", () => {

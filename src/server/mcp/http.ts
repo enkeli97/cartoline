@@ -90,7 +90,7 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
   const loopbackOrigins = env().NODE_ENV !== "production" && !opts.allowedOrigins;
   const publicHost = cfg?.publicHost ?? null;
   const app = new Hono<McpAppEnv>();
-  // A flood of bad Host/Origin headers must not flood journald: one line per reason and minute.
+  // Per-request lines (bad Host/Origin, missing proxy header) must not flood journald: one line per reason a minute.
   const rejectLog = new SecurityLogThrottle({ now: () => now().getTime() });
 
   app.use("*", async (c, next) => {
@@ -106,7 +106,7 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
     }
     // tailscaled always sets X-Forwarded-For; without it, the public name was reached some other way.
     if (publicHost !== null && url.hostname.toLowerCase() === publicHost && !c.req.header("x-forwarded-for"))
-      securityLog("proxy_header_missing", { reason: "x-forwarded-for" });
+      rejectLog.log("proxy_header_missing", { reason: "x-forwarded-for" });
     await next();
   });
 
