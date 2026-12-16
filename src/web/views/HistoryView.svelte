@@ -62,7 +62,7 @@
       {/if}
     </div>
   {:else}
-    <p class="empty-note">Nessuna modifica.</p>
+    <p class="empty-note">Nessuna modifica ancora: qui comparirà ogni cambio al piano, con la possibilità di annullarlo.</p>
   {/each}
 {/if}
 

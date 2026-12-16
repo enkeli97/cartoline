@@ -6,6 +6,7 @@
   import { api, type StopPatch } from "../lib/api.js";
   import { actorLabel, deleteMessage, formatWhen, moveToDayIds, stopNotes, type UserInfo } from "../lib/editing.js";
   import { hydrateImages } from "../lib/wiki-images.js";
+  import { dialogFocus } from "../lib/focus.js";
   import ImgFrame from "../components/ImgFrame.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
 
@@ -146,6 +147,17 @@
     return () => document.body.classList.remove("no-scroll");
   });
 
+  // Arrow keys move between the place tabs (WAI-ARIA tabs pattern).
+  function onTabKey(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const bar = e.currentTarget as HTMLElement;
+    e.preventDefault();
+    const ids = [...stop.places.map((_, i) => i), -1];
+    const at = ids.indexOf(sub);
+    sub = ids[(at + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length]!;
+    tick().then(() => bar.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+  }
+
   function onKey(e: KeyboardEvent) {
     // The lightbox handles its own Escape first.
     if (e.key === "Escape" && !document.querySelector(".lightbox.open") && !document.querySelector(".confirm-backdrop")) onclose();
@@ -156,7 +168,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="modal-backdrop open" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" use:dialogFocus>
     <div class="modal-head">
       <div class="modal-head-info">
         <div class="modal-time">{meta}</div>
@@ -165,11 +177,11 @@
       <button type="button" class="icon-close" aria-label="Chiudi scheda" onclick={onclose}>✕</button>
     </div>
     {#if stop.places.length > 1}
-      <div class="subtab-bar" role="tablist">
+      <div class="subtab-bar" role="tablist" aria-label="Luoghi della tappa" tabindex="-1" onkeydown={onTabKey}>
         {#each stop.places as p, i (p.id)}
-          <button type="button" role="tab" aria-selected={sub === i} class="subtab-btn" class:active={sub === i} onclick={() => (sub = i)}>{i + 1}. {p.name}</button>
+          <button type="button" role="tab" aria-selected={sub === i} tabindex={sub === i ? 0 : -1} class="subtab-btn" class:active={sub === i} onclick={() => (sub = i)}>{i + 1}. {p.name}</button>
         {/each}
-        <button type="button" role="tab" aria-selected={sub === -1} class="subtab-btn" class:active={sub === -1} onclick={() => (sub = -1)}>Vedi tutti</button>
+        <button type="button" role="tab" aria-selected={sub === -1} tabindex={sub === -1 ? 0 : -1} class="subtab-btn" class:active={sub === -1} onclick={() => (sub = -1)}>Vedi tutti</button>
       </div>
     {/if}
     <div class="modal-body" bind:this={body}>

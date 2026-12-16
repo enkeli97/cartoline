@@ -150,13 +150,23 @@
 
 <div>
   {#if error}
-    <div class="list-head">
-      <h1>Viaggio non disponibile</h1>
-      <p class="empty-note">{error}</p>
-      <button type="button" class="filter-btn" onclick={home}>← Tutti i viaggi</button>
-    </div>
+    <main>
+      <div class="state-box" role="alert">
+        <h2>Viaggio non disponibile</h2>
+        <p>{error}</p>
+        <div class="state-actions">
+          <button type="button" class="btn-primary" onclick={load}>Riprova</button>
+          <button type="button" class="btn-ghost" onclick={home}>← Tutti i viaggi</button>
+        </div>
+      </div>
+    </main>
   {:else if !trip}
-    <p class="empty-note">Caricamento…</p>
+    <div class="skeleton-nav" aria-hidden="true"></div>
+    <div class="skeleton skeleton-hero" aria-hidden="true"></div>
+    <main aria-busy="true">
+      <p class="visually-hidden" role="status">Caricamento del viaggio…</p>
+      <div class="skeleton skeleton-card" aria-hidden="true"></div>
+    </main>
   {:else}
     <Navbar brand={trip.title} motif={trip.theme.motif} {days} guide={GUIDE} active={section} menuOpen={drawerOpen} onselect={go} onmenu={() => (drawerOpen = !drawerOpen)} onhome={home} />
     <ChipBar items={chips} active={section} onselect={go} />
@@ -196,8 +206,11 @@
       {:else if section === "history-log"}
         <HistoryView {tripId} {users} {version} onchanged={refresh} />
       {:else}
-        <div class="section-head"><h2>{GUIDE_LONG[section] ?? "Sezione"}</h2></div>
-        <p class="empty-note">In arrivo</p>
+        <div class="state-box">
+          <h2>Sezione non trovata</h2>
+          <p>Questa pagina del viaggio non esiste, forse il giorno è stato spostato o eliminato.</p>
+          <button type="button" class="btn-primary" onclick={() => go("info")}>Vai a Info &amp; Prenotazioni</button>
+        </div>
       {/if}
     </main>
 

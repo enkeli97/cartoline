@@ -32,13 +32,16 @@
     const pts = routeLatLngs(day, homeBase);
     if (pts.length === 0) return;
     if (pts.length === 1) map.setView(pts[0]!, 15);
-    else map.fitBounds(L.latLngBounds(pts), { padding: [28, 28] });
+    // Extra room top-left for the zoom buttons and around pins so none sits on the edge.
+    else map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [60, 44], paddingBottomRight: [44, 44], maxZoom: 16 });
   }
 
   function draw() {
     if (!map || !layer) return;
     layer.clearLayers();
-    L.polyline(routeLatLngs(day, homeBase), { color: getComputedStyle(el!).getPropertyValue("--c-primary").trim() || "#2f4f5f", weight: 3, opacity: 0.85, dashArray: "6, 6" }).addTo(layer);
+    // Route colour comes from the trip theme; "currentColor" only if the variable is somehow missing.
+    const route = getComputedStyle(el!).getPropertyValue("--c-primary").trim() || "currentColor";
+    L.polyline(routeLatLngs(day, homeBase), { color: route, weight: 3, opacity: 0.85, dashArray: "6, 6" }).addTo(layer);
     const markers = stopMarkers(day, homeBase);
     markers.forEach((m, i) => {
       if (m.kind === "home") {
@@ -178,5 +181,12 @@
 <style>
   .day-map :global(.leaflet-tile-pane) {
     filter: saturate(0.75) contrast(0.95);
+  }
+  /* 44 px touch targets for the zoom buttons. */
+  .day-map:global(.leaflet-touch) :global(.leaflet-bar a) {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+    font-size: 20px;
   }
 </style>
