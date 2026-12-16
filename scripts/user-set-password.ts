@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -82,6 +83,10 @@ export async function cli(
   const dbPath = values.db ?? process.env.VIAGGI_DB;
   if (!dbPath || !values.user) {
     console.error(USAGE);
+    return exit(1);
+  }
+  if (!existsSync(dbPath)) {
+    console.error(`Errore: il database ${dbPath} non esiste.`);
     return exit(1);
   }
   try {

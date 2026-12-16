@@ -52,17 +52,24 @@ export async function hashPassword(plain: string): Promise<string> {
 // Verified against when the user is unknown or has no password, so timing does not reveal it.
 export const DUMMY_HASH = `scrypt$${LOG_N}$${R}$${P}$${Buffer.alloc(SALT_LEN, 1).toString("base64")}$${Buffer.alloc(KEYLEN, 2).toString("base64")}`;
 
-/** Constant-time check; `null` verifies against DUMMY_HASH and returns false. */
-export async function verifyPassword(plain: string, stored: string | null): Promise<boolean> {
-  const target = stored ?? DUMMY_HASH;
-  const parts = target.split("$");
+function parseHash(h: string): { salt: Buffer; expected: Buffer } | null {
+  const parts = h.split("$");
   if (parts.length !== 6 || parts[0] !== "scrypt" || parts[1] !== String(LOG_N) || parts[2] !== String(R) || parts[3] !== String(P))
-    return false;
+    return null;
   const salt = Buffer.from(parts[4]!, "base64");
   const expected = Buffer.from(parts[5]!, "base64");
-  if (salt.length !== SALT_LEN || expected.length !== KEYLEN) return false;
+  return salt.length === SALT_LEN && expected.length === KEYLEN ? { salt, expected } : null;
+}
+
+/**
+ * Constant-time check. A null or malformed stored hash, or a password over 200 characters,
+ * still costs one derivation (against DUMMY_HASH) and returns false.
+ */
+export async function verifyPassword(plain: string, stored: string | null): Promise<boolean> {
+  const parsed = stored === null || plain.length > 200 ? null : parseHash(stored);
+  const { salt, expected } = parsed ?? parseHash(DUMMY_HASH)!;
   const actual = await enqueue(() => derive(plain, salt));
-  return timingSafeEqual(actual, expected) && stored !== null;
+  return timingSafeEqual(actual, expected) && parsed !== null;
 }
 
 export async function setPassword(db: Db, userId: string, plain: string): Promise<void> {

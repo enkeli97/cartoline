@@ -70,6 +70,30 @@ describe("password hashing", () => {
     expect(median(unknown)).toBeGreaterThan(median(real) * 0.5);
   });
 
+  it("malformed hash and over-long password cost a hash too (loose timing guard)", async () => {
+    const h = await hashPassword(PW);
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+    const time = async (plain: string, stored: string | null) => {
+      const t = performance.now();
+      const ok = await verifyPassword(plain, stored);
+      return { ms: performance.now() - t, ok };
+    };
+    const real: number[] = [];
+    const malformed: number[] = [];
+    const tooLong: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      real.push((await time("wrong password here", h)).ms);
+      const m = await time(PW, "garbage");
+      expect(m.ok).toBe(false);
+      malformed.push(m.ms);
+      const l = await time("a".repeat(201), h);
+      expect(l.ok).toBe(false);
+      tooLong.push(l.ms);
+    }
+    expect(median(malformed)).toBeGreaterThan(median(real) * 0.5);
+    expect(median(tooLong)).toBeGreaterThan(median(real) * 0.5);
+  });
+
   it("rejects the 6th concurrent hash with TooBusyError", async () => {
     const results = await Promise.allSettled(Array.from({ length: 6 }, () => hashPassword(PW)));
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(5);

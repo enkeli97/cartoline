@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -67,6 +67,13 @@ describe("user-set-password CLI", () => {
     await expect(cli(["--user", "nobody", "--db", dbPath, "--stdin"], exit, Readable.from([`${PW}\n`]))).rejects.toThrow("exit:1");
     expect(err.join("\n")).toContain("Utente non trovato");
     await expect(cli(["--db", dbPath, "--stdin"], exit)).rejects.toThrow("exit:1");
+  });
+
+  it("refuses a --db path that does not exist and creates nothing", async () => {
+    const missing = join(dir, "missing.db");
+    await expect(cli(["--user", "antonio", "--db", missing, "--stdin"], exit, Readable.from([`${PW}\n`]))).rejects.toThrow("exit:1");
+    expect(err.join("\n")).toContain("non esiste");
+    expect(existsSync(missing)).toBe(false);
   });
 
   it("readLine reads exactly one line", async () => {
