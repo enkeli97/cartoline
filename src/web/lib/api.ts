@@ -19,27 +19,40 @@ export type StopPatch = {
   timeLabel?: string | null;
 };
 
+export const REQUEST_TIMEOUT_MS = 15_000;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   // Writes always declare JSON (the server refuses other types) and stay same-origin.
   const write = method !== "GET" && method !== "HEAD";
-  const res = await fetch(path, {
-    method,
-    credentials: "same-origin",
-    headers: write ? { "Content-Type": "application/json" } : undefined,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) {
-    let message = "Errore di rete, riprova";
-    try {
-      const data = (await res.json()) as { error?: unknown };
-      if (typeof data.error === "string") message = data.error;
-    } catch {
-      /* non-JSON error body */
+  // A hung connection must end in the normal error path, not wait forever (the timer covers the body read too).
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: write ? { "Content-Type": "application/json" } : undefined,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      let message = "Errore di rete, riprova";
+      try {
+        const data = (await res.json()) as { error?: unknown };
+        if (typeof data.error === "string") message = data.error;
+      } catch {
+        /* non-JSON error body */
+      }
+      throw new ApiError(res.status, message);
     }
-    throw new ApiError(res.status, message);
+    if (res.status === 204) return undefined as T;
+    return (await res.json()) as T;
+  } catch (err) {
+    if (ctrl.signal.aborted) throw new ApiError(0, "Il server non risponde, riprova");
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
 }
 
 const e = encodeURIComponent;

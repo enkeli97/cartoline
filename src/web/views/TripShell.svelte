@@ -3,7 +3,7 @@
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
   import { formatDayChip, progress } from "../lib/format.js";
-  import { applyCheck, revertCheck } from "../lib/checks.js";
+  import { applyCheck, createCheckQueue } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
   import { applyTheme, clearTheme } from "../lib/theme.js";
   import Navbar from "../components/Navbar.svelte";
@@ -34,9 +34,18 @@
 
   setContext("viaggi:motif", () => trip?.theme.motif);
 
+  let meId = $state("");
+  const checkQueue = createCheckQueue();
+  let focusTimer: ReturnType<typeof setTimeout> | undefined;
+
   onMount(() => {
     load();
     api.users().then((u) => (users = u), (e) => console.error("users failed", e));
+    api.me().then((m) => (meId = m.id), (e) => console.error("me failed", e));
+    return () => {
+      clearTimeout(focusTimer);
+      clearTimeout(toastTimer);
+    };
   });
 
   /** Single source of truth: re-read the trip doc after any write. */
@@ -112,7 +121,8 @@
     focusStop = null;
     tick().then(() => {
       focusStop = stopId;
-      setTimeout(() => (focusStop = null), 2000);
+      clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => (focusStop = null), 2000);
     });
   }
 
@@ -124,19 +134,24 @@
     toastTimer = setTimeout(() => (toast = ""), 3500);
   }
 
-  // Optimistic check: apply locally, revert only this stop if the server refuses.
-  async function toggleCheck(stopId: string, done: boolean) {
+  // Optimistic check: apply locally, send per stop in order; if the latest request fails,
+  // the server state is unknown, so reload the document instead of guessing a rollback.
+  function toggleCheck(stopId: string, done: boolean) {
     if (!trip) return;
-    const t = trip;
-    const had = t.checks.find((c) => c.stopId === stopId);
-    t.checks = applyCheck(t.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: "" });
-    try {
-      await api.setCheck(tripId, stopId, done);
-    } catch (e) {
-      console.error("setCheck failed", e);
-      t.checks = revertCheck(t.checks, stopId, done, had);
-      showToast("Impossibile salvare la spunta, riprova");
-    }
+    trip.checks = applyCheck(trip.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: meId });
+    void checkQueue.enqueue(
+      stopId,
+      () => api.setCheck(tripId, stopId, done),
+      async (e) => {
+        console.error("setCheck failed", e);
+        showToast("Impossibile salvare la spunta, riprova");
+        try {
+          await refresh();
+        } catch (err) {
+          console.error("reload after setCheck failed", err);
+        }
+      },
+    );
   }
 
   function onMainClick(e: MouseEvent) {

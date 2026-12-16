@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkStopTimes,
+  withStopOrder,
   actorLabel,
   deleteMessage,
   diaryDays,
@@ -116,5 +117,15 @@ describe("checkStopTimes", () => {
     expect(checkStopTimes("", "08:00")).toBeNull();
     expect(checkStopTimes("08:00", "")).toBeNull();
     expect(checkStopTimes("", "")).toBeNull();
+  });
+});
+
+describe("withStopOrder", () => {
+  const day = { stops: [{ id: "a" }, { id: "b" }, { id: "c" }] };
+  it("follows the given order", () => {
+    expect(withStopOrder(day, ["c", "a", "b"]).map((s) => s.id)).toEqual(["c", "a", "b"]);
+  });
+  it("skips unknown and repeated ids and keeps missing stops at the end", () => {
+    expect(withStopOrder(day, ["b", "x", "b"]).map((s) => s.id)).toEqual(["b", "a", "c"]);
   });
 });

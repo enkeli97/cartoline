@@ -147,8 +147,30 @@ export function clearTheme(el: HTMLElement): void {
   if (el.getAttribute("style") === "") el.removeAttribute("style");
 }
 
-/** Svelte action: scope a trip's theme to one element (e.g. a card on the home). */
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/** True when the theme has the two colours everything else is derived from. */
+export function isUsableTheme(theme: Partial<Theme> | null | undefined): theme is Theme {
+  return !!theme && HEX.test(theme.primary ?? "") && HEX.test(theme.accent ?? "");
+}
+
+/**
+ * Svelte action: scope a trip's theme to one element (e.g. a card on the home).
+ * A missing or broken theme leaves the element in the app's neutral colours
+ * instead of throwing and taking the whole list down.
+ */
 export function themed(el: HTMLElement, theme: Theme): { update: (t: Theme) => void; destroy: () => void } {
-  applyTheme(el, theme);
-  return { update: (t) => applyTheme(el, t), destroy: () => clearTheme(el) };
+  let logged = false;
+  const apply = (t: Theme) => {
+    if (isUsableTheme(t)) {
+      logged = false;
+      applyTheme(el, t);
+      return;
+    }
+    clearTheme(el);
+    if (!logged) console.error("themed: missing or invalid trip theme, using neutral colours", t);
+    logged = true;
+  };
+  apply(theme);
+  return { update: apply, destroy: () => clearTheme(el) };
 }

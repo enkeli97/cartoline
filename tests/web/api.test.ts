@@ -52,4 +52,23 @@ describe("api client", () => {
       expect(call[1].credentials).toBe("same-origin");
     }
   });
+  it("gives up on a request that never answers with an Italian error", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init: RequestInit) =>
+            new Promise((_res, rej) => init.signal!.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")))),
+        ),
+      );
+      const p = api.trips().catch((e) => e);
+      await vi.advanceTimersByTimeAsync(15_000);
+      const err = await p;
+      expect(err).toBeInstanceOf(ApiError);
+      expect(err.message).toBe("Il server non risponde, riprova");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

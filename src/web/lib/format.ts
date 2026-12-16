@@ -18,13 +18,17 @@ export function formatDayChip(day: Pick<Day, "date">): string {
   return `${weekday} ${d}`;
 }
 
+const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+/** "22 – 25 apr 2026", "28 dic 2026 – 2 gen 2027"; shared month/year are written once. */
 export function formatDateRange(start: string, end: string): string {
-  const months = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
-  const f = (s: string) => {
-    const d = Number(s.slice(8, 10));
-    return `${d} ${months[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}`;
-  };
-  return start === end ? f(start) : `${f(start)} – ${f(end)}`;
+  const d = (s: string) => Number(s.slice(8, 10));
+  const m = (s: string) => MONTHS[Number(s.slice(5, 7)) - 1];
+  const y = (s: string) => s.slice(0, 4);
+  if (start === end) return `${d(start)} ${m(start)} ${y(start)}`;
+  if (y(start) !== y(end)) return `${d(start)} ${m(start)} ${y(start)} – ${d(end)} ${m(end)} ${y(end)}`;
+  if (m(start) !== m(end)) return `${d(start)} ${m(start)} – ${d(end)} ${m(end)} ${y(end)}`;
+  return `${d(start)} – ${d(end)} ${m(end)} ${y(end)}`;
 }
 
 export function progress(doc: Pick<TripDoc, "days" | "checks">): { done: number; total: number } {

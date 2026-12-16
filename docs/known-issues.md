@@ -32,3 +32,6 @@ Geolocation works only in a secure context, so the "Dove sono" map button works 
 
 ### OAuth code replay guard is short-lived
 Reuse of an authorization code revokes its grant only while the used code row still exists; the hourly purge deletes expired codes (minutes to about an hour after use). Accepted: the code is also single use and bound to the PKCE verifier.
+
+### Check tapped during a reload after a failure
+When a check request fails, the trip is reloaded. A check tapped during that reload can be overwritten visually until the next refresh; the request itself is still saved.

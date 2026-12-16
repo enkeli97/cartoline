@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDayChip, formatStopTime, progress } from "../../src/web/lib/format.js";
+import { formatDateRange, formatDayChip, formatStopTime, progress } from "../../src/web/lib/format.js";
 import type { Day, Stop, TripDoc } from "../../src/shared/trip.js";
 
 const stop = (over: Partial<Stop> = {}): Stop => ({
@@ -60,5 +60,20 @@ describe("formatBookingWhen", () => {
     const { formatBookingWhen } = await import("../../src/web/lib/format.js");
     expect(formatBookingWhen("2026-12-10T10:00")).toBe("Gio 10 · 10:00");
     expect(formatBookingWhen(null)).toBe("");
+  });
+});
+
+describe("formatDateRange", () => {
+  it("writes a shared month and year once", () => {
+    expect(formatDateRange("2026-04-22", "2026-04-25")).toBe("22 – 25 apr 2026");
+  });
+  it("writes both months within a year", () => {
+    expect(formatDateRange("2026-04-28", "2026-05-02")).toBe("28 apr – 2 mag 2026");
+  });
+  it("writes both years across New Year", () => {
+    expect(formatDateRange("2026-12-28", "2027-01-02")).toBe("28 dic 2026 – 2 gen 2027");
+  });
+  it("collapses a single day", () => {
+    expect(formatDateRange("2026-04-22", "2026-04-22")).toBe("22 apr 2026");
   });
 });

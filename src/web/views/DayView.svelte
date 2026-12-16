@@ -5,7 +5,7 @@
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
   import { safeHttpUrl } from "../lib/format.js";
   import { api } from "../lib/api.js";
-  import { sameOrder, type UserInfo } from "../lib/editing.js";
+  import { sameOrder, withStopOrder, type UserInfo } from "../lib/editing.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import DayMap from "../components/DayMap.svelte";
   import StopCard from "../components/StopCard.svelte";
@@ -67,6 +67,8 @@
   let root: HTMLElement | undefined = $state();
   let openIndex = $state(null as number | null);
   let pulseId = $state(null as string | null);
+  // While reordering the map follows the in-progress order.
+  const mapDay = $derived(reordering ? { ...day, stops: withStopOrder(day, order.map((o) => o.id)) } : day);
   const doneIds = $derived(new Set(checks.map((c) => c.stopId)));
 
   $effect(() => {
@@ -102,7 +104,7 @@
     <p><a class="btn-gmaps" href={safeHttpUrl(day.gmapsUrl)} target="_blank" rel="noopener noreferrer">Apri percorso in Google Maps</a></p>
   {/if}
   {#if day.stops.length > 0}
-    <DayMap {day} {homeBase} {checks} onopen={openById} />
+    <DayMap day={mapDay} {homeBase} {checks} onopen={openById} />
   {/if}
   {#if day.stops.length > 1}
     <div class="reorder-bar">

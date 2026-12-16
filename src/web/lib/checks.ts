@@ -13,3 +13,37 @@ export function revertCheck(checks: Check[], stopId: string, applied: boolean, h
   const rest = checks.filter((c) => c.stopId !== stopId);
   return had ? [...rest, had] : rest;
 }
+
+/**
+ * Sends check requests one at a time per stop, in click order, so the server
+ * never sees a newer toggle before an older one. A failure matters only if no
+ * newer request for the stop exists: then `onLatestFailed` runs (reload the
+ * document); an older failure is superseded by the request queued after it.
+ */
+export function createCheckQueue() {
+  const tails = new Map<string, Promise<void>>();
+  const latest = new Map<string, number>();
+  let counter = 0;
+  return {
+    enqueue(stopId: string, send: () => Promise<void>, onLatestFailed: (error: unknown) => void | Promise<void>): Promise<void> {
+      const id = ++counter;
+      latest.set(stopId, id);
+      const run = (tails.get(stopId) ?? Promise.resolve()).then(async () => {
+        try {
+          await send();
+        } catch (e) {
+          if (latest.get(stopId) === id) {
+            // The callback must never reject: that would poison this stop's tail.
+            try {
+              await onLatestFailed(e);
+            } catch (cbErr) {
+              console.error("check recovery failed", cbErr);
+            }
+          }
+        }
+      });
+      tails.set(stopId, run);
+      return run;
+    },
+  };
+}

@@ -22,10 +22,16 @@
   }
   onMount(load);
 
-  const today = localISODate();
+  // Recomputed when the tab becomes visible again, so a tab left open past midnight updates.
+  let today = $state(localISODate());
+  function refreshToday() {
+    if (document.visibilityState === "visible") today = localISODate();
+  }
   const featured = $derived(trips ? featuredTrip<TripSummary>(trips, today) : null);
-  const sections = $derived(trips ? tripSections<TripSummary>(trips, featured?.trip.id ?? null) : []);
+  const sections = $derived(trips ? tripSections<TripSummary>(trips, featured?.trip.id ?? null, today) : []);
 </script>
+
+<svelte:document onvisibilitychange={refreshToday} />
 
 <header class="home-head">
   <div class="home-head-inner">
@@ -63,7 +69,7 @@
       {@const t = featured.trip}
       <a class="featured-card" class:ongoing={featured.kind === "ongoing"} use:themed={t.theme} href={toHash({ name: "trip", tripId: t.id, section: "info" })}>
         <span class="featured-stripe" aria-hidden="true"></span>
-        <MotifIcon name={t.theme.motif} class="featured-watermark" size="200" strokeWidth={1.1} />
+        <MotifIcon name={t.theme?.motif} class="featured-watermark" size="200" strokeWidth={1.1} />
         <span class="featured-badge">{featured.label}</span>
         <h2>{t.title}</h2>
         <span class="featured-dest">{t.destination}</span>
