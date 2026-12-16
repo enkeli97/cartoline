@@ -9,9 +9,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const DEPLOY = "deploy";
 const read = (name: string) => readFileSync(join(DEPLOY, name), "utf8");
-const SCRIPTS = ["preflight.sh", "install-node.sh", "setup-server.sh", "tailscale.sh", "deploy.sh", "verify-runtime.sh", "viaggi-admin.sh"];
-const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "deploy.sh", "viaggi-admin.sh"];
-const STUBS = ["sudo", "systemctl", "tailscale", "useradd", "apt-get", "ssh", "rsync", "npm", "curl", "install", "ln", "chown", "chmod"];
+const SCRIPTS = [
+  "preflight.sh",
+  "install-node.sh",
+  "setup-server.sh",
+  "tailscale.sh",
+  "loopback-guard.sh",
+  "deploy.sh",
+  "verify-runtime.sh",
+  "viaggi-admin.sh",
+];
+const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "loopback-guard.sh", "deploy.sh"];
+const STUBS = ["sudo", "systemctl", "tailscale", "useradd", "apt-get", "ssh", "rsync", "npm", "curl", "install", "ln", "chown", "chmod", "nft", "rm"];
 
 /** Every text file git knows about (tracked or new and not ignored). */
 function repoFiles(): string[] {
@@ -20,9 +29,12 @@ function repoFiles(): string[] {
     .filter((f) => f && existsSync(f) && !/\.(png|jpg|jpeg|webp|ico|woff2?|db)$/.test(f));
 }
 
+/** Joins shell line continuations (`\` at end of line). */
+const joinContinuations = (text: string) => text.replace(/\\\n\s*/g, " ");
+
 /** Arguments of every `tailscale funnel …` invocation in a text (up to a backtick, newline or shell separator). */
 function funnelInvocations(text: string): string[] {
-  return [...text.matchAll(/tailscale\s+funnel\b([^`\n;&|)"]*)/g)].map((m) => m[1]!.trim());
+  return [...joinContinuations(text).matchAll(/tailscale\s+funnel\b([^`\n;&|)"]*)/g)].map((m) => m[1]!.trim());
 }
 
 /** Non-comment lines of a shell script. */
@@ -38,6 +50,20 @@ describe("tailscale publishing", () => {
         if (/3000|8443/.test(args)) offenders.push(`${file}: tailscale funnel ${args}`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("no deploy script line that calls tailscale (or a $TS-style variable) with funnel mentions 3000 or 8443", () => {
+    const offenders: string[] = [];
+    for (const name of SCRIPTS)
+      for (const line of codeLines(joinContinuations(read(name))))
+        if (/tailscale|\$\{?TS\w*\b/.test(line) && /\bfunnel\b/.test(line) && /3000|8443/.test(line)) offenders.push(`${name}: ${line.trim()}`);
+    expect(offenders).toEqual([]);
+  });
+
+  it("the scanner sees through line continuations", () => {
+    // Built from pieces so that the repo-wide scan does not flag this file.
+    const sample = ["sudo tailscale", "funnel --bg \\\n  --https=443 http://127.0.0.1:" + "3000"].join(" ");
+    expect(funnelInvocations(sample)[0]).toMatch(/3000/);
   });
 
   it("exactly one funnel up command, to 127.0.0.1:3001 on 443", () => {
@@ -81,14 +107,35 @@ describe("systemd unit and env file", () => {
     expect(d).toContain("ReadWritePaths=/media/hdd-data/viaggi");
     expect(d).toContain("RequiresMountsFor=/media/hdd-data/viaggi");
     expect(d).toContain("Restart=on-failure");
+    expect(d).toContain("ConditionPathExists=/opt/viaggi/current/dist/node/src/server/main.js");
+    for (const x of [
+      "IPAddressDeny=any",
+      "IPAddressAllow=localhost",
+      "CapabilityBoundingSet=",
+      "RestrictNamespaces=yes",
+      "LockPersonality=yes",
+      "RestrictRealtime=yes",
+      "RestrictSUIDSGID=yes",
+      "ProtectKernelLogs=yes",
+      "ProtectClock=yes",
+      "ProtectHostname=yes",
+      "ProtectProc=invisible",
+      "SystemCallArchitectures=native",
+      "SystemCallFilter=@system-service",
+      "StartLimitIntervalSec=300",
+      "StartLimitBurst=5",
+    ])
+      expect(d).toContain(x);
+    // V8 needs writable+executable memory for its JIT.
+    expect(unit()).not.toMatch(/MemoryDenyWriteExecute/);
     expect(unit()).not.toMatch(/DEV_USER/);
     expect(unit()).not.toMatch(/0\.0\.0\.0/);
   });
 
-  it("ExecStart runs the same entry point as npm start", () => {
+  it("ExecStart forces NODE_ENV=production and runs the same entry point as npm start", () => {
     const start = (JSON.parse(readFileSync("package.json", "utf8")) as { scripts: { start: string } }).scripts.start;
     expect(start).toBe("node dist/node/src/server/main.js");
-    expect(directives()).toContain("ExecStart=/usr/bin/node dist/node/src/server/main.js");
+    expect(directives()).toContain("ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node dist/node/src/server/main.js");
   });
 
   it("env.example has NODE_ENV=production and no DEV_USER", () => {
@@ -149,14 +196,76 @@ describe("scripts", () => {
     expect(r.error).toBeUndefined();
   });
 
-  it.each(["install-node.sh", "setup-server.sh", "tailscale.sh", "deploy.sh"])("%s dry run prints its plan", (name) => {
+  it.each(MUTATING)("%s dry run prints its plan", (name) => {
     const r = runStubbed(name, []);
-    expect(r.stderr).toBe(r.stderr); // keep stderr visible on failure
     expect(r.status).toBe(0);
     expect(r.stdout).toMatch(/\[dry-run\]/);
   });
 
-  it("no script references plex|pihole|lighttpd|smb|vsftpd|qbittorrent except preflight's read-only is-active list", () => {
+  it("viaggi-admin.sh checks its arguments, refuses other hosts and calls nothing there", () => {
+    const none = runStubbed("viaggi-admin.sh", []);
+    expect(none.status).toBe(2);
+    expect(none.stderr).toMatch(/Uso:/);
+    expect(runStubbed("viaggi-admin.sh", ["rm-everything"]).status).toBe(2);
+    expect(runStubbed("viaggi-admin.sh", ["set-password", "--user", "antonio", "--stdin"]).status).toBe(2);
+    expect(runStubbed("viaggi-admin.sh", ["oauth-revoke", "--db", "/tmp/x.db"]).status).toBe(2);
+    // This test never runs on home-server, so a valid command must stop at the host guard.
+    const off = runStubbed("viaggi-admin.sh", ["db-backup"]);
+    expect(off.status).toBe(1);
+    expect(off.stderr).toMatch(/home-server/);
+    for (const r of [none, off]) expect(r.calls).toBe("");
+  });
+
+  it("tailscale-check.mjs accepts only our ports and funnel on :443", () => {
+    const run = (phase: string, cfg: unknown) =>
+      spawnSync("node", [join(DEPLOY, "tailscale-check.mjs"), phase], { input: cfg === "" ? "" : JSON.stringify(cfg), encoding: "utf8" }).status;
+    const H = "home-server.example.ts.net";
+    const ours = {
+      TCP: { "443": { HTTPS: true }, "8443": { HTTPS: true } },
+      Web: {
+        [`${H}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3001" } } },
+        [`${H}:8443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } } },
+      },
+      AllowFunnel: { [`${H}:443`]: true },
+    };
+    expect(run("pre", "")).toBe(0);
+    expect(run("pre", {})).toBe(0);
+    expect(run("pre", ours)).toBe(0);
+    expect(run("post", ours)).toBe(0);
+    expect(run("post", {})).toBe(1);
+    // Funnel on 8443 would publish the web app.
+    expect(run("pre", { ...ours, AllowFunnel: { [`${H}:443`]: true, [`${H}:8443`]: true } })).toBe(1);
+    expect(run("post", { ...ours, AllowFunnel: { [`${H}:443`]: true, [`${H}:8443`]: true } })).toBe(1);
+    expect(run("post", { ...ours, AllowFunnel: {} })).toBe(1);
+    // Someone else's target on 443, or a TCP forward on 8443.
+    expect(run("pre", { Web: { [`${H}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:8080" } } } } })).toBe(1);
+    expect(run("pre", { TCP: { "8443": { TCPForward: "127.0.0.1:80" } } })).toBe(1);
+    // Other ports are left alone, but the JSON shape must be known.
+    expect(run("pre", { TCP: { "10000": { HTTPS: true } }, Web: { [`${H}:10000`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:9" } } } } })).toBe(0);
+    expect(run("pre", { Services: {} })).toBe(1);
+    expect(run("pre", { Web: { [`${H}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3001", Extra: 1 } } } } })).toBe(1);
+    expect(spawnSync("node", [join(DEPLOY, "tailscale-check.mjs"), "pre"], { input: "not json", encoding: "utf8" }).status).toBe(1);
+  });
+
+  it("tailscale.sh checks the serve config before and after up, with sudo for status", () => {
+    const code = codeLines(read("tailscale.sh")).join("\n");
+    expect(code).toMatch(/check_serve pre/);
+    expect(code).toMatch(/check_serve post/);
+    expect(code).toMatch(/sudo tailscale serve status --json \| node "\$SCRIPT_DIR\/tailscale-check\.mjs"/);
+    for (const m of code.matchAll(/^.*tailscale (serve|funnel) status.*$/gm)) expect(m[0]).toMatch(/sudo tailscale/);
+  });
+
+  it("loopback-guard.sh touches only table inet viaggi and never flushes the ruleset", () => {
+    const s = read("loopback-guard.sh");
+    expect(s).not.toMatch(/flush\s+ruleset/);
+    expect(s).not.toMatch(/\bruleset\b/);
+    const tables = [...codeLines(s).join("\n").matchAll(/\btable\s+`?(\w+\s+\w+)/g)].map((m) => m[1]!);
+    expect(tables.length).toBeGreaterThan(0);
+    for (const t of tables) expect(t).toBe("inet viaggi");
+    expect(s).toContain('oifname "lo" tcp dport { 3000, 3001 } meta skuid != 0 reject');
+  });
+
+  it("no script references plex|pihole|lighttpd|smb|vsftpd|qbittorrent except preflight's read-only baseline", () => {
     const re = /plex|pihole|lighttpd|smb|vsftpd|qbittorrent/i;
     for (const name of SCRIPTS.filter((s) => s !== "preflight.sh")) expect(read(name)).not.toMatch(re);
     for (const f of ["viaggi.service", "env.example"]) expect(read(f)).not.toMatch(re);
@@ -164,7 +273,10 @@ describe("scripts", () => {
       .split("\n")
       .filter((l) => re.test(l) && !/^\s*#/.test(l));
     expect(lines.length).toBeGreaterThan(0);
-    for (const l of lines) expect(l).toMatch(/^BASELINE_SERVICES=\(/);
+    for (const l of lines) expect(l).toMatch(/^BASELINE_SERVICES=\(|VSFTPD_CONF/);
+    // The FTP config is only read.
+    for (const l of read("preflight.sh").split("\n").filter((x) => /VSFTPD_CONF/.test(x) && !/^\s*#/.test(x)))
+      expect(l).not.toMatch(/>\s*"?\$VSFTPD_CONF|sed\s+-i|\btee\b/);
     expect(read("preflight.sh")).toMatch(/systemctl is-active/);
   });
 
@@ -175,8 +287,8 @@ describe("scripts", () => {
     }
   });
 
-  it("no apt upgrade and no firewall changes", () => {
-    for (const name of SCRIPTS) {
+  it("no apt upgrade and no firewall changes outside the opt-in loopback guard", () => {
+    for (const name of SCRIPTS.filter((s) => s !== "loopback-guard.sh")) {
       const code = codeLines(read(name)).join("\n");
       expect(code).not.toMatch(/apt(-get)?\s+(-y\s+)?(dist-|full-)?upgrade/);
       expect(code).not.toMatch(/\b(ufw|iptables|nft)\b/);
@@ -186,7 +298,10 @@ describe("scripts", () => {
   it("deploy.sh ships package.json, drizzle and dist side by side and backs up before switching", () => {
     const s = read("deploy.sh");
     for (const part of ["package.json", "package-lock.json", "drizzle", "dist", "legacy", "verify-runtime.sh", "viaggi-admin.sh"]) expect(s).toContain(part);
-    expect(s).toContain("npm ci --omit=dev");
+    expect(s).toContain("npm ci --omit=dev --ignore-scripts");
+    expect(s).toContain("npm rebuild better-sqlite3");
+    expect(s).toContain("--force");
+    expect(s).toMatch(/run rm -rf dist\nrun npm run build:all/);
     expect(codeLines(s).join("\n")).not.toMatch(/drizzle-kit|git pull/);
     // The switch step backs up first, then moves current, then restarts.
     const step = codeLines(s).find((l) => l.includes("viaggi-admin.sh db-backup"))!;

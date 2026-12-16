@@ -6,22 +6,27 @@ Description=Viaggi (guida di viaggio, web app + MCP)
 Wants=network-online.target
 After=network-online.target tailscaled.service
 RequiresMountsFor=/media/hdd-data/viaggi
+# Enabled before the first deploy: do nothing until a release is live.
+ConditionPathExists=/opt/viaggi/current/dist/node/src/server/main.js
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple
 User=viaggi
 Group=viaggi
-# Pinned here as well as in the env file: an unset NODE_ENV means development.
 Environment=NODE_ENV=production
 EnvironmentFile=/etc/viaggi/env
 WorkingDirectory=/opt/viaggi/current
-ExecStart=/usr/bin/node dist/node/src/server/main.js
+# NODE_ENV is forced on the command line: EnvironmentFile= could otherwise override it.
+ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node dist/node/src/server/main.js
 Restart=on-failure
 RestartSec=5
 # The DB, its WAL and every backup are created readable by viaggi only.
 UMask=0077
 
-# Sandboxing: the code is read-only, only the data dir is writable.
+# Sandboxing: the code is read-only, only the data dir is writable,
+# and the process talks only to loopback (tailscaled proxies to it).
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/media/hdd-data/viaggi
@@ -30,8 +35,21 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
+ProtectKernelLogs=yes
 ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
 
 # Shared box: other services (media server first) keep priority.
 MemoryMax=512M

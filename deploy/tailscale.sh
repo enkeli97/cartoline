@@ -49,27 +49,17 @@ if [[ "$(id -u)" -eq 0 ]]; then
   exit 1
 fi
 
-# Aborts unless ports 443 and 8443 are free or already ours in the serve config,
-# and 127.0.0.1:3000/3001 are free or held while viaggi is active.
-check_ports() {
-  local json
-  json=$(sudo tailscale serve status --json)
-  # shellcheck disable=SC2016 # JavaScript, not shell: no expansion wanted.
-  printf '%s' "$json" | node -e '
-    let raw = ""; process.stdin.on("data", (c) => (raw += c)).on("end", () => {
-      const cfg = raw.trim() ? JSON.parse(raw) : {};
-      const want = { "443": "http://127.0.0.1:3001", "8443": "http://127.0.0.1:3000" };
-      const bad = [];
-      for (const [port, t] of Object.entries(cfg.TCP ?? {}))
-        if (port in want && (t.TCPForward || !t.HTTPS)) bad.push(`${port}: inoltro TCP ${t.TCPForward ?? ""}`);
-      for (const [hostPort, web] of Object.entries(cfg.Web ?? {})) {
-        const port = hostPort.split(":").pop();
-        if (!(port in want)) continue;
-        for (const [path, h] of Object.entries(web.Handlers ?? {}))
-          if (path !== "/" || h.Proxy !== want[port]) bad.push(`${port}${path} -> ${h.Proxy ?? h.Path ?? h.Text ?? "?"}`);
-      }
-      if (bad.length) { console.error("Porte 443/8443 già usate da altro:\n  " + bad.join("\n  ")); process.exit(1); }
-    });'
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+# Checks the serve config with tailscale-check.mjs (fails closed on an unknown JSON shape):
+#   pre:  443 and 8443 free or already ours, funnel on no port but :443
+#   post: 443 -> 127.0.0.1:3001 with funnel on, 8443 -> 127.0.0.1:3000 with funnel off
+check_serve() {
+  sudo tailscale serve status --json | node "$SCRIPT_DIR/tailscale-check.mjs" "$1"
+}
+
+# 127.0.0.1:3000/3001 must be free or held while viaggi is active.
+check_local_ports() {
   local listeners lines
   listeners=$(ss -ltnH)
   for port in 3000 3001; do
@@ -80,18 +70,28 @@ check_ports() {
       exit 1
     fi
   done
-  echo "ok: 443 e 8443 liberi o già nostri, 3000/3001 liberi o di viaggi"
+  echo "ok: 3000/3001 liberi o di viaggi"
 }
 
 case "$ACTION" in
   status)
-    tailscale serve status
-    tailscale funnel status
+    sudo tailscale serve status
+    sudo tailscale funnel status
     ;;
   up)
-    if [[ "$APPLY" -eq 1 ]]; then check_ports; else echo "[dry-run] controllo porte: serve status --json (443/8443 liberi o nostri) e ss -ltnH (porte locali dell'app)"; fi
+    if [[ "$APPLY" -eq 1 ]]; then
+      check_serve pre
+      check_local_ports
+    else
+      echo "[dry-run] controllo prima: serve status --json con tailscale-check.mjs pre, ss -ltnH (porte locali dell'app)"
+    fi
     run sudo tailscale serve --bg --https=8443 http://127.0.0.1:3000
     run sudo tailscale funnel --bg --https=443 http://127.0.0.1:3001
+    if [[ "$APPLY" -eq 1 ]]; then
+      check_serve post
+    else
+      echo "[dry-run] controllo dopo: serve status --json con tailscale-check.mjs post"
+    fi
     ;;
   off)
     run sudo tailscale funnel --https=443 off

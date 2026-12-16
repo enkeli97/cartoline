@@ -8,35 +8,43 @@ set -euo pipefail
 
 REMOTE=antonio@home-server
 BASE=/opt/viaggi
+BACKUPS=/media/hdd-data/viaggi/backups
 KEEP=3
 
 usage() {
   cat <<'EOF'
-Uso: deploy/deploy.sh [--apply] [--url https://home-server.<tailnet>.ts.net]
+Uso: deploy/deploy.sh [--apply] [--force] [--url https://home-server.<tailnet>.ts.net]
      deploy/deploy.sh --rollback [--apply] [--url ...]
 
 Dal Mac, con l'albero git pulito:
-  1. npm test, npm run typecheck, npm run build:all;
+  1. npm test, npm run typecheck, rm -rf dist, npm run build:all;
   2. prepara la release (dist/, drizzle/, legacy/, package.json, package-lock.json,
      deploy/verify-runtime.sh, deploy/viaggi-admin.sh) e la copia con rsync in
      /opt/viaggi/releases/<sha>;
-  3. sul server: npm ci --omit=dev e deploy/verify-runtime.sh;
-  4. ssh -t (chiede la password di sudo): backup del database, current -> nuova
-     release, sudo systemctl restart viaggi;
-  5. controlla https://<host>:8443/health e tiene le ultime 3 release.
---rollback riporta current alla release precedente e riavvia viaggi.
+  3. sul server: npm ci --omit=dev --ignore-scripts, npm rebuild better-sqlite3
+     e deploy/verify-runtime.sh;
+  4. ssh -t (chiede la password di sudo): backup del database (tiene gli ultimi
+     10 pre-deploy), current -> nuova release, sudo systemctl restart viaggi;
+  5. controlla https://<host>:8443/health, poi sull'indirizzo pubblico che / e
+     /api/trips diano 404 e /.well-known/oauth-authorization-server dia 200;
+     tiene le ultime 3 release.
+Si rifiuta di sovrascrivere la release attiva (stesso commit) senza --force.
+--rollback riporta current alla release precedente, riavvia viaggi e mostra il
+backup del database fatto prima del deploy che viene annullato.
 --url (oppure VIAGGI_PUBLIC_URL) serve con --apply per il controllo finale.
 Senza --apply mostra soltanto i comandi ([dry-run]).
 EOF
 }
 
 APPLY=0
+FORCE=0
 ROLLBACK=0
 URL=${VIAGGI_PUBLIC_URL:-}
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --apply) APPLY=1 ;;
     --rollback) ROLLBACK=1 ;;
+    --force) FORCE=1 ;;
     --url) URL=${2:-}; shift ;;
     --url=*) URL=${1#*=} ;;
     -h | --help) usage; exit 0 ;;
@@ -97,9 +105,35 @@ health() {
   exit 1
 }
 
+# The public URL (funnel :443 -> 3001) must expose only the MCP/OAuth surface.
+public_surface() {
+  if [[ "$APPLY" -eq 0 ]]; then
+    printf '[dry-run] curl %s/ e %s/api/trips -> 404, %s/.well-known/oauth-authorization-server -> 200\n' "$URL" "$URL" "$URL"
+    return
+  fi
+  local path want code bad=0
+  for check in "/ 404" "/api/trips 404" "/.well-known/oauth-authorization-server 200"; do
+    path=${check% *}
+    want=${check#* }
+    code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$URL$path" || true)
+    if [[ "$code" == 000 ]]; then
+      echo "Attenzione: $URL$path non raggiungibile (Funnel non ancora attivo? deploy/tailscale.sh up)"
+    elif [[ "$code" != "$want" ]]; then
+      echo "Errore: $URL$path ha risposto $code, atteso $want" >&2
+      bad=1
+    else
+      echo "ok: $URL$path -> $code"
+    fi
+  done
+  if [[ "$bad" -eq 1 ]]; then
+    echo "La superficie pubblica non è quella attesa: valuta deploy/tailscale.sh off --apply e deploy/deploy.sh --rollback --apply" >&2
+    exit 1
+  fi
+}
+
 if [[ "$ROLLBACK" -eq 1 ]]; then
   echo "Rollback: current torna alla release in $BASE/previous (le migrazioni sono additive, il DB resta com'è)."
-  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi"
+  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; sudo find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\""
   health
   exit 0
 fi
@@ -109,9 +143,18 @@ SHA=$(git rev-parse --short=12 HEAD)
 [[ "$SHA" =~ ^[0-9a-f]{12}$ ]] || { echo "Errore: sha non valido: $SHA" >&2; exit 1; }
 REL=$BASE/releases/$SHA
 echo "Release $SHA -> $REMOTE:$REL"
+if [[ "$APPLY" -eq 1 && "$FORCE" -eq 0 ]]; then
+  # shellcheck disable=SC2029 # $BASE is meant to expand here, on the Mac.
+  live=$(ssh "$REMOTE" "readlink $BASE/current || true")
+  if [[ "$live" == "$REL" ]]; then
+    echo "Errore: $SHA è già la release attiva; per rifarla usa --force." >&2
+    exit 1
+  fi
+fi
 
 run npm test
 run npm run typecheck
+run rm -rf dist
 run npm run build:all
 
 # The release keeps package.json at its root with drizzle/ and dist/{web,node} beside it:
@@ -130,12 +173,14 @@ run cp deploy/verify-runtime.sh deploy/viaggi-admin.sh "$STAGE/release/deploy/"
 
 # go-w: the release must not be writable by anyone but antonio (viaggi only reads it).
 run rsync -a --delete --chmod=go-w --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
-run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --no-audit --no-fund; bash deploy/verify-runtime.sh"
+# Install scripts are off for every package; only better-sqlite3 is rebuilt (prebuilt binary).
+run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; bash deploy/verify-runtime.sh"
 
 # Backup (old code, old schema) before current moves, then switch and restart.
-run ssh -t "$REMOTE" "set -e; sudo bash $REL/deploy/viaggi-admin.sh db-backup pre-deploy-$SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
+run ssh -t "$REMOTE" "set -e; sudo bash $REL/deploy/viaggi-admin.sh db-backup --pre-deploy $SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
 
 health
+public_surface
 
 # Keep the newest $KEEP releases, and always current and previous.
 run ssh "$REMOTE" "set -e; cd $BASE/releases; cur=\$(basename \"\$(readlink $BASE/current)\"); prev=\$(basename \"\$(readlink $BASE/previous || true)\"); ls -1t | grep -E '^[0-9a-f]{12}\$' | tail -n +$((KEEP + 1)) | while read -r d; do if [ \"\$d\" != \"\$cur\" ] && [ \"\$d\" != \"\$prev\" ]; then echo \"rimuovo \$d\"; rm -rf -- \"$BASE/releases/\$d\"; fi; done"

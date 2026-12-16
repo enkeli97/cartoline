@@ -1,24 +1,43 @@
-// Snippet for the Tailscale policy file (admin console > Access controls).
-// MERGE it into the existing policy, do not replace the policy with it: the
-// default policy lets every device reach every other one, and Antonio's own
-// devices must keep reaching Plex, Pi-hole, Samba and the rest exactly as today.
-// Replace the placeholders, then use the console's "Preview rules" before saving.
+// Estratto per la policy di Tailscale (console di amministrazione > Access controls).
+//
+// PRIMA DI SALVARE:
+// 1. Togli la regola predefinita "tutti verso tutto":
+//      {"action": "accept", "src": ["*"], "dst": ["*:*"]}
+//    Con quella regola Francesca raggiungerebbe ogni porta di home-server
+//    (Samba, Plex, SSH, 3000/3001 locali esclusi solo perché ascoltano su 127.0.0.1).
+// 2. Togli ogni nodeAttr "funnel" con target "autogroup:member" (o "*"): Funnel va
+//    concesso solo a home-server, tramite il tag qui sotto.
+// 3. Unisci queste sezioni alla policy esistente, senza cancellare le regole che
+//    servono ai tuoi dispositivi (Plex, Pi-hole, Samba restano come oggi).
+// 4. Assegna il tag a home-server (console > Machines > home-server > Edit ACL tags,
+//    oppure sul server: sudo tailscale up --advertise-tags=tag:viaggi più le opzioni
+//    che usi già). Un dispositivo con tag non appartiene più a un utente: controlla
+//    eventuali regole "ssh" con autogroup:self e la scadenza della chiave.
+// 5. Usa "Preview rules" con Francesca come sorgente e salva solo se i "tests"
+//    qui sotto passano (la console li esegue a ogni salvataggio).
+// Sostituisci gli indirizzi email con i login reali.
 {
-  "hosts": {
-    // Tailscale IP of home-server (tailscale ip -4 on the server).
-    "home-server": "100.x.y.z",
+  "tagOwners": {
+    "tag:viaggi": ["antonio@example.com"],
   },
 
   "acls": [
-    // Antonio: unchanged, full access to his tailnet.
+    // Antonio: accesso completo come oggi.
     {"action": "accept", "src": ["antonio@example.com"], "dst": ["*:*"]},
-    // Francesca: only the Viaggi web app (tailscale serve on 8443), nothing else on the server.
-    {"action": "accept", "src": ["francesca@example.com"], "dst": ["home-server:8443"]},
+    // Francesca: solo la web app di Viaggi (tailscale serve su 8443).
+    {"action": "accept", "src": ["francesca@example.com"], "dst": ["tag:viaggi:8443"]},
   ],
 
   "nodeAttrs": [
-    // Funnel only for home-server, and there only port 443 is published (deploy/tailscale.sh).
-    // If the console refuses the host alias as a target, use the 100.x.y.z address.
-    {"target": ["home-server"], "attr": ["funnel"]},
+    // Funnel solo per home-server; deploy/tailscale.sh pubblica soltanto la 443.
+    {"target": ["tag:viaggi"], "attr": ["funnel"]},
+  ],
+
+  "tests": [
+    {
+      "src": "francesca@example.com",
+      "accept": ["tag:viaggi:8443"],
+      "deny": ["tag:viaggi:22", "tag:viaggi:445", "tag:viaggi:32400", "tag:viaggi:3000", "tag:viaggi:3001"],
+    },
   ],
 }

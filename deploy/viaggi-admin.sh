@@ -6,6 +6,7 @@ set -euo pipefail
 
 ENV_FILE=/etc/viaggi/env
 CURRENT=/opt/viaggi/current
+KEEP_PRE_DEPLOY=10
 
 usage() {
   cat <<'EOF'
@@ -16,7 +17,9 @@ Comandi (girano come utente viaggi, con il database di /etc/viaggi/env):
   set-login --user <id> --login <login>    imposta il login Tailscale di un utente
   import-dublino                           importa il viaggio a Dublino (se manca)
   oauth-revoke --user <id> [--client <id>] revoca gli accessi OAuth di un utente
-  db-backup [etichetta]                    backup online in <cartella del DB>/backups/
+  db-backup                                backup online in <cartella del DB>/backups/manuale-<ora>.db
+  db-backup --pre-deploy <sha>             backup pre-deploy-<ora>-<sha>.db; tiene gli ultimi 10
+                                           pre-deploy-*.db (i pre-prune-*.db non vengono toccati)
                                            (nulla da fare se il database non esiste ancora)
 Esempio: sudo deploy/viaggi-admin.sh set-password --user antonio
 EOF
@@ -66,9 +69,18 @@ case "$CMD" in
       echo "Database $DB assente: nessun backup da fare."
       exit 0
     fi
-    label=${1:-manuale}
-    [[ "$label" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Errore: etichetta non valida: $label" >&2; exit 2; }
-    set -- --out "$(dirname "$DB")/backups/$label-$(date -u +%Y%m%dT%H%M%SZ).db"
+    BACKUPS="$(dirname "$DB")/backups"
+    STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+    if [[ "${1:-}" == --pre-deploy ]]; then
+      [[ "${2:-}" =~ ^[0-9a-f]{7,40}$ ]] || { echo "Errore: sha non valido: ${2:-}" >&2; exit 2; }
+      PRE_DEPLOY=1
+      set -- --out "$BACKUPS/pre-deploy-$STAMP-$2.db"
+    elif [[ $# -eq 0 ]]; then
+      set -- --out "$BACKUPS/manuale-$STAMP.db"
+    else
+      echo "Uso: db-backup [--pre-deploy <sha>]" >&2
+      exit 2
+    fi
     ;;
 esac
 
@@ -76,5 +88,14 @@ esac
 umask 077
 cd "$CURRENT"
 echo "+ ($CURRENT, utente viaggi) node dist/node/scripts/$CLI.js --db $DB $*"
-exec sudo -u viaggi -- env -i PATH=/usr/bin:/bin NODE_ENV=production VIAGGI_DB="$DB" \
+sudo -u viaggi -- env -i PATH=/usr/bin:/bin NODE_ENV=production VIAGGI_DB="$DB" \
   /usr/bin/node "dist/node/scripts/$CLI.js" --db "$DB" "$@"
+
+# Rotation: keep the newest $KEEP_PRE_DEPLOY pre-deploy backups; never touch any other file.
+if [[ "${PRE_DEPLOY:-0}" -eq 1 ]]; then
+  mapfile -t old < <(find "$BACKUPS" -maxdepth 1 -type f -name 'pre-deploy-*.db' -printf '%f\n' | sort -r | tail -n +$((KEEP_PRE_DEPLOY + 1)))
+  for f in "${old[@]}"; do
+    echo "rimuovo il vecchio backup $f"
+    rm -f -- "${BACKUPS:?}/$f"
+  done
+fi

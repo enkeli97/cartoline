@@ -13,6 +13,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - `npm run build:all` builds the web app (vite, into `dist/web`) and the server (tsc, into `dist/node`).
 - `npm start` runs the compiled server; it needs `npm run build:all` first.
 - `npm run db:backup -- --db <path> --out <file>` writes an online backup of the database (never overwrites).
+- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `viaggi-admin.sh` on the server; `deploy.sh` (and `--rollback`) from the Mac.
 
 ## Rules
 
@@ -45,4 +46,4 @@ Repo `enkeli97/Webapp-viaggi` (private). Every `gh` call uses the personal accou
 
 ## Home server
 
-Tailscale name `home-server`, SSH as `antonio` (`ssh antonio@home-server`). Shared with Plex, Pi-hole, qBittorrent, Samba: never touch those services. Use the `homeserver-ops` agent for anything that runs there.
+Tailscale name `home-server`, SSH as `antonio` (`ssh antonio@home-server`). Shared with Plex, Pi-hole, qBittorrent, Samba, vsftpd and a Java app (ports 9665/9666/33473): never touch those services. Use the `homeserver-ops` agent for anything that runs there.

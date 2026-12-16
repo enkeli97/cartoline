@@ -43,6 +43,17 @@ mode_of() { stat -c '%a %U:%G' "$1" 2>/dev/null || echo "?"; }
 
 # Services we only look at, to compare before and after go-live. Never changed by any script.
 BASELINE_SERVICES=(viaggi plexmediaserver pihole-FTL lighttpd smbd vsftpd 'qbittorrent-nox*')
+# Ports of the Java app, listed read-only for the same before/after comparison.
+BASELINE_PORTS=(9665 9666 33473)
+# FTP server config, read (never changed) to see whether it exposes the data dir.
+VSFTPD_CONF=/etc/vsftpd.conf
+DATA=/media/hdd-data/viaggi
+
+# True if share path $1 is the data dir or one of its parents.
+covers_data() {
+  local p=${1%/}
+  [[ -z "$p" || "$DATA" == "$p" || "$DATA" == "$p"/* ]]
+}
 
 section "Sistema"
 if [[ -r /etc/os-release ]]; then
@@ -63,6 +74,34 @@ section "RAM e disco"
 free -m | sed 's/^/      /'
 df -h / /media/hdd-data 2>/dev/null | sed 's/^/      /' || true
 if mountpoint -q /media/hdd-data; then ok "/media/hdd-data montato"; else fail "/media/hdd-data non è un mount point"; fi
+# Modes 700/600 only protect the data on a POSIX file system (not ntfs/exfat/vfat).
+fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null || true)
+case "$fstype" in
+  ext4 | xfs | btrfs) ok "/media/hdd-data è $fstype (permessi POSIX)" ;;
+  *) fail "/media/hdd-data è '${fstype:-?}': servono ext4, xfs o btrfs perché i permessi 700/600 valgano" ;;
+esac
+
+section "Condivisioni di rete (sola lettura)"
+if command -v testparm >/dev/null; then
+  shares=$(testparm -s 2>/dev/null | awk '/^\[/ { name = $0 } /^[[:space:]]*path[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); print name " " $0 }' || true)
+  found=0
+  while read -r name path; do
+    [[ -n "${path:-}" ]] || continue
+    if covers_data "$path"; then warn "condivisione Samba $name ($path) include $DATA"; found=1; fi
+  done <<<"$shares"
+  [[ "$found" -eq 1 ]] || ok "nessuna condivisione Samba include $DATA"
+else
+  ok "testparm assente: nessun controllo Samba"
+fi
+if [[ -r "$VSFTPD_CONF" ]]; then
+  found=0
+  while IFS='=' read -r key path; do
+    if covers_data "$path"; then warn "FTP $key=$path include $DATA"; found=1; fi
+  done < <(grep -E '^[[:space:]]*(local_root|anon_root)=' "$VSFTPD_CONF" | tr -d '[:blank:]' || true)
+  [[ "$found" -eq 1 ]] || ok "FTP: local_root/anon_root non includono $DATA (gli utenti locali vedono comunque ciò che possono leggere)"
+else
+  ok "$VSFTPD_CONF non leggibile o assente"
+fi
 
 section "Node"
 if command -v node >/dev/null; then
@@ -118,6 +157,12 @@ for port in 3000 3001 443 8443; do
   else
     warn "porta $port in ascolto nel kernel: tailscale serve la coprirebbe sull'IP tailnet:"; printf '%s\n' "$lines" | sed 's/^/      /'
   fi
+done
+
+tsuid=$(ps -o uid= -C tailscaled 2>/dev/null | head -n1 | tr -d ' ' || true)
+if [[ "$tsuid" == 0 ]]; then ok "tailscaled gira come root (uid 0): compatibile con deploy/loopback-guard.sh"; else warn "tailscaled uid '${tsuid:-?}': deploy/loopback-guard.sh presuppone root"; fi
+for port in "${BASELINE_PORTS[@]}"; do
+  if [[ -n "$(awk -v p=":$port" '$4 ~ p"$"' <<<"$listeners")" ]]; then ok "porta $port in ascolto (app Java, solo confronto)"; else warn "porta $port non in ascolto (app Java, solo confronto)"; fi
 done
 
 section "Utente e cartelle"

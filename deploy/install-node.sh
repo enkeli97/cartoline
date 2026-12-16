@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Installs Node 24 on home-server from the NodeSource apt repository.
 # Dry run by default; --apply shows the plan, asks, then re-runs itself through sudo.
-# Touches only /etc/apt/sources.list.d/nodesource* (plus the key and pin NodeSource's
-# setup script writes) and the nodejs package. Never upgrades other packages.
+# What changes on the system (NodeSource's setup script does the first part):
+#   - apt-get update (refreshes the package lists of every repository);
+#   - apt-get install of ca-certificates, curl, gnupg (may upgrade them if already installed);
+#   - /etc/apt/keyrings/nodesource.gpg, /etc/apt/sources.list.d/nodesource.list,
+#     /etc/apt/preferences.d/nodejs (pin);
+#   - the nodejs package, after a simulation (apt-get -s) shows what it would change.
+# No other package is upgraded by this script.
 set -euo pipefail
 
 SETUP_URL=https://deb.nodesource.com/setup_24.x
@@ -16,8 +21,15 @@ Installa Node 24 dal repository apt di NodeSource, solo se `node -v` è < 24.
 Senza --apply mostra soltanto i comandi ([dry-run]).
 Con --apply mostra il piano, chiede conferma e si riavvia con sudo:
   1. scarica setup_24.x in un file temporaneo e ne stampa lo sha256;
-  2. chiede di nuovo conferma, poi esegue lo script di NodeSource;
-  3. apt-get install -y nodejs (nessun altro pacchetto viene aggiornato da qui).
+  2. chiede conferma, poi esegue lo script di NodeSource, che:
+     - esegue apt-get update (liste di tutti i repository);
+     - installa ca-certificates, curl e gnupg (se ci sono già, può aggiornarli);
+     - scrive /etc/apt/keyrings/nodesource.gpg,
+       /etc/apt/sources.list.d/nodesource.list e /etc/apt/preferences.d/nodejs;
+  3. simula l'installazione (apt-get -s install --no-install-recommends nodejs)
+     e mostra i pacchetti che cambierebbero;
+  4. chiede conferma, poi apt-get install -y --no-install-recommends nodejs.
+Nessun altro pacchetto viene aggiornato da questo script.
 EOF
 }
 
@@ -68,30 +80,36 @@ if [[ -n "$current" && "$major" -ge "$WANT_MAJOR" ]]; then
 fi
 echo "Node attuale: ${current:-assente}. Piano:"
 
+TMP='<file temporaneo>'
+plan() {
+  run curl -fsSL "$SETUP_URL" -o "$TMP"
+  run sha256sum "$TMP"
+  run bash "$TMP"
+  run apt-get -s install --no-install-recommends nodejs
+  run apt-get install -y --no-install-recommends nodejs
+}
+
 if [[ "$APPLY" -eq 1 && "$(id -u)" -ne 0 ]]; then
   APPLY=0
-  echo "[dry-run] curl -fsSL $SETUP_URL -o <file temporaneo>; sha256sum <file temporaneo>"
-  echo "[dry-run] bash <file temporaneo>"
-  echo "[dry-run] apt-get install -y nodejs"
+  plan
   confirm "Procedo con sudo?" || { echo "Annullato."; exit 1; }
   exec sudo bash "$0" --apply --from-sudo
 fi
 
 if [[ "$APPLY" -eq 0 ]]; then
-  run curl -fsSL "$SETUP_URL" -o "<file temporaneo>"
-  run sha256sum "<file temporaneo>"
-  run bash "<file temporaneo>"
-  run apt-get install -y nodejs
+  plan
   echo "Nessuna modifica (dry run). Ripeti con --apply."
   exit 0
 fi
 
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
-run curl -fsSL "$SETUP_URL" -o "$tmp"
-run sha256sum "$tmp"
-echo "Controlla lo script se vuoi: less $tmp"
-confirm "Eseguo lo script di NodeSource?" || { echo "Annullato."; exit 1; }
-run bash "$tmp"
-run apt-get install -y nodejs
+TMP=$(mktemp)
+trap 'rm -f "$TMP"' EXIT
+run curl -fsSL "$SETUP_URL" -o "$TMP"
+run sha256sum "$TMP"
+echo "Controlla lo script se vuoi: less $TMP"
+confirm "Eseguo lo script di NodeSource (apt-get update, ca-certificates/curl/gnupg, chiave e repository)?" || { echo "Annullato."; exit 1; }
+run bash "$TMP"
+run apt-get -s install --no-install-recommends nodejs
+confirm "Installo nodejs con le modifiche mostrate qui sopra?" || { echo "Annullato."; exit 1; }
+run apt-get install -y --no-install-recommends nodejs
 echo "Installato: node $(node -v), npm $(npm -v) in $(command -v node)"

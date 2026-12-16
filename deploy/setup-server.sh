@@ -78,6 +78,12 @@ elif [[ ! "$PUBLIC_URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]; then
   exit 2
 fi
 mountpoint -q /media/hdd-data 2>/dev/null || guard "/media/hdd-data non è montato"
+# Modes 700/600 protect the DB only on a POSIX file system.
+fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null || true)
+case "$fstype" in
+  ext4 | xfs | btrfs) ;;
+  *) guard "/media/hdd-data è '${fstype:-?}': servono ext4, xfs o btrfs" ;;
+esac
 for f in viaggi.service env.example; do
   [[ -f "$SCRIPT_DIR/$f" ]] || { echo "Errore: manca $SCRIPT_DIR/$f" >&2; exit 1; }
 done

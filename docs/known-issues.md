@@ -46,7 +46,10 @@ Local processes on home-server can reach `127.0.0.1:3001` and set `X-Forwarded-F
 `*.ts.net` names appear in Certificate Transparency logs, so expect scanners on the public surface (`/mcp`, `/oauth/*`, `/.well-known/*`).
 
 ### No nightly backup yet
-The database is backed up before every deploy (`deploy/deploy.sh`, `pre-deploy-*.db`) and before pruning (`pre-prune-*.db`), both in `/media/hdd-data/viaggi/backups/`. The nightly timer and the weekly offsite copy of spec §10 are not built; pre-deploy backups are not rotated.
+The database is backed up before every deploy (`deploy/deploy.sh`, `pre-deploy-*.db`) and before pruning (`pre-prune-*.db`), both in `/media/hdd-data/viaggi/backups/`. The nightly timer and the weekly offsite copy of spec §10 are not built yet; tracked in #28 (Plan 5). Pre-deploy backups are rotated (the newest 10 are kept, `deploy/viaggi-admin.sh`); `pre-prune-*.db` keep their own rotation (the last 5).
+
+### Local processes can spoof headers on the loopback listeners
+The app listens on `127.0.0.1:3000` and `127.0.0.1:3001`, and any local process (qBittorrent, Plex, the Java app, a compromised service) can connect there directly. On 3000 it can send forged `Tailscale-User-Login` headers and act as Antonio or Francesca; on 3001 it can choose its own `X-Forwarded-For` bucket. The opt-in `deploy/loopback-guard.sh` closes this: it adds one nftables rule in its own table `inet viaggi` (`oifname "lo" tcp dport {3000,3001} meta skuid != 0 reject`), so only root (tailscaled, uid reported by `deploy/preflight.sh`) can connect, and reloads it at every start of `viaggi` through a systemd drop-in. It never touches other tables. With it on, local `curl` to 127.0.0.1:3000 from a normal user is refused too.
 
 ### Rapid repeated check toggles
 Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
