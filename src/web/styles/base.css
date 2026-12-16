@@ -1093,21 +1093,119 @@
       font-family: var(--font-mono);
     }
 
-/* Trip list */
-.list-head { padding: 28px 16px 8px; max-width: 1080px; margin: 0 auto; }
-.list-head h1 { margin: 0; font-family: var(--font-display); font-size: 1.8rem; color: var(--c-primary-deep); }
+/* Home: trip selector */
+.home-head {
+  padding: calc(28px + var(--safe-top)) var(--safe-right) 4px var(--safe-left);
+}
+.home-head-inner, .list-head { max-width: 1080px; margin: 0 auto; padding-left: 14px; padding-right: 14px; }
+.home-kicker {
+  font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.home-head h1, .list-head h1 {
+  margin: 2px 0 0; font-family: var(--font-display); font-size: clamp(1.9rem, 6vw, 2.6rem); line-height: 1.1;
+  color: var(--ink); letter-spacing: -0.01em;
+}
+.list-head { padding-top: calc(28px + var(--safe-top)); padding-bottom: 8px; }
+main.home { padding-top: 16px; padding-bottom: calc(56px + var(--safe-bottom)); }
+
+.trip-section { margin-top: 26px; }
 .trip-section-title {
-  font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--brick); font-weight: 600; margin: 22px 0 10px;
+  margin: 0 0 10px; font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--brick); font-weight: 600;
 }
+
+/* Featured trip: ongoing or next, in its own colours. */
+.featured-card {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 4px;
+  padding: 26px 20px 20px; border-radius: 18px; text-decoration: none; color: #F8F5EE;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--c-primary-deep) 72%, #000) 0%, var(--c-primary-deep) 55%, var(--c-primary) 130%);
+  box-shadow: 0 14px 34px -18px color-mix(in srgb, var(--c-primary-deep) 80%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.featured-card:hover { transform: translateY(-2px); }
+.featured-card:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 3px; }
+.featured-stripe { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--stripe); }
+.featured-watermark {
+  position: absolute; right: -30px; bottom: -40px; width: 200px; height: 200px; opacity: 0.12;
+  color: var(--c-accent-bright); pointer-events: none;
+}
+.featured-badge {
+  align-self: flex-start; margin-bottom: 8px; padding: 4px 10px; border-radius: 999px;
+  background: var(--c-accent); color: var(--c-on-accent);
+  font-family: var(--font-mono); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.02em;
+}
+.featured-card.ongoing .featured-badge::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
+  background: currentColor; vertical-align: 1px; animation: pulseDot 1.6s ease-in-out infinite;
+}
+@keyframes pulseDot { 50% { opacity: 0.35; } }
+.featured-card h2 {
+  margin: 0; font-family: var(--font-display); font-size: clamp(1.9rem, 7vw, 2.6rem); line-height: 1.08;
+  font-weight: 700; position: relative;
+}
+.featured-dest { font-size: 1rem; color: rgba(248, 245, 238, 0.88); position: relative; }
+.featured-dates { font-family: var(--font-mono); font-size: 0.8rem; color: var(--c-accent-bright); position: relative; }
+@media (min-width: 680px) {
+  .featured-card { padding: 34px 32px 28px; min-height: 260px; justify-content: flex-end; }
+  .featured-watermark { width: 300px; height: 300px; right: -20px; bottom: -60px; }
+}
+.featured-cta {
+  margin-top: 14px; align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.28);
+  font-weight: 600; font-size: 0.9rem; position: relative;
+}
+
+/* Trip cards: each one in its own trip's theme. */
 .trip-card {
-  display: block; text-decoration: none; color: var(--ink); background: var(--card);
-  border: 1px solid var(--border); border-top: 5px solid var(--c-primary);
-  border-radius: var(--radius); padding: 14px 16px; min-height: 44px;
+  position: relative; overflow: hidden; display: flex; align-items: flex-start; gap: 14px;
+  min-height: 96px; padding: 20px 16px 16px; text-decoration: none; color: var(--ink);
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
-.trip-card h3 { margin: 0 0 2px; font-family: var(--font-display); font-size: 1.15rem; color: var(--c-primary-deep); }
-.trip-card .trip-dest { color: var(--muted); font-size: 0.9rem; }
-.trip-card .trip-dates { margin-top: 8px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--c-accent-ink); }
+.trip-card:hover { transform: translateY(-2px); border-color: var(--c-primary); box-shadow: 0 10px 24px -16px var(--c-primary-deep); }
+.trip-card:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+.trip-card-stripe { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--stripe); }
+.trip-card-watermark {
+  position: absolute; right: -18px; bottom: -26px; width: 120px; height: 120px; color: var(--c-primary);
+  opacity: 0.07; pointer-events: none;
+}
+.trip-card-icon {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center;
+  justify-content: center; background: var(--c-primary-deep); color: var(--c-accent-bright);
+}
+.trip-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; }
+.trip-card h3 {
+  margin: 0; font-family: var(--font-display); font-size: 1.3rem; line-height: 1.15; color: var(--c-primary-deep);
+}
+.trip-card .trip-dest { color: var(--muted); font-size: 0.92rem; }
+.trip-card .trip-dates { margin-top: 6px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--c-accent-ink); }
+
+/* Loading, error and empty states */
+.state-box {
+  max-width: 520px; margin: 24px auto; padding: 28px 22px; text-align: center; background: var(--card);
+  border: 1px solid var(--border); border-radius: 18px;
+}
+.state-box h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 1.4rem; color: var(--c-primary-deep); }
+.state-box p { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
+.state-box p:last-child { margin-bottom: 0; }
+.state-box em { color: var(--ink); }
+.state-icon { color: var(--c-primary); opacity: 0.7; margin-bottom: 8px; }
+.skeleton {
+  border-radius: 18px; border: 1px solid var(--border);
+  background: linear-gradient(100deg, var(--card-alt) 30%, var(--card) 50%, var(--card-alt) 70%) 0 0 / 300% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+.skeleton-featured { height: 210px; margin-bottom: 26px; }
+.skeleton-card { height: 96px; }
+@keyframes shimmer { to { background-position: -150% 0; } }
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
 .empty-note { color: var(--muted); padding: 24px 0; text-align: center; }
 .offline-banner {
   background: var(--brick-soft); color: var(--brick); border-bottom: 1px solid #E4C3B4;

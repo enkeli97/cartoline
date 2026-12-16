@@ -146,3 +146,9 @@ export function clearTheme(el: HTMLElement): void {
   delete el.dataset.motif;
   if (el.getAttribute("style") === "") el.removeAttribute("style");
 }
+
+/** Svelte action: scope a trip's theme to one element (e.g. a card on the home). */
+export function themed(el: HTMLElement, theme: Theme): { update: (t: Theme) => void; destroy: () => void } {
+  applyTheme(el, theme);
+  return { update: (t) => applyTheme(el, t), destroy: () => clearTheme(el) };
+}
