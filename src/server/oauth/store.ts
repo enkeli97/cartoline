@@ -96,11 +96,6 @@ export function getClient(db: Db, clientId: string): Client | null {
   };
 }
 
-/** Marks a client as in use (an authorize flow is under way), so it is not evicted as idle. */
-export function touchClient(db: Db, clientId: string, now: Date): void {
-  db.update(oauthClients).set({ lastUsedAt: iso(now) }).where(eq(oauthClients.clientId, clientId)).run();
-}
-
 // ---- codes ----
 
 export function issueCode(

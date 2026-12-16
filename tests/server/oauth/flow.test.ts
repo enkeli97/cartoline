@@ -301,11 +301,24 @@ describe("login", () => {
     expect(limiters.loginUser.size).toBe(1);
   });
 
-  it("a successful GET authorize marks the client as used", async () => {
-    const clientId = await newClient();
-    t += 5000;
-    await openLogin(clientId);
-    expect(db.select().from(schema.oauthClients).all()[0]!.lastUsedAt).toBe(new Date(t).toISOString());
+  it("GET authorize does not touch the client: 20 GET-only clients stay evictable, one with a recent code does not", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      t += 1000;
+      const id = `c${i}`;
+      ids.push(id);
+      db.insert(schema.oauthClients).values({ clientId: id, clientName: "x", redirectUrisJson: JSON.stringify([REDIRECT]), createdAt: new Date(t).toISOString() }).run();
+    }
+    t += 11 * 60_000;
+    for (const id of ids) expect((await app.request(authQuery(id), { headers: { "x-forwarded-for": `20.0.0.${ids.indexOf(id)}` } })).status).toBe(200);
+    expect(db.select().from(schema.oauthClients).all().every((c) => c.lastUsedAt === null)).toBe(true);
+    // c0 completes a login (code issued now): protected; c1 is the oldest idle one and goes
+    const rid = (await (await app.request(authQuery("c0"), { headers: { "x-forwarded-for": "20.1.0.1" } })).text()).match(/name="request_id" value="([^"]+)"/)![1]!;
+    expect((await login(rid, "antonio", PASS, "20.1.0.1")).status).toBe(302);
+    expect((await register({ "x-forwarded-for": "20.2.0.1" })).status).toBe(201);
+    const left = db.select().from(schema.oauthClients).all().map((c) => c.clientId);
+    expect(left).toContain("c0");
+    expect(left).not.toContain("c1");
   });
 
   it("rejects non-form bodies and oversized forms", async () => {
@@ -331,11 +344,24 @@ describe("login", () => {
     expect((await login(rid, "antonio", PASS)).status).toBe(400);
   });
 
-  it("keeps at most 100 pending requests overall, evicting the oldest", async () => {
+  it("at 100 pending requests a new GET is refused with 429 and nobody else is evicted", async () => {
     const clientId = await newClient();
     const first = await openLogin(clientId, "10.0.0.1");
-    for (let i = 0; i < 100; i++) await openLogin(clientId, `10.1.${i}.1`);
-    expect((await login(first, "antonio", PASS)).status).toBe(400);
+    for (let i = 1; i < 100; i++) await openLogin(clientId, `10.1.${i}.1`);
+    const r = await app.request(authQuery(clientId), { headers: { "x-forwarded-for": "10.9.9.9" } });
+    expect(r.status).toBe(429);
+    expect(await r.text()).toContain("Troppe richieste di accesso in corso. Riprova tra qualche minuto.");
+    expect((await login(first, "antonio", PASS, "10.8.8.8")).status).toBe(302);
+  });
+
+  it("the global breaker logs once when it trips and stays silent while tripped", async () => {
+    const rid = await openLogin(await newClient());
+    for (let i = 0; i < 49; i++) limiters.loginGlobal.hit("all");
+    const globals = () => warn.mock.calls.filter((c: unknown[]) => String(c[0]).includes('"reason":"global"')).length;
+    expect((await login(rid, "antonio", "bad", "21.0.0.1")).status).toBe(401); // 50th failure trips it
+    expect(globals()).toBe(1);
+    for (let i = 0; i < 3; i++) expect((await login(rid, "antonio", PASS, `21.0.0.${i + 2}`)).status).toBe(429);
+    expect(globals()).toBe(1);
   });
 
   it("GET authorize is limited to 20 per 10 minutes per IP", async () => {

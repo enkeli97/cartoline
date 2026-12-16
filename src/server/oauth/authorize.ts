@@ -9,7 +9,7 @@ import { NO_STORE, publicUrlOf, type OAuthDeps } from "./deps.js";
 import { pageHeaders, renderErrorPage, renderLoginPage } from "./login-page.js";
 import { getPasswordHash, verifyPassword } from "./password.js";
 import type { RateLimiter } from "./rate-limit.js";
-import { getClient, issueCode, OAuthError, touchClient } from "./store.js";
+import { getClient, issueCode, OAuthError } from "./store.js";
 
 const PENDING_TTL_MS = 600_000;
 const MAX_PENDING = 100;
@@ -73,10 +73,10 @@ export function registerAuthorizeRoutes(
     sweep();
     const mine = [...pending.entries()].filter(([, p]) => p.ip === ip);
     for (const [k] of mine.slice(0, Math.max(0, mine.length - (MAX_PENDING_PER_IP - 1)))) pending.delete(k);
-    while (pending.size >= MAX_PENDING) {
-      const oldest = pending.keys().next().value;
-      if (oldest === undefined) break;
-      pending.delete(oldest);
+    // Full: refuse rather than evict someone else's login in progress.
+    if (pending.size >= MAX_PENDING) {
+      securityLog("rate_limited", { ip, reason: "pending_full" });
+      return errorPage(c, 429, "Troppe richieste di accesso in corso. Riprova tra qualche minuto.");
     }
     const requestId = randomBytes(32).toString("base64url");
     pending.set(requestId, {
@@ -88,7 +88,6 @@ export function registerAuthorizeRoutes(
       expiresAt: now().getTime() + PENDING_TTL_MS,
       ip,
     });
-    touchClient(deps.db, client.clientId, now());
     return page(c, 200, renderLoginPage({ requestId, redirectHost: new URL(redirectUri).hostname }));
   });
 
@@ -118,8 +117,7 @@ export function registerAuthorizeRoutes(
 
       // Global breaker and IP limit answer before any hash runs.
       if (!limiters.loginGlobal.peek("all").ok) {
-        securityLog("login_locked", { ip, reason: "global" });
-        return loginAgain(429, LOCKED);
+        return loginAgain(429, LOCKED); // logged once, when it tripped
       }
       // Count before verifying so concurrent attempts cannot overshoot. A refused attempt is taken back.
       const ipHit = limiters.loginIp.hit(ip);
@@ -155,7 +153,9 @@ export function registerAuthorizeRoutes(
         throw e;
       }
       if (!ok || !knownUser) {
+        const wasOpen = limiters.loginGlobal.peek("all").ok;
         limiters.loginGlobal.hit("all");
+        if (wasOpen && !limiters.loginGlobal.peek("all").ok) securityLog("login_locked", { reason: "global" });
         securityLog("login_failed", { ip, ...(knownUser ? { userId: knownUser } : {}) });
         return loginAgain(401, BAD_LOGIN);
       }

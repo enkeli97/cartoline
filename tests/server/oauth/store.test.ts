@@ -11,7 +11,6 @@ import {
   createGrant,
   exchangeCode,
   getClient,
-  touchClient,
   grantIdForCode,
   issueCode,
   purgeExpired,
@@ -376,16 +375,6 @@ describe("clients", () => {
     client("new", at(T0, 2000));
     expect(getClient(db, ids[0]!)).toBeNull();
     expect(db.select().from(schema.oauthCodes).all()).toHaveLength(0);
-  });
-
-  it("touchClient sets last_used_at so an active client is not evicted", () => {
-    const ids: string[] = [];
-    for (let i = 0; i < 20; i++) ids.push(client(`c${i}`, at(T0, i)));
-    touchClient(db, ids[0]!, at(T0, 650));
-    expect(getClient(db, ids[0]!)!.lastUsedAt).toBe(at(T0, 650).toISOString());
-    client("new", at(T0, 700));
-    expect(getClient(db, ids[0]!)).not.toBeNull();
-    expect(getClient(db, ids[1]!)).toBeNull();
   });
 
   it("prune keeps clients that have a grant", () => {
