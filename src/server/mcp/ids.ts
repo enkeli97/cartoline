@@ -34,3 +34,12 @@ export function tripSlug(destination: string, year: number, existingSlugs: Set<s
     if (!existingSlugs.has(candidate)) return candidate;
   }
 }
+
+/** Generates ids unique within `taken` and records them there. */
+export function idGen(slug: string, taken: Set<string>): () => string {
+  return () => {
+    const id = newId(slug, (x) => taken.has(x));
+    taken.add(id);
+    return id;
+  };
+}
