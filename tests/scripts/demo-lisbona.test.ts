@@ -1,0 +1,36 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { closeDb, openDb } from "../../src/server/db/index.js";
+import { listTrips } from "../../src/server/trips/plan-store.js";
+import { TripPlan } from "../../src/shared/trip.js";
+import { lisbonPlan, runDemoLisbona } from "../../scripts/demo-lisbona.js";
+
+let dir: string;
+beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "viaggi-lisbona-"))));
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("Lisbon demo trip", () => {
+  it("is a valid plan with a theme that contrasts with Dublin", () => {
+    const plan = TripPlan.parse(lisbonPlan());
+    expect(plan.theme.motif).toBe("tram");
+    expect(plan.theme.displayFont).toBe("playfair");
+    expect(plan.theme.stripe!.length).toBeGreaterThanOrEqual(2);
+    expect(plan.theme.primary).not.toBe("#1C4532");
+    expect(plan.days.length).toBeGreaterThan(0);
+    for (const id of plan.days.flatMap((d) => d.stops.map((s) => s.id))) expect(id.startsWith("lisbona-2027-")).toBe(true);
+  });
+
+  it("creates the trip once", () => {
+    const dbPath = join(dir, "t.db");
+    expect(runDemoLisbona({ dbPath })).toEqual({ tripId: "lisbona-2027", created: true });
+    expect(runDemoLisbona({ dbPath })).toEqual({ tripId: "lisbona-2027", created: false });
+    const db = openDb(dbPath);
+    try {
+      expect(listTrips(db).find((t) => t.id === "lisbona-2027")?.theme.motif).toBe("tram");
+    } finally {
+      closeDb(db);
+    }
+  });
+});

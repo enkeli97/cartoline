@@ -14,7 +14,8 @@
     "start": "tsx src/server/main.ts",
     "check:web": "svelte-check --workspace src/web",
     "dev:web": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "demo:lisbona": "tsx scripts/demo-lisbona.ts"
   },
   "repository": {
     "type": "git",

@@ -312,7 +312,15 @@ function buildPlan(data: DublinData): TripPlan {
     status: "done",
     intro: "10 – 12 Dicembre 2026 · Drury Court Hotel (Dublin 2)",
     timezone: "Europe/Dublin",
-    theme: { primary: "#1C4532", accent: "#B8860B", eyebrow: "Céad Míle Fáilte! · Editorial Irish Heritage" },
+    theme: {
+      primary: "#1C4532",
+      accent: "#B8860B",
+      eyebrow: "Céad Míle Fáilte! · Editorial Irish Heritage",
+      stripe: ["#169B62", "#FFFFFF", "#FF883E"],
+      motif: "shamrock",
+      displayFont: "fraunces",
+      paper: "#FBF8F1",
+    },
     homeBase: data.hotel,
     days: dayKeys.map(([key, date]) => {
       const d = data.days[key];

@@ -88,6 +88,35 @@ export const Note = z.object({
 });
 export type Note = z.infer<typeof Note>;
 
+/** Curated motifs drawn by the web app (src/web/lib/motifs.ts); "compass" is the default. */
+export const MOTIF_NAMES = [
+  "compass", "shamrock", "tower", "bridge", "wave", "mountain", "sun", "castle", "tram", "leaf", "star",
+] as const;
+export const MotifName = z.enum(MOTIF_NAMES);
+export type MotifName = z.infer<typeof MotifName>;
+
+/** Heading fonts; body text always stays DM Sans. "fraunces" is the default. */
+export const DISPLAY_FONTS = ["fraunces", "playfair", "cormorant", "dm-serif", "space-grotesk", "archivo"] as const;
+export const DisplayFont = z.enum(DISPLAY_FONTS);
+export type DisplayFont = z.infer<typeof DisplayFont>;
+
+/**
+ * Per-trip look. Only primary/accent/eyebrow are required: the place-specific
+ * fields are optional so revision snapshots written before they existed still parse.
+ */
+export const Theme = z.object({
+  primary: HexColor,
+  accent: HexColor,
+  eyebrow: z.string(),
+  /** 2–5 colours (a flag or local palette) for the thin bar under the navbar and on the trip card. */
+  stripe: z.array(HexColor).min(2).max(5).optional(),
+  motif: MotifName.optional(),
+  displayFont: DisplayFont.optional(),
+  /** Page background tint. */
+  paper: HexColor.optional(),
+});
+export type Theme = z.infer<typeof Theme>;
+
 export const TripPlanBase = z.object({
   id: z.string().min(1),
   slug: z.string().min(1),
@@ -98,7 +127,7 @@ export const TripPlanBase = z.object({
   status: z.enum(["idea", "planned", "ongoing", "done"]),
   intro: z.string(),
   timezone: z.string(),
-  theme: z.object({ primary: HexColor, accent: HexColor, eyebrow: z.string() }),
+  theme: Theme,
   homeBase: z.object({ name: z.string(), lat: z.number(), lng: z.number() }).nullable(),
   days: z.array(Day),
   guide: z.array(GuideEntry),

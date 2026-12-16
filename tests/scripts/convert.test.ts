@@ -31,6 +31,19 @@ describe("dublin conversion", () => {
     expect(d17).toMatchObject({ startTime: "20:15", endTime: null, timeLabel: "Dalle 20:15", bookingId: "gallaghers" });
   });
 
+  it("gives Dublin its place-specific theme", () => {
+    const plan = TripPlan.parse(dublinToPlan(extractAppData(html)));
+    expect(plan.theme).toEqual({
+      primary: "#1C4532",
+      accent: "#B8860B",
+      eyebrow: "Céad Míle Fáilte! · Editorial Irish Heritage",
+      stripe: ["#169B62", "#FFFFFF", "#FF883E"],
+      motif: "shamrock",
+      displayFont: "fraunces",
+      paper: "#FBF8F1",
+    });
+  });
+
   it("leaves no HTML tags or entities in any text and keeps bold as markdown", () => {
     const plan = dublinToPlan(extractAppData(html));
     const strings: string[] = [];

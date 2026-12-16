@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/index.js";
 import { bookings, days, guideEntries, places, stops, trips } from "../db/schema.js";
-import { TripPlan } from "../../shared/trip.js";
+import { Theme, TripPlan } from "../../shared/trip.js";
 import { ConflictError } from "../errors.js";
 
 /** Run fn inside the current transaction if one is open, else in a new one. Synchronous. */
@@ -168,17 +168,18 @@ export function loadPlan(db: Db, tripId: string): TripPlan | null {
   });
 }
 
-export function listTrips(
-  db: Db,
-): Array<Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status">> {
+export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
+
+export function listTrips(db: Db): TripSummary[] {
   return db
     .select({
       id: trips.id, slug: trips.slug, title: trips.title, destination: trips.destination,
-      startDate: trips.startDate, endDate: trips.endDate, status: trips.status,
+      startDate: trips.startDate, endDate: trips.endDate, status: trips.status, themeJson: trips.themeJson,
     })
     .from(trips)
     .orderBy(desc(trips.startDate))
-    .all() as Array<Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status">>;
+    .all()
+    .map(({ themeJson, ...t }) => ({ ...t, theme: Theme.parse(JSON.parse(themeJson)) }) as TripSummary);
 }
 
 /** Remove a trip and everything that cascades from it (including checks, notes, revisions). */

@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status">;
+export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
 export type RevisionInfo = { id: number; createdAt: string; actor: string; summary: string };
 export type StopPatch = {
   title?: string;

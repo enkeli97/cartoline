@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { TripPlan } from "../../src/shared/trip.js";
+import { DISPLAY_FONTS, MOTIF_NAMES, TripPlan, TripPlanBase } from "../../src/shared/trip.js";
 
 function plan(): any {
   return {
@@ -114,5 +114,61 @@ describe("TripPlan", () => {
     const p = plan();
     stop(p).bookingId = "nope";
     expect(TripPlan.safeParse(p).success).toBe(false);
+  });
+});
+
+describe("TripPlan theme", () => {
+  test("an old-shape theme (primary/accent/eyebrow only) still parses unchanged", () => {
+    const parsed = TripPlan.parse(plan());
+    expect(parsed.theme).toEqual({ primary: "#112233", accent: "#aabbcc", eyebrow: "Viaggio" });
+  });
+
+  test("accepts the optional place-specific fields", () => {
+    const p = plan();
+    p.theme = {
+      ...p.theme,
+      stripe: ["#169B62", "#FFFFFF", "#FF883E"],
+      motif: "shamrock",
+      displayFont: "fraunces",
+      paper: "#FBF8F1",
+    };
+    expect(TripPlan.parse(p).theme).toEqual(p.theme);
+  });
+
+  test("accepts every curated motif and display font", () => {
+    for (const motif of MOTIF_NAMES) {
+      const p = plan();
+      p.theme.motif = motif;
+      expect(TripPlan.safeParse(p).success).toBe(true);
+    }
+    for (const displayFont of DISPLAY_FONTS) {
+      const p = plan();
+      p.theme.displayFont = displayFont;
+      expect(TripPlan.safeParse(p).success).toBe(true);
+    }
+    expect(MOTIF_NAMES).toEqual(
+      expect.arrayContaining(["shamrock", "tower", "bridge", "wave", "mountain", "sun", "castle", "tram", "leaf", "star", "compass"]),
+    );
+    expect([...DISPLAY_FONTS].sort()).toEqual(["archivo", "cormorant", "dm-serif", "fraunces", "playfair", "space-grotesk"]);
+  });
+
+  test("rejects bad theme values", () => {
+    const bad: Array<(t: any) => void> = [
+      (t) => (t.stripe = ["#111111"]),
+      (t) => (t.stripe = ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"]),
+      (t) => (t.stripe = ["#111111", "red"]),
+      (t) => (t.motif = "unicorn"),
+      (t) => (t.displayFont = "comic-sans"),
+      (t) => (t.paper = "#fff"),
+    ];
+    for (const mutate of bad) {
+      const p = plan();
+      mutate(p.theme);
+      expect(TripPlan.safeParse(p).success).toBe(false);
+    }
+  });
+
+  test("theme stays a field of TripPlanBase", () => {
+    expect(TripPlanBase.shape.theme.safeParse({ primary: "#112233", accent: "#aabbcc", eyebrow: "" }).success).toBe(true);
   });
 });

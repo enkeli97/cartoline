@@ -162,8 +162,18 @@ describe("plan store", () => {
     savePlan(db, plan("b", { startDate: "2026-09-01", endDate: "2026-09-02" }));
     expect(listTrips(db).map((t) => t.id)).toEqual(["b", "a"]);
     expect(Object.keys(listTrips(db)[0]!).sort()).toEqual(
-      ["destination", "endDate", "id", "slug", "startDate", "status", "title"],
+      ["destination", "endDate", "id", "slug", "startDate", "status", "theme", "title"],
     );
+  });
+
+  it("listTrips carries each trip's theme", () => {
+    const db = fresh();
+    const theme = { primary: "#1D4E89", accent: "#F2B705", eyebrow: "Olá", motif: "tram" as const, stripe: ["#F2B705", "#1D4E89"] };
+    savePlan(db, plan("a", { theme }));
+    savePlan(db, plan("b"));
+    const byId = Object.fromEntries(listTrips(db).map((t) => [t.id, t.theme]));
+    expect(byId.a).toEqual(theme);
+    expect(byId.b).toEqual({ primary: "#112233", accent: "#445566", eyebrow: "Viaggio" });
   });
 
   it("deletePlan removes the trip rows", () => {
