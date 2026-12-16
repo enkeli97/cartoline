@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { renderRichText } from "../lib/richtext.js";
   import { tick } from "svelte";
   import type { GuideEntry } from "../../shared/trip.js";
   import { groupGuide } from "../lib/guide.js";
@@ -32,7 +33,7 @@
           <div class="editorial-body">
             {#if artist}<span class="badge-time" style="align-self:flex-start;">{artist}</span>{/if}
             <h3>{a.title}</h3>
-            <p>{a.body}</p>
+            <p>{@html renderRichText(a.body)}</p>
           </div>
         </article>
       {/each}

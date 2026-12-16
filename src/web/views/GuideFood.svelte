@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { renderRichText } from "../lib/richtext.js";
   import { tick } from "svelte";
   import type { GuideEntry } from "../../shared/trip.js";
-  import { categories, groupGuide, safeInlineHtml } from "../lib/guide.js";
+  import { categories, groupGuide } from "../lib/guide.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import ImgFrame from "../components/ImgFrame.svelte";
 
@@ -38,9 +39,9 @@
           <div class="editorial-body">
             {#if f.category}<span class="badge-tag" style="align-self:flex-start;">{f.category}</span>{/if}
             <h3>{f.title}</h3>
-            <p>{f.body}</p>
+            <p>{@html renderRichText(f.body)}</p>
             {#if typeof f.extra.where === "string" && f.extra.where}
-              <div class="where-box">{@html safeInlineHtml(f.extra.where)}</div>
+              <div class="where-box">{@html renderRichText(f.extra.where)}</div>
             {/if}
           </div>
         </article>

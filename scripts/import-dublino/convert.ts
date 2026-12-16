@@ -248,7 +248,34 @@ function buildGuide(data: DublinData): GuideEntry[] {
   return out;
 }
 
+/** Legacy inline HTML -> minimal markdown (**bold**, *italic*, newlines); other tags dropped, entities decoded. */
+export function htmlToMarkdown(text: string): string {
+  return text
+    .replace(/<strong>([\s\S]*?)<\/strong>/gi, "**$1**")
+    .replace(/<em>([\s\S]*?)<\/em>/gi, "*$1*")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function deepText<T>(v: T): T {
+  if (typeof v === "string") return htmlToMarkdown(v) as T;
+  if (Array.isArray(v)) return v.map(deepText) as T;
+  if (v && typeof v === "object") {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deepText(x)])) as T;
+  }
+  return v;
+}
+
 export function dublinToPlan(data: DublinData): TripPlan {
+  return deepText(buildPlan(data));
+}
+
+function buildPlan(data: DublinData): TripPlan {
   const dayKeys = [
     ["day1", "2026-12-10"],
     ["day2", "2026-12-11"],

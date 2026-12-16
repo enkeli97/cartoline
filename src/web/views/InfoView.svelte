@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { renderRichText } from "../lib/richtext.js";
   import type { Booking, TripDoc } from "../../shared/trip.js";
   import { formatBookingWhen } from "../lib/format.js";
 
@@ -31,8 +32,8 @@
       <span class={st.cls} style="align-self:flex-start;">{st.label} · {KIND_LABEL[b.kind]}</span>
       <h3>{b.title}</h3>
       {#if when}<span class="badge-time" style="align-self:flex-start;">{when}</span>{/if}
-      {#if b.details}<p>{b.details}</p>{/if}
-      {#if b.planB}<div class="piano-b"><strong>Piano B:</strong> {b.planB}</div>{/if}
+      {#if b.details}<p>{@html renderRichText(b.details)}</p>{/if}
+      {#if b.planB}<div class="piano-b"><strong>Piano B:</strong> {@html renderRichText(b.planB)}</div>{/if}
     </div>
   </article>
 {/snippet}

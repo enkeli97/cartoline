@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { renderRichText } from "../lib/richtext.js";
   import type { GuideEntry } from "../../shared/trip.js";
   import { categories, groupGuide } from "../lib/guide.js";
 
@@ -27,7 +28,7 @@
         <div class="editorial-body">
           {#if t.category}<span class="badge-tag" style="align-self:flex-start;">{t.category}</span>{/if}
           <h3>{t.title}</h3>
-          <p>{t.body}</p>
+          <p>{@html renderRichText(t.body)}</p>
         </div>
       </article>
     {/each}

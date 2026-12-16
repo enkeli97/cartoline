@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { renderRichText } from "../lib/richtext.js";
   import type { Day, GuideEntry } from "../../shared/trip.js";
   import { groupGuide } from "../lib/guide.js";
 
@@ -31,7 +32,7 @@
       <article class="tl-card">
         {#if h.category}<div class="tl-era">{h.category}</div>{/if}
         <h3>{h.title}</h3>
-        <p>{h.body}</p>
+        <p>{@html renderRichText(h.body)}</p>
         <div class="tl-tags">
           {#each linksOf(h).filter(exists) as l (l.view + l.id)}
             <button type="button" class="jump-tag" onclick={() => onjump(l.view, l.id)}>{l.label} →</button>
@@ -48,7 +49,7 @@
   </div>
   <div class="card-grid three">
     {#each glossary as g (g.id)}
-      <article class="editorial-card"><div class="editorial-body"><h3>{g.title}</h3><p>{g.body}</p></div></article>
+      <article class="editorial-card"><div class="editorial-body"><h3>{g.title}</h3><p>{@html renderRichText(g.body)}</p></div></article>
     {/each}
   </div>
 {/if}

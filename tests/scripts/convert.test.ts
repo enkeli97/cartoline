@@ -31,6 +31,20 @@ describe("dublin conversion", () => {
     expect(d17).toMatchObject({ startTime: "20:15", endTime: null, timeLabel: "Dalle 20:15", bookingId: "gallaghers" });
   });
 
+  it("leaves no HTML tags or entities in any text and keeps bold as markdown", () => {
+    const plan = dublinToPlan(extractAppData(html));
+    const strings: string[] = [];
+    const walk = (v: unknown): void => {
+      if (typeof v === "string") strings.push(v);
+      else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+    };
+    walk(plan);
+    expect(strings.filter((t) => /<\/?[a-z][^>]*>/i.test(t) || t.includes("&amp;"))).toEqual([]);
+    expect(plan.guide.some((g) => /\*\*[^*]+\*\*/.test(String(g.extra.where ?? "")))).toBe(true);
+    expect(plan.guide.some((g) => String(g.extra.where ?? "").includes("O'Neill's Pub & Kitchen"))).toBe(true);
+  });
+
   it("extractAppData throws without the block", () => {
     expect(() => extractAppData("<html></html>")).toThrow("app-data block not found");
   });
