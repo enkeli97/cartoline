@@ -88,15 +88,19 @@ describe("revisions", () => {
     expect(count()).toBe(before);
     expect(loadPlan(db, "a")).toEqual(a);
 
-    // Fails at insert time, after the plan rows were deleted and rewritten (duplicate stop id).
-    const dup = (p: TripPlan): TripPlan =>
-      ({ ...p, title: "Mezzo", days: [{ ...p.days[0]!, stops: [stop("x"), stop("x")] }] });
-    expect(() => changePlan(db, "a", "u1", "Duplicato", dup)).toThrow();
-    expect(count()).toBe(before);
+    // Fails at the stop insert (stops.id is a global PK), after the plan rows
+    // were deleted and the day was re-inserted. Passes Zod validation.
+    createTrip(db, "u1", "Altro", plan("b"));
+    const bPlan = loadPlan(db, "b");
+    const before1 = count();
+    const clash = (p: TripPlan): TripPlan =>
+      ({ ...p, title: "Mezzo", days: [{ ...p.days[0]!, stops: [stop("b-s1")] }] });
+    expect(() => changePlan(db, "a", "u1", "Conflitto", clash)).toThrow();
+    expect(count()).toBe(before1);
     expect(loadPlan(db, "a")).toEqual(a);
+    expect(loadPlan(db, "b")).toEqual(bPlan);
 
     // Slug collision with another trip fails in the middle of the write.
-    createTrip(db, "u1", "Altro", plan("b"));
     const before2 = count();
     expect(() => changePlan(db, "a", "u1", "Slug", (p) => ({ ...p, slug: "slug-b" }))).toThrow();
     expect(count()).toBe(before2);
