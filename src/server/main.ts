@@ -1,10 +1,11 @@
 import { serve } from "@hono/node-server";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { openDb } from "./db/index.js";
 import { createWebApp } from "./http/app.js";
 import { createMcpApp } from "./mcp/http.js";
+import { projectPath } from "./paths.js";
 
-const staticDir = fileURLToPath(new URL("../../dist/web", import.meta.url));
+const staticDir = projectPath("dist", "web");
 
 function start(): void {
   const dbPath = process.env.VIAGGI_DB;
