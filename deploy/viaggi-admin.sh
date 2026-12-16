@@ -8,6 +8,23 @@ ENV_FILE=/etc/viaggi/env
 CURRENT=/opt/viaggi/current
 KEEP_PRE_DEPLOY=10
 
+# Deletes all but the newest $2 pre-deploy backups in $1. backups/ is writable by viaggi,
+# so names read from it are untrusted: listing and deleting run as viaggi (never root),
+# names travel NUL-separated, and only exact pre-deploy-<UTC>-<sha>.db files qualify.
+rotate_pre_deploy() {
+  local dir=$1 keep=$2 re f i
+  local -a files=()
+  re="^${dir}/pre-deploy-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7,40}\\.db\$"
+  # Odd names (newlines, other text) are neither counted nor deleted.
+  while IFS= read -r -d '' f; do
+    if [[ "$f" =~ $re ]]; then files+=("$f"); fi
+  done < <(sudo -u viaggi -- find "$dir" -maxdepth 1 -type f -name 'pre-deploy-*.db' -print0 | sort -zr)
+  for ((i = keep; i < ${#files[@]}; i++)); do
+    echo "rimuovo il vecchio backup ${files[i]##*/}"
+    sudo -u viaggi -- rm -f -- "${files[i]}"
+  done
+}
+
 usage() {
   cat <<'EOF'
 Uso: deploy/viaggi-admin.sh <comando> [argomenti]
@@ -93,9 +110,5 @@ sudo -u viaggi -- env -i PATH=/usr/bin:/bin NODE_ENV=production VIAGGI_DB="$DB" 
 
 # Rotation: keep the newest $KEEP_PRE_DEPLOY pre-deploy backups; never touch any other file.
 if [[ "${PRE_DEPLOY:-0}" -eq 1 ]]; then
-  mapfile -t old < <(find "$BACKUPS" -maxdepth 1 -type f -name 'pre-deploy-*.db' -printf '%f\n' | sort -r | tail -n +$((KEEP_PRE_DEPLOY + 1)))
-  for f in "${old[@]}"; do
-    echo "rimuovo il vecchio backup $f"
-    rm -f -- "${BACKUPS:?}/$f"
-  done
+  rotate_pre_deploy "$BACKUPS" "$KEEP_PRE_DEPLOY"
 fi

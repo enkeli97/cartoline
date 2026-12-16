@@ -9,11 +9,17 @@
 //    concesso solo a home-server, tramite il tag qui sotto.
 // 3. Unisci queste sezioni alla policy esistente, senza cancellare le regole che
 //    servono ai tuoi dispositivi (Plex, Pi-hole, Samba restano come oggi).
-// 4. Assegna il tag a home-server (console > Machines > home-server > Edit ACL tags,
-//    oppure sul server: sudo tailscale up --advertise-tags=tag:viaggi più le opzioni
-//    che usi già). Un dispositivo con tag non appartiene più a un utente: controlla
+// 4. Assegna il tag a home-server SOLO dalla console (Machines > home-server >
+//    Edit ACL tags). Non usare "tailscale up --advertise-tags" sul server: tailscale up
+//    reimposta tutte le opzioni non ripetute (exit node, DNS, ecc.) e può scollegare
+//    il server. Un dispositivo con tag non appartiene più a un utente: controlla
 //    eventuali regole "ssh" con autogroup:self e la scadenza della chiave.
-// 5. Usa "Preview rules" con Francesca come sorgente e salva solo se i "tests"
+// 5. DNS: se nella console (DNS > Nameservers) la tailnet usa Pi-hole su home-server,
+//    togliendo la regola "tutti verso tutto" Francesca perde il DNS e quindi internet
+//    quando è collegata. Controlla le impostazioni DNS prima di salvare. Se Pi-hole è
+//    il DNS della tailnet, aggiungi "tag:viaggi:53" alla destinazione della regola di
+//    Francesca (solo la porta DNS, nient'altro del server); altrimenti non serve.
+// 6. Usa "Preview rules" con Francesca come sorgente e salva solo se i "tests"
 //    qui sotto passano (la console li esegue a ogni salvataggio).
 // Sostituisci gli indirizzi email con i login reali.
 {

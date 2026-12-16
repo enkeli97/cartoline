@@ -6,7 +6,8 @@
 # root (tailscaled runs as root: deploy/preflight.sh reports its uid).
 # It never touches or flushes any other table.
 # The rule is reloaded at every start of viaggi through a systemd drop-in
-# (ExecStartPre=+nft -f), so it survives reboots. Dry run by default.
+# (ExecStartPre=+<nft> -f, with the path found by command -v), so it survives
+# reboots. Dry run by default.
 set -euo pipefail
 
 NFT_FILE=/etc/viaggi/loopback-guard.nft
@@ -67,7 +68,11 @@ if [[ "$(id -u)" -eq 0 && "$FROM_SUDO" -eq 0 ]]; then
   echo "Errore: eseguilo come antonio, non come root: con --apply usa sudo da solo." >&2
   exit 1
 fi
-command -v nft >/dev/null || guard "nft non trovato (pacchetto nftables): questo script non lo installa"
+NFT_BIN=$(command -v nft || true)
+if [[ -z "$NFT_BIN" ]]; then
+  guard "nft non trovato (pacchetto nftables): questo script non lo installa"
+  NFT_BIN='<percorso di nft>'
+fi
 
 # Declaring the table first makes the delete safe when it does not exist yet;
 # the whole file is applied atomically and only ever names table inet viaggi.
@@ -80,7 +85,7 @@ table inet viaggi {
   }
 }'
 DROPIN_TEXT="[Service]
-ExecStartPre=+/usr/sbin/nft -f $NFT_FILE"
+ExecStartPre=+$NFT_BIN -f $NFT_FILE"
 
 write_file() { # path mode content
   if [[ "$APPLY" -eq 1 && "$(id -u)" -eq 0 ]]; then

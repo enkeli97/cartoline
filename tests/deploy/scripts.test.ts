@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -214,6 +214,55 @@ describe("scripts", () => {
     expect(off.status).toBe(1);
     expect(off.stderr).toMatch(/home-server/);
     for (const r of [none, off]) expect(r.calls).toBe("");
+  });
+
+  it("pre-deploy rotation runs as viaggi, never passes odd names to rm and keeps the newest 10", () => {
+    const fn = /^rotate_pre_deploy\(\) \{[\s\S]*?^\}$/m.exec(read("viaggi-admin.sh"))?.[0];
+    expect(fn).toBeDefined();
+    expect(fn).not.toMatch(/^\s*rm\b/m); // every rm goes through sudo -u viaggi
+
+    const root = mkdtempSync(join(tmpdir(), "viaggi-rot-"));
+    try {
+      const dir = join(root, "backups");
+      const bin = join(root, "bin");
+      mkdirSync(dir);
+      mkdirSync(bin);
+      const sudoLog = join(root, "sudo.log");
+      const rmLog = join(root, "rm.log");
+      // sudo stub: records the target user, then runs the command; rm stub: records its arguments NUL-separated.
+      writeFileSync(join(bin, "sudo"), `#!/bin/sh\necho "$2" >> "${sudoLog}"\n[ "$1" = -u ] && shift 2\n[ "$1" = -- ] && shift\nexec "$@"\n`);
+      writeFileSync(join(bin, "rm"), `#!/bin/sh\nfor a in "$@"; do printf '%s\\0' "$a" >> "${rmLog}"; done\nexec /bin/rm "$@"\n`);
+      chmodSync(join(bin, "sudo"), 0o755);
+      chmodSync(join(bin, "rm"), 0o755);
+
+      const valid = Array.from({ length: 12 }, (_, i) => `pre-deploy-202601${String(i + 10).padStart(2, "0")}T120000Z-abcdef1.db`);
+      const odd = [
+        // Names cannot hold "/", but newlines used to split them into "..", other names, etc.
+        "pre-deploy-x\n..\nsudoers\n.db",
+        "pre-deploy-20260111T120000Z-abcdef1.db\nevil.db",
+        "pre-deploy-zzzz.db",
+        "pre-deploy-99999999T999999Z-NOTHEX.db",
+        "pre-prune-2026-01-01.db",
+        "manuale-20260101T000000Z.db",
+      ];
+      for (const f of [...valid, ...odd]) writeFileSync(join(dir, f), "x");
+
+      const r = spawnSync("bash", ["-c", `${fn}\nrotate_pre_deploy "$1" 10`, "rotate", dir], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      });
+      expect(r.stderr).toBe("");
+      expect(r.status).toBe(0);
+      const left = readdirSync(dir);
+      // The two oldest valid backups are gone, everything else stays.
+      expect(left.sort()).toEqual([...valid.slice(2), ...odd].sort());
+      const rmArgs = readFileSync(rmLog, "utf8").split("\0").filter(Boolean);
+      expect(rmArgs).toEqual(["-f", "--", join(dir, valid[1]!), "-f", "--", join(dir, valid[0]!)]);
+      // find and rm both ran through sudo -u viaggi.
+      expect(readFileSync(sudoLog, "utf8").trim().split("\n")).toEqual(["viaggi", "viaggi", "viaggi"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("tailscale-check.mjs accepts only our ports and funnel on :443", () => {

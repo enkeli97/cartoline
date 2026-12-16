@@ -39,7 +39,7 @@ Repo `enkeli97/Webapp-viaggi` (private). Every `gh` call uses the personal accou
 
 - `trip-content-writer` — drafts trip content in the Dublin house style as validated TripPlan JSON.
 - `ui-builder` — Svelte PWA screens in the original editorial style, per-trip themes.
-- `homeserver-ops` — runs commands on the home server over Tailscale; read-only unless the user approves.
+- `homeserver-ops` — read-only checks on the home server over Tailscale (preflight, status, logs), after Antonio approves; changes are `deploy/` scripts Antonio runs.
 - `security-reviewer` — read-only review of anything touching the public surface (OAuth, MCP, ports, funnel, deploy).
 - `reviewer` — independent read-only review of a diff or an area (spec, correctness, YAGNI, conventions, tests, context files); used for task reviews and before merging a PR.
 - `data-migration-reviewer` — read-only review of schema/migration changes; keeps old revision snapshots restorable.

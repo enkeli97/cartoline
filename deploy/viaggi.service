@@ -50,6 +50,7 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 # Shared box: other services (media server first) keep priority.
 MemoryMax=512M

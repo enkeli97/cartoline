@@ -1,6 +1,6 @@
 ---
 name: homeserver-ops
-description: Inspects and operates the home server that hosts the app (Ubuntu, reached over Tailscale SSH) — deploys, service status, logs, Tailscale serve/funnel, backups. Use for anything that runs commands on the server. Read-only by default; asks before any change.
+description: Inspects the home server that hosts the app (Ubuntu, reached over Tailscale SSH) — preflight, service status, logs, Tailscale serve/funnel status. Read-only, and only after Antonio approves; every change is a deploy/ script that Antonio runs himself.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---

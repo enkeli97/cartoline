@@ -83,11 +83,22 @@ esac
 
 section "Condivisioni di rete (sola lettura)"
 if command -v testparm >/dev/null; then
-  shares=$(testparm -s 2>/dev/null | awk '/^\[/ { name = $0 } /^[[:space:]]*path[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); print name " " $0 }' || true)
+  # testparm -s prints "[share name]" headers and "\tkey = value" lines; names may contain spaces.
+  # Output: "<share>\t<key>\t<value>" for path, force user and admin users.
+  shares=$(testparm -s 2>/dev/null | awk -F' = ' '
+    /^\[.*\]$/ { name = substr($0, 2, length($0) - 2); next }
+    NF >= 2 {
+      key = $1; sub(/^[[:space:]]+/, "", key); sub(/[[:space:]]+$/, "", key)
+      val = substr($0, index($0, " = ") + 3)
+      if (key == "path" || key == "force user" || key == "admin users") print name "\t" key "\t" val
+    }' || true)
   found=0
-  while read -r name path; do
-    [[ -n "${path:-}" ]] || continue
-    if covers_data "$path"; then warn "condivisione Samba $name ($path) include $DATA"; found=1; fi
+  while IFS=$'\t' read -r name key value; do
+    [[ -n "${value:-}" ]] || continue
+    case "$key" in
+      path) if covers_data "$value"; then warn "condivisione Samba [$name] ($value) include $DATA"; found=1; fi ;;
+      *) warn "condivisione Samba [$name]: $key = $value (accesso con altri privilegi, verifica)" ;;
+    esac
   done <<<"$shares"
   [[ "$found" -eq 1 ]] || ok "nessuna condivisione Samba include $DATA"
 else

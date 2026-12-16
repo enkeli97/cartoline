@@ -88,7 +88,10 @@ case "$ACTION" in
     run sudo tailscale serve --bg --https=8443 http://127.0.0.1:3000
     run sudo tailscale funnel --bg --https=443 http://127.0.0.1:3001
     if [[ "$APPLY" -eq 1 ]]; then
-      check_serve post
+      if ! check_serve post; then
+        echo "La configurazione pubblicata non è quella attesa. Per annullarla: deploy/tailscale.sh off --apply" >&2
+        exit 1
+      fi
     else
       echo "[dry-run] controllo dopo: serve status --json con tailscale-check.mjs post"
     fi
