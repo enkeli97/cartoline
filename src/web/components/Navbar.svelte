@@ -7,9 +7,7 @@
     days,
     guide,
     active,
-    menuOpen,
     onselect,
-    onmenu,
     onhome,
   }: {
     brand: string;
@@ -17,9 +15,7 @@
     days: Item[];
     guide: Item[];
     active: string;
-    menuOpen: boolean;
     onselect: (id: string) => void;
-    onmenu: () => void;
     onhome: () => void;
   } = $props();
   let ddOpen = $state(false);
@@ -58,10 +54,5 @@
         <button type="button" class="nav-link" class:active={g.id === active} onclick={() => onselect(g.id)}>{g.label}</button>
       {/each}
     </nav>
-
-    <button type="button" class="menu-btn" class:open={menuOpen} aria-label={menuOpen ? "Chiudi menu" : "Apri menu"} aria-expanded={menuOpen} onclick={onmenu}>
-      <span class="hamburger"><span></span><span></span><span></span></span>
-      <span>Menu</span>
-    </button>
   </div>
 </header>
