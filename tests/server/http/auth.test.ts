@@ -60,6 +60,18 @@ describe("http auth", () => {
     expect(await res.json()).toEqual({ id: "antonio", name: "Antonio" });
   });
 
+  it("dev user refused with x-forwarded-for", async () => {
+    const app = createWebApp(fresh(), { env: { VIAGGI_DEV_USER: "antonio" } });
+    expect((await app.request("/api/me", { headers: { "X-Forwarded-For": "1.2.3.4" } })).status).toBe(401);
+  });
+
+  it("config drives the dev user", async () => {
+    const dev = createWebApp(fresh(), { config: { nodeEnv: "development", devUser: "antonio" } });
+    expect((await dev.request("/api/me")).status).toBe(200);
+    const prod = createWebApp(fresh(), { config: { nodeEnv: "production", devUser: "antonio" } });
+    expect((await prod.request("/api/me")).status).toBe(401);
+  });
+
   it("dev user ignored in production", async () => {
     const app = createWebApp(fresh(), { env: { NODE_ENV: "production", VIAGGI_DEV_USER: "antonio" } });
     const res = await app.request("/api/me");

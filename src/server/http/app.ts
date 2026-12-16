@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Config } from "../config.js";
 import { ZodError } from "zod";
 import type { Db } from "../db/index.js";
 import { BadRequestError, ConflictError, NotFoundError, UnsupportedMediaTypeError } from "../errors.js";
@@ -7,10 +8,17 @@ import { apiRoutes } from "./api.js";
 import { mountStatic } from "./static.js";
 import { tailscaleAuth, type AppEnv, type AuthEnv } from "./auth.js";
 
-export type WebAppOptions = { staticDir?: string; env?: AuthEnv };
+export type WebAppOptions = {
+  staticDir?: string;
+  /** Loaded configuration: the single source of truth in production. */
+  config?: Pick<Config, "nodeEnv" | "devUser">;
+  /** Test override; ignored when `config` is given. Without either, no dev user. */
+  env?: AuthEnv;
+};
 
 export function createWebApp(db: Db, opts: WebAppOptions = {}): Hono<AppEnv> {
-  const env = () => opts.env ?? { NODE_ENV: process.env.NODE_ENV, VIAGGI_DEV_USER: process.env.VIAGGI_DEV_USER };
+  const env = (): AuthEnv =>
+    opts.config ? { NODE_ENV: opts.config.nodeEnv, VIAGGI_DEV_USER: opts.config.devUser } : opts.env ?? {};
   const app = new Hono<AppEnv>();
 
   app.get("/health", (c) => c.json({ ok: true }));

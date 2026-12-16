@@ -79,7 +79,9 @@ Per lavorare sull'interfaccia con il ricaricamento automatico: `npm run dev:serv
 | `API_PORT` | porta del server a cui Vite inoltra `/api` in sviluppo, default 3000 |
 | `VIAGGI_DEV_USER` | utente usato dalla web app senza Tailscale, solo fuori produzione |
 | `VIAGGI_MCP_DEV_USER` | utente del server MCP senza login, solo fuori produzione e solo per richieste da 127.0.0.1 |
-| `NODE_ENV` | `production` sul server di casa: disattiva entrambi gli utenti di prova |
+| `VIAGGI_PUBLIC_URL` | indirizzo pubblico del server MCP (`https://...`, senza percorso né `/` finale); obbligatoria in produzione, opzionale altrove |
+| `VIAGGI_OAUTH_REDIRECTS` | indirizzi di ritorno OAuth consentiti, separati da virgola; default `https://claude.ai/api/mcp/auth_callback`; in produzione solo https con nome di dominio |
+| `NODE_ENV` | `production` sul server di casa: disattiva entrambi gli utenti di prova. Accetta solo `production`, `development` o `test`: qualsiasi altro valore impedisce l'avvio |
 
 In produzione `VIAGGI_DEV_USER` e `VIAGGI_MCP_DEV_USER` non si impostano mai.
 

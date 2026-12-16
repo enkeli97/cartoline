@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { pathToFileURL } from "node:url";
+import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDb } from "./db/index.js";
 import { createWebApp } from "./http/app.js";
 import { createMcpApp } from "./mcp/http.js";
@@ -8,23 +9,25 @@ import { projectPath } from "./paths.js";
 const staticDir = projectPath("dist", "web");
 
 function start(): void {
-  const dbPath = process.env.VIAGGI_DB;
-  if (!dbPath) {
-    console.error("Errore: indica il database con la variabile VIAGGI_DB.");
+  let config: Config;
+  try {
+    config = loadConfig(process.env);
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    console.error(`Errore di configurazione: ${err.message}`);
     process.exit(1);
   }
-  const port = Number(process.env.PORT ?? 3000);
-  const mcpPort = Number(process.env.MCP_PORT ?? 3001);
-  const db = openDb(dbPath);
+  const db = openDb(config.dbPath);
 
-  const app = createWebApp(db, { staticDir });
-  serve({ fetch: app.fetch, hostname: "127.0.0.1", port });
-  console.log(`Viaggi in ascolto su http://127.0.0.1:${port}`);
+  const app = createWebApp(db, { staticDir, config });
+  serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
+  console.log(`Viaggi in ascolto su http://127.0.0.1:${config.port}`);
 
-  // Public surface (Funnel in Plan 4): only /mcp. Plan 4 adds the tailnet host name to allowedHosts.
-  const mcp = createMcpApp(db, { allowedHosts: [`127.0.0.1:${mcpPort}`, `localhost:${mcpPort}`] });
-  serve({ fetch: mcp.fetch, hostname: "127.0.0.1", port: mcpPort });
-  console.log(`MCP in ascolto su http://127.0.0.1:${mcpPort}/mcp`);
+  // Public surface (Funnel): only /mcp for now.
+  const mcp = createMcpApp(db, { config });
+  serve({ fetch: mcp.fetch, hostname: "127.0.0.1", port: config.mcpPort });
+  console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);
+  if (config.publicUrl) console.log(`Indirizzo pubblico: ${config.publicUrl}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) start();
