@@ -13,6 +13,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - `npm run build:all` builds the web app (vite, into `dist/web`) and the server (tsc, into `dist/node`).
 - `npm start` runs the compiled server; it needs `npm run build:all` first.
 - `npm run db:backup -- --db <path> --out <file>` writes an online backup of the database (never overwrites).
+- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `viaggi-admin.sh` on the server; `deploy.sh` (and `--rollback`) from the Mac.
 
 ## Rules
 
@@ -38,11 +39,11 @@ Repo `enkeli97/Webapp-viaggi` (private). Every `gh` call uses the personal accou
 
 - `trip-content-writer` — drafts trip content in the Dublin house style as validated TripPlan JSON.
 - `ui-builder` — Svelte PWA screens in the original editorial style, per-trip themes.
-- `homeserver-ops` — runs commands on the home server over Tailscale; read-only unless the user approves.
+- `homeserver-ops` — read-only checks on the home server over Tailscale (preflight, status, logs), after Antonio approves; changes are `deploy/` scripts Antonio runs.
 - `security-reviewer` — read-only review of anything touching the public surface (OAuth, MCP, ports, funnel, deploy).
 - `reviewer` — independent read-only review of a diff or an area (spec, correctness, YAGNI, conventions, tests, context files); used for task reviews and before merging a PR.
 - `data-migration-reviewer` — read-only review of schema/migration changes; keeps old revision snapshots restorable.
 
 ## Home server
 
-Tailscale name `home-server`, SSH as `antonio` (`ssh antonio@home-server`). Shared with Plex, Pi-hole, qBittorrent, Samba: never touch those services. Use the `homeserver-ops` agent for anything that runs there.
+Tailscale name `home-server`, SSH as `antonio` (`ssh antonio@home-server`). Shared with Plex, Pi-hole, qBittorrent, Samba, vsftpd and a Java app (ports 9665/9666/33473): never touch those services. Use the `homeserver-ops` agent for anything that runs there.

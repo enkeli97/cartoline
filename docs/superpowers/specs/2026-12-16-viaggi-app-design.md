@@ -155,22 +155,22 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 ## 9. Security
 
 - Public surface = `:3001` only: MCP + OAuth endpoints. The web app and JSON API are never on Funnel.
-- OAuth 2.1 authorization server implemented in-process with the MCP SDK's auth helpers: authorization code + PKCE, dynamic client registration (Claude supports DCR), short-lived access tokens (1 h) and rotating refresh tokens stored hashed in SQLite.
+- OAuth 2.1 authorization server implemented in-process as Hono routes that reuse the MCP SDK's auth Zod schemas (the SDK's own auth handlers need Express): authorization code + PKCE, dynamic client registration (Claude supports DCR), short-lived access tokens (1 h) and rotating refresh tokens stored hashed in SQLite.
 - The OAuth login page accepts only the two users: username + password (hashed with Node's built-in `scrypt`), rate-limited (5 attempts / 15 min / IP, then lockout), served only over Funnel HTTPS. Each user connects their own Claude account once and logs in with their own credentials, so MCP writes are attributed to `llm:<user>`.
 - Allowed OAuth redirect URIs: Claude's callback URLs only (configurable list), so a stolen client registration cannot redirect elsewhere.
 - Every MCP input validated by Zod; no raw SQL from inputs; request body limit 1 MB.
 - MCP limits per OAuth grant: 120 requests/min (HTTP 429), and 20 writes/min and 200 writes/hour (the write tool answers `isError` in Italian and writes nothing). An MCP write is also refused when the trip already has 2000 revisions or 200 MB of snapshots; the web app is not limited (`src/server/mcp/throttle.ts`).
 - Logging: no request logger. Only `logError` (the error itself) and `securityLog(event, fields)` with an allowlist of fields: `event`, `userId`, `clientId`, `ip`, `reason`, `suppressed` (count). Per-request refusals are written at most once a minute per reason (and IP), with the dropped lines counted in `suppressed`.
-- Admin CLI (`npm run user:set-password`) on the server to set or reset passwords; no sign-up flow exists.
-- The service runs as an unprivileged system user; only that user can read the DB file.
+- Admin CLI (`scripts/user-set-password.ts`, on the server through `deploy/viaggi-admin.sh set-password`) to set or reset passwords. It reads the password from the terminal without echo (or from stdin with `--stdin`, refused by the server wrapper), never from argv; no sign-up flow exists.
+- The service runs as the system user `viaggi` (no shell, no home) under a sandboxed systemd unit (`ProtectSystem=strict`, only the data dir writable, `UMask=0077`); only that user can read the DB file.
 
 ## 10. Operations
 
-- Process: systemd unit `viaggi.service` (restart on failure), `NODE_ENV=production`, env file at `/etc/viaggi/env`.
-- Deploy: from the Mac, `npm run deploy` = `ssh` over Tailscale → `git pull` → `npm ci` → `npm run build` → `drizzle-kit migrate` → `systemctl restart viaggi`. Builds on the N3050 are slow (minutes) but rare.
-- Tailscale: `tailscale serve --bg --https=8443 http://127.0.0.1:3000` and `tailscale funnel --bg --https=443 http://127.0.0.1:3001`. Both commands live in `deploy/tailscale.sh`.
+- Process: systemd unit `deploy/viaggi.service` (restart on failure), `NODE_ENV=production` pinned in the unit and in the env file `/etc/viaggi/env` (root:viaggi 640, template `deploy/env.example`). Server setup is `deploy/setup-server.sh` and Node 24 comes from NodeSource (`deploy/install-node.sh`); both are dry runs unless Antonio passes `--apply`. `deploy/preflight.sh` is the read-only check.
+- Deploy: from the Mac, `deploy/deploy.sh --apply` tests and builds on the Mac (`npm test`, `npm run typecheck`, `npm run build:all`), `rsync`s a release (`dist/`, `drizzle/`, `legacy/`, `package.json`, `package-lock.json`, two server scripts) to `/opt/viaggi/releases/<sha>`, runs `npm ci --omit=dev` and `deploy/verify-runtime.sh` there, then in one `ssh -t` session backs up the DB, points `/opt/viaggi/current` at the release and restarts `viaggi`, and finally checks `/health` on `:8443`. No `git pull`, build or `drizzle-kit` on the server: migrations run at startup in `openDb`. The last 3 releases are kept; `deploy/deploy.sh --rollback --apply` points `current` back to the previous one.
+- Tailscale: `tailscale serve --bg --https=8443 http://127.0.0.1:3000` and `tailscale funnel --bg --https=443 http://127.0.0.1:3001`. Both commands live in `deploy/tailscale.sh`, which refuses to start if 443 or 8443 already point elsewhere and leaves every other port alone. The policy snippet (`funnel` only for home-server, Francesca only to `home-server:8443`) is `deploy/tailscale-acl.example.hujson`.
 - Data at `/media/hdd-data/viaggi/viaggi.db` (WAL mode).
-- Backup: nightly systemd timer runs `sqlite3 .backup` to `/media/hdd-data/viaggi/backups/` (keep 30) and a weekly offsite copy (target: section 13). The DB is a few MB at most.
+- Backup: online backups (`scripts/db-backup.ts`, never overwrites) to `/media/hdd-data/viaggi/backups/` before every deploy (`pre-deploy-<time>-<sha>.db`) and before pruning (`pre-prune-<date>.db`). `deploy/deploy.sh` keeps the newest 10 `pre-deploy-*.db`. A nightly timer and the weekly offsite copy (target: section 13) are not built yet: #28 (Plan 5), `docs/known-issues.md`. The DB is a few MB at most.
 - Health: `GET /health` on `:3000`; the Mac's Claude Code can hit it over Tailscale.
 
 ## 11. Repository and VS Code workspace
@@ -187,8 +187,9 @@ appViaggi/
   src/shared/             Zod schemas, TripDoc types
   src/server/             db (Drizzle schema, migrations), api, mcp, oauth, revisions
   src/web/                Svelte PWA
-  scripts/                import-dublino.ts, user-set-password.ts
-  deploy/                 viaggi.service, backup timer, tailscale.sh, deploy.sh
+  scripts/                import-dublino/, user-set-password.ts, user-set-login.ts, oauth-revoke.ts, db-backup.ts
+  deploy/                 viaggi.service, env.example, preflight.sh, install-node.sh, setup-server.sh,
+                          tailscale.sh, deploy.sh, verify-runtime.sh, viaggi-admin.sh, tailscale-acl.example.hujson
   tests/
 ```
 
