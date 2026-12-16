@@ -10,6 +10,9 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 
 - `npm test` runs the test suite (Vitest).
 - `npm run typecheck` runs `tsc --noEmit`.
+- `npm run build:all` builds the web app (vite, into `dist/web`) and the server (tsc, into `dist/node`).
+- `npm start` runs the compiled server; it needs `npm run build:all` first.
+- `npm run db:backup -- --db <path> --out <file>` writes an online backup of the database (never overwrites).
 
 ## Rules
 
