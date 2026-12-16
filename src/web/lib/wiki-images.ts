@@ -22,7 +22,8 @@ type WikiData = {
 async function getJson(url: string): Promise<WikiData | null> {
   try {
     return (await (await fetch(url)).json()) as WikiData;
-  } catch {
+  } catch (e) {
+    console.error("wiki-images: lookup failed", e);
     return null;
   }
 }

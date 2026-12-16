@@ -248,25 +248,46 @@ function buildGuide(data: DublinData): GuideEntry[] {
   return out;
 }
 
-/** Legacy inline HTML -> minimal markdown (**bold**, *italic*, newlines); other tags dropped, entities decoded. */
-export function htmlToMarkdown(text: string): string {
+const NAMED: Record<string, string> = {
+  nbsp: " ", rsquo: "\u2019", lsquo: "\u2018", ldquo: "\u201C", rdquo: "\u201D",
+  hellip: "\u2026", ndash: "\u2013", mdash: "\u2014", quot: '"', lt: "<", gt: ">",
+};
+
+function decodeEntities(text: string): string {
   return text
-    .replace(/<strong>([\s\S]*?)<\/strong>/gi, "**$1**")
-    .replace(/<em>([\s\S]*?)<\/em>/gi, "*$1*")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (m, h: string) => safeChar(parseInt(h, 16), m))
+    .replace(/&#(\d+);/g, (m, d: string) => safeChar(parseInt(d, 10), m))
+    .replace(/&([a-z]+);/gi, (m, n: string) => NAMED[n.toLowerCase()] ?? m)
     .replace(/&amp;/g, "&");
 }
+const safeChar = (cp: number, fallback: string) => (cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : fallback);
 
-function deepText<T>(v: T): T {
-  if (typeof v === "string") return htmlToMarkdown(v) as T;
-  if (Array.isArray(v)) return v.map(deepText) as T;
+const TAG = /<\/?[a-z][^>]*>/gi;
+
+/** Legacy inline HTML -> minimal markdown (**bold**, *italic*, newlines); other tags dropped, entities decoded. */
+export function htmlToMarkdown(text: string): string {
+  return decodeEntities(
+    text
+      .replace(/<strong>([\s\S]*?)<\/strong>/gi, "**$1**")
+      .replace(/<em>([\s\S]*?)<\/em>/gi, "*$1*")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(TAG, ""),
+  );
+}
+
+/** Legacy HTML -> plain text: all tags dropped, no markers, entities decoded. */
+export function htmlToPlain(text: string): string {
+  return decodeEntities(text.replace(/<br\s*\/?>/gi, " ").replace(TAG, ""));
+}
+
+// Fields rendered through renderRichText in the web app; every other string is plain text.
+const RICH_KEYS = new Set(["body", "where", "details", "planB", "intro", "summary", "history", "observe", "curiosity", "tips"]);
+
+function deepText<T>(v: T, rich = false): T {
+  if (typeof v === "string") return (rich ? htmlToMarkdown(v) : htmlToPlain(v)) as T;
+  if (Array.isArray(v)) return v.map((x) => deepText(x, rich)) as T;
   if (v && typeof v === "object") {
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deepText(x)])) as T;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deepText(x, RICH_KEYS.has(k))])) as T;
   }
   return v;
 }

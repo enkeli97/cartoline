@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TripPlan } from "../../src/shared/trip.js";
-import { dublinToPlan, extractAppData, parseTimeRange } from "../../scripts/import-dublino/convert.js";
+import { dublinToPlan, extractAppData, htmlToMarkdown, htmlToPlain, parseTimeRange } from "../../scripts/import-dublino/convert.js";
 
 describe("parseTimeRange", () => {
   it("parseTimeRange variants", () => {
@@ -40,9 +40,27 @@ describe("dublin conversion", () => {
       else if (v && typeof v === "object") Object.values(v).forEach(walk);
     };
     walk(plan);
-    expect(strings.filter((t) => /<\/?[a-z][^>]*>/i.test(t) || t.includes("&amp;"))).toEqual([]);
+    expect(strings.filter((t) => /<\/?[a-z][^>]*>/i.test(t) || /&[a-z#0-9]+;/i.test(t))).toEqual([]);
     expect(plan.guide.some((g) => /\*\*[^*]+\*\*/.test(String(g.extra.where ?? "")))).toBe(true);
     expect(plan.guide.some((g) => String(g.extra.where ?? "").includes("O'Neill's Pub & Kitchen"))).toBe(true);
+  });
+
+  it("keeps the converted plan valid and plain-text fields free of markers", () => {
+    const plan = dublinToPlan(extractAppData(html));
+    expect(() => TripPlan.parse(plan)).not.toThrow();
+    const plain = [
+      plan.title,
+      ...plan.days.flatMap((d) => [d.title, d.kicker, ...d.stops.map((s) => s.title)]),
+      ...plan.bookings.map((b) => b.title),
+      ...plan.guide.map((g) => g.title),
+    ];
+    expect(plain.filter((t) => t.includes("*"))).toEqual([]);
+  });
+
+  it("htmlToPlain/htmlToMarkdown handle markers, entities and stray <", () => {
+    expect(htmlToPlain("<strong>A</strong> &amp; B&nbsp;&#8217;&#x2019;&hellip;")).toBe("A & B \u2019\u2019\u2026");
+    expect(htmlToMarkdown("<strong>A</strong> <em>b</em><br>c &lt;5")).toBe("**A** *b*\nc <5");
+    expect(htmlToMarkdown("a <5 min")).toBe("a <5 min");
   });
 
   it("extractAppData throws without the block", () => {

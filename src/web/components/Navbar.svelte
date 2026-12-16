@@ -56,9 +56,9 @@
       {/each}
     </nav>
 
-    <button type="button" class="menu-btn" class:open={menuOpen} aria-label="Apri menù" onclick={onmenu}>
+    <button type="button" class="menu-btn" class:open={menuOpen} aria-label="Apri menu" onclick={onmenu}>
       <span class="hamburger"><span></span><span></span><span></span></span>
-      <span>Menù</span>
+      <span>Menu</span>
     </button>
   </div>
 </header>

@@ -25,10 +25,10 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="drawer-backdrop" class:open onclick={onclose}></div>
-<aside class="drawer" class:open aria-label="Menù laterale" aria-hidden={!open}>
+<aside class="drawer" class:open aria-label="Menu laterale" aria-hidden={!open} inert={!open}>
   <div class="drawer-header">
     <span class="drawer-title">{title}</span>
-    <button type="button" class="icon-close" aria-label="Chiudi menù" onclick={onclose}>✕</button>
+    <button type="button" class="icon-close" aria-label="Chiudi menu" onclick={onclose}>✕</button>
   </div>
   <div class="drawer-body">
     {#each groups as g (g.label)}
