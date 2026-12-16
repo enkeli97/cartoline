@@ -1,0 +1,42 @@
+# Installed by deploy/setup-server.sh as /etc/systemd/system/viaggi.service.
+[Unit]
+Description=Viaggi (web app e server MCP)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=viaggi
+Group=viaggi
+EnvironmentFile=/etc/viaggi/env
+WorkingDirectory=/opt/viaggi/current
+ExecStart=/usr/bin/node dist/node/src/server/main.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+# Data: /var/lib/viaggi (database and pre-deploy backups), owned by viaggi, mode 700.
+StateDirectory=viaggi
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/viaggi
+
+# Sandbox. No MemoryDenyWriteExecute: V8's JIT needs writable executable memory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+# Shared host: a leak must not starve the other services, which keep CPU priority.
+MemoryMax=512M
+CPUWeight=50
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

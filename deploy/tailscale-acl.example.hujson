@@ -1,0 +1,27 @@
+// Esempio di regole per la policy della tailnet (console Tailscale → Access controls).
+// Da unire a mano alla policy esistente, senza sostituirla. Prima di salvare,
+// controlla la sintassi con l'anteprima della console e la documentazione:
+//   https://tailscale.com/kb/1223/funnel  ·  https://tailscale.com/kb/1337/policy-syntax
+{
+  // Il nome usato nelle regole qui sotto. 100.85.112.84 è l'indirizzo Tailscale di home-server.
+  "hosts": {
+    "home-server": "100.85.112.84",
+  },
+
+  // Funnel solo per home-server (Decision 11). nodeAttrs accetta utenti, gruppi e tag,
+  // non nomi di host: serve un tag sul nodo. Assegnare un tag cambia il proprietario
+  // del nodo in Tailscale: verificalo prima di applicarlo.
+  "tagOwners": {
+    "tag:viaggi": ["autogroup:admin"],
+  },
+  "nodeAttrs": [
+    {"target": ["tag:viaggi"], "attr": ["funnel"]},
+  ],
+
+  // Francesca raggiunge solo il web app di Viaggi (Decision 9). Sostituisci l'indirizzo
+  // con il suo login Tailscale. Se la policy ha ancora la regola predefinita che apre
+  // tutto a tutti, questa regola da sola non basta: va ristretta anche quella.
+  "acls": [
+    {"action": "accept", "src": ["FRANCESCA_LOGIN"], "dst": ["home-server:8443"]},
+  ],
+}

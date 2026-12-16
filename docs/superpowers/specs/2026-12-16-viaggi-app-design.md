@@ -155,20 +155,20 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 ## 9. Security
 
 - Public surface = `:3001` only: MCP + OAuth endpoints. The web app and JSON API are never on Funnel.
-- OAuth 2.1 authorization server implemented in-process with the MCP SDK's auth helpers: authorization code + PKCE, dynamic client registration (Claude supports DCR), short-lived access tokens (1 h) and rotating refresh tokens stored hashed in SQLite.
+- OAuth 2.1 authorization server implemented in-process as Hono routes that reuse the MCP SDK's auth Zod schemas (the SDK's own handlers need Express): authorization code + PKCE, dynamic client registration (Claude supports DCR), short-lived access tokens (1 h) and rotating refresh tokens stored hashed in SQLite.
 - The OAuth login page accepts only the two users: username + password (hashed with Node's built-in `scrypt`), rate-limited (5 attempts / 15 min / IP, then lockout), served only over Funnel HTTPS. Each user connects their own Claude account once and logs in with their own credentials, so MCP writes are attributed to `llm:<user>`.
 - Allowed OAuth redirect URIs: Claude's callback URLs only (configurable list), so a stolen client registration cannot redirect elsewhere.
 - Every MCP input validated by Zod; no raw SQL from inputs; request body limit 1 MB.
-- Admin CLI (`npm run user:set-password`) on the server to set or reset passwords; no sign-up flow exists.
+- Admin CLI (`npm run user:set-password`, on the server `sudo bash deploy/viaggi-admin.sh set-password`) to set or reset passwords; it reads the password from the terminal without echo, or from stdin, never from argv. No sign-up flow exists.
 - The service runs as an unprivileged system user; only that user can read the DB file.
 
 ## 10. Operations
 
-- Process: systemd unit `viaggi.service` (restart on failure), `NODE_ENV=production`, env file at `/etc/viaggi/env`.
-- Deploy: from the Mac, `npm run deploy` = `ssh` over Tailscale → `git pull` → `npm ci` → `npm run build` → `drizzle-kit migrate` → `systemctl restart viaggi`. Builds on the N3050 are slow (minutes) but rare.
+- Process: systemd unit `viaggi.service` (restart on failure, user `viaggi`, `MemoryMax=512M`, `CPUWeight=50`), `NODE_ENV=production`, env file at `/etc/viaggi/env`. No Docker: it would add a daemon and RAM on a shared 3.7 GiB host for no gain over systemd's own limits.
+- Deploy (`deploy/deploy.sh`, from the Mac): tests and build run on the Mac; the release is copied with `rsync` to `/opt/viaggi/releases/<sha>`; on the server `npm ci --omit=dev` and `deploy/verify-runtime.sh`, then a database backup, the `/opt/viaggi/current` symlink switch and `systemctl restart viaggi`. No `git pull`, build or `drizzle-kit` on the server: migrations run at startup in `openDb`. The last 3 releases are kept; `--rollback` goes back one.
 - Tailscale: `tailscale serve --bg --https=8443 http://127.0.0.1:3000` and `tailscale funnel --bg --https=443 http://127.0.0.1:3001`. Both commands live in `deploy/tailscale.sh`.
-- Data at `/media/hdd-data/viaggi/viaggi.db` (WAL mode).
-- Backup: nightly systemd timer runs `sqlite3 .backup` to `/media/hdd-data/viaggi/backups/` (keep 30) and a weekly offsite copy (target: section 13). The DB is a few MB at most.
+- Data at `/var/lib/viaggi/viaggi.db` (WAL mode), on the root disk, directory owned by `viaggi`, mode 700. Not on `/media/hdd-data`: that disk is exFAT (no unix ownership or modes, root-owned through mount options, shared with other services), and WAL is less safe there.
+- Backup: `deploy.sh` writes `/var/lib/viaggi/backups/pre-deploy-<time>.db` before each switch. Nightly backups (keep 30), a copy off the root disk and a weekly offsite copy (target: section 13) are #28. The DB is a few MB at most.
 - Health: `GET /health` on `:3000`; the Mac's Claude Code can hit it over Tailscale.
 
 ## 11. Repository and VS Code workspace
@@ -186,7 +186,7 @@ appViaggi/
   src/server/             db (Drizzle schema, migrations), api, mcp, oauth, revisions
   src/web/                Svelte PWA
   scripts/                import-dublino.ts, user-set-password.ts
-  deploy/                 viaggi.service, backup timer, tailscale.sh, deploy.sh
+  deploy/                 viaggi.service, env.example, preflight/install-node/setup-server/tailscale/deploy scripts, viaggi-admin.sh
   tests/
 ```
 

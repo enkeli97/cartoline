@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Runs on the Mac. Tests and builds the current commit, copies a release to
+# home-server with rsync, installs production dependencies there, verifies the
+# runtime, backs up the database, switches /opt/viaggi/current and restarts the
+# service. Never runs git pull, a build or drizzle-kit on the server.
+# Dry run by default; --apply executes. --rollback goes back to the previous release.
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+
+usage() {
+  cat <<'HELP'
+Uso: bash deploy/deploy.sh [--apply] [--rollback] [--host utente@server]
+
+Dal Mac: esegue test e typecheck, compila, copia la release su home-server con
+rsync, installa le dipendenze di produzione, verifica il runtime, fa il backup
+del database, attiva la nuova release e riavvia il servizio. Tiene le ultime 3
+release. Senza --apply mostra soltanto i comandi.
+
+  --rollback  torna alla release precedente e riavvia. Attenzione: le migrazioni
+              del database non si annullano; dopo una migrazione serve il backup.
+  --host      server SSH (predefinito: antonio@home-server)
+
+La password di sudo sul server viene chiesta nel terminale.
+HELP
+}
+
+host=antonio@home-server
+rollback=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --apply) APPLY=1 ;;
+    --rollback) rollback=1 ;;
+    --host) host="${2:-}"; shift ;;
+    --help) usage; exit 0 ;;
+    *) usage; exit 1 ;;
+  esac
+  shift
+done
+[[ -n "$host" ]] || die "indica il server con --host."
+
+health_check="for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://127.0.0.1:3000/health && exit 0; sleep 2; done; echo 'Il servizio non risponde.' >&2; exit 1"
+
+if [[ "$rollback" == 1 ]]; then
+  # The release before the active one, by modification time (newest first).
+  switch_back="set -e; cd $RELEASES_DIR; cur=\$(basename \"\$(readlink -f $CURRENT_LINK)\"); prev=\$(ls -1t | awk -v c=\"\$cur\" 'f {print; exit} \$0 == c {f = 1}'); [ -n \"\$prev\" ] || { echo 'Nessuna release precedente.' >&2; exit 1; }; echo \"Torno a \$prev\"; ln -sfn $RELEASES_DIR/\$prev $CURRENT_LINK; sudo systemctl restart viaggi.service"
+  run ssh -t "$host" "$switch_back"
+  run ssh "$host" "$health_check"
+  exit 0
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+if [[ -n "$(git status --porcelain)" ]]; then
+  [[ "$APPLY" == 1 ]] && die "ci sono modifiche non salvate: il deploy parte solo da un commit pulito."
+  info "Attenzione: ci sono modifiche non salvate (con --apply il deploy si ferma)."
+fi
+sha=$(git rev-parse --short=12 HEAD)
+release="$RELEASES_DIR/$sha"
+info "Release $sha verso $host:$release"
+
+run npm test
+run npm run typecheck
+run npm run build:all
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+run mkdir -p "$stage/deploy"
+run cp -R dist drizzle legacy package.json package-lock.json "$stage/"
+run cp deploy/lib.sh deploy/verify-runtime.sh deploy/viaggi-admin.sh "$stage/deploy/"
+run rsync -a --delete "$stage/" "$host:$release/"
+
+run ssh "$host" "set -e; cd $release; npm ci --omit=dev --no-audit --no-fund; bash deploy/verify-runtime.sh"
+
+# Backup (only if a database exists), switch, restart: sudo asks for the password here.
+switch="set -e; if sudo test -f $DATA_DIR/viaggi.db; then sudo bash $release/deploy/viaggi-admin.sh db-backup; fi; ln -sfn $release $CURRENT_LINK; sudo systemctl restart viaggi.service"
+run ssh -t "$host" "$switch"
+run ssh "$host" "$health_check"
+
+# Keep the last 3 releases; never delete the active one.
+prune="set -e; cd $RELEASES_DIR; cur=\$(basename \"\$(readlink -f $CURRENT_LINK)\"); ls -1t | tail -n +4 | grep -vx \"\$cur\" | while read -r old; do rm -rf -- \"$RELEASES_DIR/\$old\"; done"
+run ssh "$host" "$prune"
+[[ "$APPLY" == 1 ]] && info "Deploy di $sha completato."
+exit 0
