@@ -36,3 +36,15 @@ export class TooBusyError extends Error {
     this.name = "TooBusyError";
   }
 }
+
+/** OAuth protocol error: `error` is the RFC code, `description` is Italian and safe to show. */
+export class OAuthError extends Error {
+  error: string;
+  description?: string;
+  constructor(error: string, description?: string) {
+    super(description ?? error);
+    this.name = "OAuthError";
+    this.error = error;
+    this.description = description;
+  }
+}
