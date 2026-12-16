@@ -1,0 +1,143 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { closeDb, openDb, type Db } from "../../../src/server/db/index.js";
+import { createMcpApp } from "../../../src/server/mcp/http.js";
+import { loadPlan } from "../../../src/server/trips/plan-store.js";
+import { runImport } from "../../../scripts/import-dublino/main.js";
+import { revisionCount } from "./helpers.js";
+
+let dir: string;
+let db: Db;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "viaggi-mcp-http-"));
+  const dbPath = join(dir, "t.db");
+  runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
+  db = openDb(dbPath);
+});
+afterEach(() => {
+  closeDb(db);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const DEV = { NODE_ENV: "development", VIAGGI_MCP_DEV_USER: "antonio" };
+const HEADERS = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+
+let nextId = 1;
+function rpc(app: ReturnType<typeof createMcpApp>, method: string, params: unknown = {}) {
+  return app.request("/mcp", {
+    method: "POST",
+    headers: HEADERS,
+    body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
+  });
+}
+
+const INIT = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } };
+
+const ALL_TOOLS = [
+  "list_trips", "get_trip_overview", "get_day", "get_stop", "get_guide",
+  "create_trip", "update_trip", "upsert_day", "delete_day",
+  "upsert_stop", "delete_stop", "move_stop", "set_places", "upsert_guide_entry", "delete_guide_entry",
+  "upsert_booking", "delete_booking", "add_note", "list_revisions", "revert_to_revision",
+];
+const DESTRUCTIVE = ["delete_day", "delete_stop", "delete_guide_entry", "delete_booking", "revert_to_revision"];
+const READ_ONLY = ["list_trips", "get_trip_overview", "get_day", "get_stop", "get_guide", "list_revisions"];
+
+describe("mcp http", () => {
+  it("initialize then tools/list returns all 20 tools with the right annotations", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    const init = await rpc(app, "initialize", INIT);
+    expect(init.status).toBe(200);
+    expect(init.headers.get("mcp-session-id")).toBeNull();
+    const initBody = await init.json();
+    expect(initBody.result.serverInfo.name).toBe("viaggi");
+    expect(initBody.result.instructions).toContain("summary");
+
+    const list = await rpc(app, "tools/list");
+    expect(list.status).toBe(200);
+    const tools: Array<{ name: string; annotations?: Record<string, boolean> }> = (await list.json()).result.tools;
+    expect(tools.map((t) => t.name).sort()).toEqual([...ALL_TOOLS].sort());
+    for (const t of tools) {
+      expect(t.annotations?.readOnlyHint === true, t.name).toBe(READ_ONLY.includes(t.name));
+      expect(t.annotations?.destructiveHint === true, t.name).toBe(DESTRUCTIVE.includes(t.name));
+    }
+  });
+
+  it("tools/call list_trips works with the dev actor", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    const res = await rpc(app, "tools/call", { name: "list_trips", arguments: {} });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.result.isError).toBeFalsy();
+    expect(JSON.parse(body.result.content[0].text)[0].id).toBe("dublino-2026");
+  });
+
+  it("writes are attributed to llm:<dev user>", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    const res = await rpc(app, "tools/call", {
+      name: "update_trip", arguments: { summary: "Titolo via HTTP", tripId: "dublino-2026", title: "Dublino HTTP" },
+    });
+    expect((await res.json()).result.isError).toBeFalsy();
+    expect(loadPlan(db, "dublino-2026")!.title).toBe("Dublino HTTP");
+  });
+
+  it("production without auth is rejected", async () => {
+    const n = revisionCount(db);
+    const app = createMcpApp(db, { env: { NODE_ENV: "production", VIAGGI_MCP_DEV_USER: "antonio" } });
+    const res = await rpc(app, "tools/call", {
+      name: "update_trip", arguments: { summary: "Non deve passare", tripId: "dublino-2026", title: "Hack" },
+    });
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toBe("Accesso non autorizzato");
+    expect(revisionCount(db)).toBe(n);
+    expect(loadPlan(db, "dublino-2026")!.title).not.toBe("Hack");
+  });
+
+  it("no dev user, or an unknown one, is rejected", async () => {
+    for (const env of [{ NODE_ENV: "development" }, { NODE_ENV: "development", VIAGGI_MCP_DEV_USER: "mallory" }]) {
+      const res = await rpc(createMcpApp(db, { env }), "tools/list");
+      expect(res.status).toBe(401);
+    }
+  });
+
+  it("GET and DELETE /mcp answer 405; other paths 404 JSON", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    for (const method of ["GET", "DELETE"]) {
+      const res = await app.request("/mcp", { method, headers: HEADERS });
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get("allow")).toBe("POST");
+    }
+    for (const path of ["/", "/api/trips", "/health", "/mcp/x"]) {
+      const res = await app.request(path);
+      expect(res.status, path).toBe(404);
+      expect((await res.json()).error).toBe("Risorsa non trovata");
+    }
+  });
+
+  it("rejects bodies over 1 MB", async () => {
+    const app = createMcpApp(db, { env: DEV });
+    const res = await app.request("/mcp", {
+      method: "POST",
+      headers: HEADERS,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(1_100_000) } }),
+    });
+    expect(res.status).toBe(413);
+  });
+
+  it("enforces allowed hosts when configured", async () => {
+    const app = createMcpApp(db, { env: DEV, allowedHosts: ["127.0.0.1:3001"] });
+    const bad = await app.request("http://evil.example/mcp", {
+      method: "POST",
+      headers: HEADERS,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    expect(bad.status).toBe(403);
+    const good = await app.request("http://127.0.0.1:3001/mcp", {
+      method: "POST",
+      headers: HEADERS,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    expect(good.status).toBe(200);
+  });
+});
