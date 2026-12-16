@@ -185,4 +185,42 @@ describe("mcp http", () => {
     });
     expect(good.status).toBe(200);
   });
+
+  describe("public host and dev actor guards", () => {
+    const cfg = {
+      nodeEnv: "production" as const, dbPath: "x", port: 3000, mcpPort: 3001,
+      publicUrl: "https://home-server.tail1234.ts.net", publicHost: "home-server.tail1234.ts.net", redirectUris: [],
+    };
+    const LIST = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+    const post = (app: ReturnType<typeof createMcpApp>, url: string, headers: Record<string, string> = {}) =>
+      app.request(url, { method: "POST", headers: { ...HEADERS, ...headers }, body: LIST });
+
+    it("public host accepted, unknown host 403, foreign origin 403", async () => {
+      const app = createMcpApp(db, { config: cfg });
+      expect((await post(app, "https://home-server.tail1234.ts.net/mcp")).status).toBe(401);
+      expect((await post(app, "https://home-server.tail1234.ts.net:8443/mcp")).status).toBe(401);
+      expect((await post(app, "http://127.0.0.1:3001/mcp")).status).toBe(401);
+      expect((await post(app, "https://evil.test/mcp")).status).toBe(403);
+      expect((await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "https://evil.test" })).status).toBe(403);
+      expect((await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "https://home-server.tail1234.ts.net" })).status).toBe(401);
+      expect((await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "http://localhost:5173" })).status).toBe(403);
+    });
+
+    it("dev actor refused with x-forwarded-for", async () => {
+      const app = createMcpApp(db, { env: DEV });
+      expect((await post(app, "http://127.0.0.1:3001/mcp")).status).toBe(200);
+      expect((await post(app, "http://127.0.0.1:3001/mcp", { "X-Forwarded-For": "1.2.3.4" })).status).toBe(401);
+    });
+
+    it("dev actor refused with tailscale-funnel-request", async () => {
+      const app = createMcpApp(db, { env: DEV });
+      expect((await post(app, "http://127.0.0.1:3001/mcp", { "Tailscale-Funnel-Request": "?1" })).status).toBe(401);
+    });
+
+    it("config drives the dev actor", async () => {
+      const dev = { ...cfg, nodeEnv: "development" as const, mcpDevUser: "antonio" };
+      expect((await post(createMcpApp(db, { config: dev }), "http://127.0.0.1:3001/mcp")).status).toBe(200);
+      expect((await post(createMcpApp(db, { config: { ...dev, nodeEnv: "production" } }), "http://127.0.0.1:3001/mcp")).status).toBe(401);
+    });
+  });
 });
