@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Config } from "../config.js";
 import { ZodError } from "zod";
 import type { Db } from "../db/index.js";
+import { logError } from "../log.js";
 import { BadRequestError, ConflictError, NotFoundError, UnsupportedMediaTypeError } from "../errors.js";
 import { sameOriginWrites } from "./same-origin.js";
 import { apiRoutes } from "./api.js";
@@ -37,7 +38,7 @@ export function createWebApp(db: Db, opts: WebAppOptions = {}): Hono<AppEnv> {
     if (err instanceof UnsupportedMediaTypeError) return c.json({ error: err.message }, 415);
     if (err instanceof ZodError) return c.json({ error: "Richiesta non valida", issues: err.issues }, 400);
     if (err instanceof ConflictError) return c.json({ error: err.message, ids: err.ids }, 409);
-    console.error(err);
+    logError(err);
     return c.json({ error: "Errore interno" }, 500);
   });
   return app;

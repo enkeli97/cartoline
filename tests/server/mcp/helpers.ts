@@ -4,19 +4,19 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { closeDb, openDb, type Db } from "../../../src/server/db/index.js";
-import { createMcpServer } from "../../../src/server/mcp/server.js";
+import { createMcpServer, type McpServerOptions } from "../../../src/server/mcp/server.js";
 import { revisions } from "../../../src/server/db/schema.js";
 import { runImport } from "../../../scripts/import-dublino/main.js";
 
 export type Ctx = { db: Db; client: Client; close: () => Promise<void> };
 
 /** Temp DB with the Dublin import (and users antonio, francesca), plus a connected MCP client. */
-export async function setup(userId = "antonio"): Promise<Ctx> {
+export async function setup(userId = "antonio", opts?: McpServerOptions): Promise<Ctx> {
   const dir = mkdtempSync(join(tmpdir(), "viaggi-mcp-"));
   const dbPath = join(dir, "t.db");
   runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
   const db = openDb(dbPath);
-  const server = createMcpServer(db, { userId });
+  const server = createMcpServer(db, { userId }, opts);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "1.0.0" });
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);

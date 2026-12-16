@@ -229,6 +229,19 @@ describe("DCR", () => {
     expect(big.status).toBe(413);
   });
 
+  it("a DCR flood from one IP writes one rate_limited line a minute, with the suppressed count", async () => {
+    const lines = () =>
+      warn.mock.calls.map((c: unknown[]) => JSON.parse(String(c[0]))).filter((l: { event: string }) => l.event === "rate_limited");
+    for (let i = 0; i < 13; i++) await register({ "x-forwarded-for": "1.1.1.1" });
+    expect(lines()).toEqual([{ event: "rate_limited", ip: "1.1.1.1", reason: "dcr" }]);
+    t += 60_000;
+    await register({ "x-forwarded-for": "1.1.1.1" });
+    expect(lines()).toEqual([
+      { event: "rate_limited", ip: "1.1.1.1", reason: "dcr" },
+      { event: "rate_limited", ip: "1.1.1.1", reason: "dcr", suppressed: 9 },
+    ]);
+  });
+
   it("limits to 3 per hour per client IP, other IP unaffected, window recovers", async () => {
     for (let i = 0; i < 3; i++) expect((await register({ "x-forwarded-for": "1.1.1.1" })).status).toBe(201);
     const r = await register({ "x-forwarded-for": "1.1.1.1" });

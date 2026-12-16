@@ -3,7 +3,7 @@ import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { TooBusyError } from "../errors.js";
-import { securityLog } from "../log.js";
+import { SecurityLogThrottle, securityLog } from "../log.js";
 import { clientIp } from "./client-ip.js";
 import { NO_STORE, publicUrlOf, type OAuthDeps } from "./deps.js";
 import { pageHeaders, renderErrorPage, renderLoginPage } from "./login-page.js";
@@ -31,6 +31,8 @@ export function registerAuthorizeRoutes(
   const now = deps.now ?? (() => new Date());
   const resource = `${publicUrlOf(deps)}/mcp`;
   const pending = new Map<string, Pending>();
+  // Per-request refusals: one line per reason and IP a minute, the rest counted.
+  const throttledLog = new SecurityLogThrottle({ now: () => now().getTime() });
   const headers = pageHeaders(deps.config.redirectUris);
 
   const page = (c: Context, status: ContentfulStatusCode, html: string) =>
@@ -51,7 +53,7 @@ export function registerAuthorizeRoutes(
   app.get("/oauth/authorize", (c) => {
     const ip = clientIp(c.req.raw.headers);
     if (!limiters.authorizeIp.hit(ip).ok) {
-      securityLog("rate_limited", { ip, reason: "authorize" });
+      throttledLog.log("rate_limited", { ip, reason: "authorize" });
       return errorPage(c, 429, LOCKED);
     }
     const q = new URL(c.req.url).searchParams;
@@ -75,7 +77,7 @@ export function registerAuthorizeRoutes(
     for (const [k] of mine.slice(0, Math.max(0, mine.length - (MAX_PENDING_PER_IP - 1)))) pending.delete(k);
     // Full: refuse rather than evict someone else's login in progress.
     if (pending.size >= MAX_PENDING) {
-      securityLog("rate_limited", { ip, reason: "pending_full" });
+      throttledLog.log("rate_limited", { ip, reason: "pending_full" });
       return errorPage(c, 429, "Troppe richieste di accesso in corso. Riprova tra qualche minuto.");
     }
     const requestId = randomBytes(32).toString("base64url");

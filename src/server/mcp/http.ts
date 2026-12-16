@@ -3,12 +3,13 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Config } from "../config.js";
 import type { Db } from "../db/index.js";
-import { securityLog } from "../log.js";
+import { SecurityLogThrottle, securityLog } from "../log.js";
 import { bearerAuth } from "../oauth/bearer.js";
 import { RateLimiter } from "../oauth/rate-limit.js";
 import { registerOAuthRoutes } from "../oauth/routes.js";
 import { listUsers } from "../users.js";
 import { createMcpServer } from "./server.js";
+import { WriteThrottle } from "./throttle.js";
 import { logError, type McpActor } from "./tools/common.js";
 
 export type McpEnv = { NODE_ENV?: string; VIAGGI_MCP_DEV_USER?: string };
@@ -89,21 +90,23 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
   const loopbackOrigins = env().NODE_ENV !== "production" && !opts.allowedOrigins;
   const publicHost = cfg?.publicHost ?? null;
   const app = new Hono<McpAppEnv>();
+  // Per-request lines (bad Host/Origin, missing proxy header) must not flood journald: one line per reason a minute.
+  const rejectLog = new SecurityLogThrottle({ now: () => now().getTime() });
 
   app.use("*", async (c, next) => {
     const url = new URL(c.req.url);
     if (!hostAllowed(url, hosts)) {
-      securityLog("host_rejected", { reason: "host" });
+      rejectLog.log("host_rejected", { reason: "host" });
       return json(403, "Host non consentito");
     }
     const origin = c.req.header("origin");
     if (origin !== undefined && !originAllowed(origin, origins, loopbackOrigins)) {
-      securityLog("host_rejected", { reason: "origin" });
+      rejectLog.log("host_rejected", { reason: "origin" });
       return json(403, "Origine non consentita");
     }
     // tailscaled always sets X-Forwarded-For; without it, the public name was reached some other way.
     if (publicHost !== null && url.hostname.toLowerCase() === publicHost && !c.req.header("x-forwarded-for"))
-      securityLog("proxy_header_missing", { reason: "x-forwarded-for" });
+      rejectLog.log("proxy_header_missing", { reason: "x-forwarded-for" });
     await next();
   });
 
@@ -121,6 +124,8 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
   const perGrant = new RateLimiter({ limit: GRANT_LIMIT, windowMs: MINUTE, now: () => now().getTime() });
   // One log line per grant and minute while it is throttled.
   const throttleLogged = new RateLimiter({ limit: 1, windowMs: MINUTE, now: () => now().getTime() });
+  // Process-wide: MCP servers are per request, the write budget is per grant.
+  const writes = new WriteThrottle({ now: () => now().getTime() });
 
   app.post(
     "/mcp",
@@ -156,7 +161,12 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
       }
       if (Array.isArray(body)) return json(400, "Richieste multiple non supportate");
 
-      const server = createMcpServer(db, c.get("actor"));
+      const actor = c.get("actor");
+      const grantId = c.get("grantId");
+      const server = createMcpServer(db, actor, {
+        throttle: writes,
+        throttleKey: grantId !== undefined ? `grant:${grantId}` : `dev:${actor.userId}`,
+      });
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

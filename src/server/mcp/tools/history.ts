@@ -8,9 +8,10 @@ function truncate(text: string, max: number): string {
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
 }
 
-export function registerHistoryTools({ server, db, actor }: ToolContext): void {
+export function registerHistoryTools(ctx: ToolContext): void {
+  const { db, actor } = ctx;
   defineTool(
-    server,
+    ctx,
     "list_revisions",
     {
       description:
@@ -27,7 +28,7 @@ export function registerHistoryTools({ server, db, actor }: ToolContext): void {
   );
 
   defineTool(
-    server,
+    ctx,
     "revert_to_revision",
     {
       description:

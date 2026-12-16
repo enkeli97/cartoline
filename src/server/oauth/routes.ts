@@ -2,7 +2,7 @@ import { OAuthClientMetadataSchema } from "@modelcontextprotocol/sdk/shared/auth
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { securityLog } from "../log.js";
+import { SecurityLogThrottle, securityLog } from "../log.js";
 import { logError } from "../mcp/tools/common.js";
 import { registerAuthorizeRoutes } from "./authorize.js";
 import { clientIp } from "./client-ip.js";
@@ -36,6 +36,9 @@ export function registerOAuthRoutes(app: Hono, deps: OAuthDeps) {
     authorizeIp: new RateLimiter({ limit: 20, windowMs: 10 * 60_000, now: clock }),
   };
 
+  // Per-request refusals: one line per reason and IP a minute, the rest counted.
+  const throttledLog = new SecurityLogThrottle({ now: clock });
+
   const meta = { publicUrl: pub };
   app.get("/.well-known/oauth-protected-resource", (c) => oauthJson(c, 200, protectedResourceMetadata(meta)));
   app.get("/.well-known/oauth-protected-resource/mcp", (c) => oauthJson(c, 200, protectedResourceMetadata(meta)));
@@ -48,7 +51,7 @@ export function registerOAuthRoutes(app: Hono, deps: OAuthDeps) {
       const ip = clientIp(c.req.raw.headers);
       const rl = limiters.dcrIp.hit(ip);
       if (!rl.ok) {
-        securityLog("rate_limited", { ip, reason: "dcr" });
+        throttledLog.log("rate_limited", { ip, reason: "dcr" });
         return oauthJson(c, 429, { error: "too_many_requests", error_description: "Troppe registrazioni. Riprova più tardi." }, { "Retry-After": String(rl.retryAfterS) });
       }
       const reject = (description: string, error = "invalid_client_metadata") => {

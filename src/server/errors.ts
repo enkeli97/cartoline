@@ -48,3 +48,13 @@ export class OAuthError extends Error {
     this.description = description;
   }
 }
+
+/** Too many writes in a short time (MCP write throttling); the message is Italian and safe to show. */
+export class RateLimitedError extends Error {
+  retryAfterS: number;
+  constructor(retryAfterS: number) {
+    super(`Troppe modifiche in poco tempo: riprova tra ${retryAfterS} secondi.`);
+    this.name = "RateLimitedError";
+    this.retryAfterS = retryAfterS;
+  }
+}
