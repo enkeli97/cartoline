@@ -28,3 +28,11 @@ export class BadRequestError extends Error {
     this.name = "BadRequestError";
   }
 }
+
+/** Too many password hashes queued; the caller should answer 429. */
+export class TooBusyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TooBusyError";
+  }
+}

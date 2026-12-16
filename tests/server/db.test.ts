@@ -7,7 +7,8 @@ import { closeDb, openDb, type Db } from "../../src/server/db/index.js";
 
 const TABLES = [
   "bookings", "checks", "days", "guide_entries", "notes",
-  "places", "revisions", "stops", "trips", "users",
+  "oauth_clients", "oauth_codes", "oauth_grants", "oauth_tokens",
+  "places", "revisions", "stops", "trips", "user_credentials", "users",
 ];
 
 const files: string[] = [];
@@ -32,7 +33,7 @@ afterEach(() => {
 });
 
 describe("openDb", () => {
-  it("creates all ten tables on a temp file", () => {
+  it("creates all fourteen tables on a temp file", () => {
     const db = openDb(tempPath());
     open.push(db);
     expect(tableNames(db)).toEqual(TABLES);

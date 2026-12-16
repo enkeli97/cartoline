@@ -15,6 +15,13 @@
       "when": 1797456117940,
       "tag": "0001_melted_fenris",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797457091096,
+      "tag": "0002_good_jane_foster",
+      "breakpoints": true
     }
   ]
 }
