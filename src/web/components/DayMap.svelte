@@ -14,7 +14,8 @@
   }: { day: Day; homeBase: TripDoc["homeBase"]; checks: { stopId: string }[]; onopen: (stopId: string) => void } = $props();
 
   let el: HTMLDivElement | undefined = $state();
-  let notice = $state("");
+  let tileNotice = $state(""); // tiles / map creation problems
+  let geoNotice = $state(""); // geolocation problems
   let tileOk = false;
   let map: L.Map | null = null;
   let layer: L.LayerGroup | null = null;
@@ -33,7 +34,7 @@
     if (pts.length === 0) return;
     if (pts.length === 1) map.setView(pts[0]!, 15);
     // Extra room top-left for the zoom buttons and around pins so none sits on the edge.
-    else map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [60, 44], paddingBottomRight: [44, 44], maxZoom: 16 });
+    else map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [64, 56], paddingBottomRight: [56, 56], maxZoom: 16 });
   }
 
   function draw() {
@@ -69,11 +70,11 @@
       }).addTo(map);
       tiles.on("tileload", () => {
         tileOk = true;
-        notice = notice === TILES_MSG ? "" : notice;
+        tileNotice = "";
       });
       tiles.on("tileerror", () => {
         if (!tileOk) console.error("DayMap: tile load failed");
-        if (!tileOk) notice = TILES_MSG;
+        if (!tileOk) tileNotice = TILES_MSG;
       });
       layer = L.layerGroup().addTo(map);
       if (isTouch) map.on("click", () => enable());
@@ -84,7 +85,7 @@
       map?.remove();
       map = null;
       layer = null;
-      notice = "Mappa non disponibile";
+      tileNotice = "Mappa non disponibile";
     }
   }
 
@@ -101,9 +102,14 @@
     active = false;
   }
 
+  // "You are here" dot: the trip accent, with a neutral blue only if the variable is missing.
+  function hereColor(): string {
+    return (el && getComputedStyle(el).getPropertyValue("--c-accent").trim()) || "#2b7de9";
+  }
+
   function locate() {
     if (!navigator.geolocation) {
-      notice = "Posizione non disponibile su questo dispositivo";
+      geoNotice = "Posizione non disponibile su questo dispositivo";
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -111,13 +117,13 @@
         if (!map) return;
         const ll: [number, number] = [pos.coords.latitude, pos.coords.longitude];
         here?.remove();
-        here = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: "#2b7de9", fillOpacity: 1 }).addTo(map);
+        here = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: hereColor(), fillOpacity: 1 }).addTo(map);
         map.panTo(ll);
-        if (notice.startsWith("Posizione")) notice = "";
+        geoNotice = "";
       },
       (err) => {
         console.error("DayMap: geolocation failed", err);
-        notice = "Posizione non disponibile: controlla i permessi di Safari";
+        geoNotice = "Posizione non disponibile: controlla i permessi di Safari";
       },
       { enableHighAccuracy: true, timeout: 10000 },
     );
@@ -145,7 +151,7 @@
     document.addEventListener("touchstart", outside, { passive: true });
     el!.addEventListener("touchstart", twoFingers, { passive: true });
     el!.addEventListener("touchend", twoEnd, { passive: true });
-    if (!navigator.onLine) notice = TILES_MSG;
+    if (!navigator.onLine) tileNotice = TILES_MSG;
     return () => {
       ro.disconnect();
       document.removeEventListener("touchstart", outside);
@@ -174,7 +180,17 @@
   </div>
   <div class="day-map-wrap">
     <div class="day-map" class:active bind:this={el}></div>
-    {#if notice}<div class="map-notice" role="status">{notice}</div>{/if}
+    {#if tileNotice || geoNotice}
+      <div class="map-notices">
+        {#if tileNotice}<div class="map-notice" role="status">{tileNotice}</div>{/if}
+        {#if geoNotice}
+          <div class="map-notice map-notice-geo" role="status">
+            <span>{geoNotice}</span>
+            <button type="button" class="map-notice-close" aria-label="Chiudi avviso" onclick={() => (geoNotice = "")}>×</button>
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
 </div>
 
