@@ -17,6 +17,7 @@
 - §9 "implemented with the MCP SDK's auth helpers" becomes "Hono routes reusing the SDK's auth Zod schemas". The SDK helpers need Express.
 - §10 deploy flow: there is no `git pull`/`npm run build`/`drizzle-kit migrate` on the server. The Mac builds and tests, then `rsync`s a release to `/opt/viaggi/releases/<sha>`. The server runs `npm ci --omit=dev`, then switches the `current` symlink and restarts the service. Migrations already run at startup in `openDb` (handoff).
 - §11 `scripts/user-set-password.ts` reads the password from the terminal (no echo) or stdin, never from argv.
+- §6.3 "keep everything, no pruning" becomes: keep everything while a trip is `idea`/`planned`/`ongoing`, or `done` for less than 12 months. Once a `done` trip's `endDate` is more than 12 months old, its history is pruned to the first and the last revision, after an automatic backup (Decision 2).
 
 ## Global Constraints
 
@@ -26,13 +27,14 @@
 - **Public URL:** issuer, metadata and the `resource` value come only from env `VIAGGI_PUBLIC_URL` (e.g. `https://home-server.<tailnet>.ts.net`, https, no path, no trailing slash), never from the request. The canonical resource is `${VIAGGI_PUBLIC_URL}/mcp`.
 - **Production:** `NODE_ENV=production`. `loadConfig` refuses to start (Italian error, exit 1) if `VIAGGI_DEV_USER` or `VIAGGI_MCP_DEV_USER` is set, if `VIAGGI_PUBLIC_URL` is missing or not https, or if the redirect allowlist is empty. The MCP dev actor is also refused when `x-forwarded-for` or `tailscale-funnel-request` is present, or when the Host is not loopback.
 - **Auth order on `/mcp`:** bearer check → body limit → body read. No byte of the body is read for an unauthenticated request. The actor is `llm:<userId>` and comes **only** from the token's grant.
-- **Tokens:** access 3600 s; refresh 30 days, sliding (each rotation issues a new refresh token valid 30 days). Grant (chain) maximum 365 days. Refresh tokens rotate on every use. Reusing an already-used refresh token revokes the whole grant (all its tokens) and answers `invalid_grant`. Authorization codes last 300 s, are single use and bound to `client_id`, `redirect_uri`, `code_challenge`, `resource`, user. Tokens, codes and refresh tokens are 32 random bytes, base64url, stored as `sha256` hex. **Nothing secret in clear in the DB.**
+- **Tokens:** access 3600 s; refresh 90 days, sliding (each rotation issues a new refresh token valid 90 days). Grant (chain) maximum 365 days. Refresh tokens rotate on every use. **Retry grace (Decision 4):** a refresh token used again within 30 s of its first use, by the same `client_id`, revokes the pair issued by that first use (its child access and refresh token, found through `parent_hash`) and issues a new pair; the grant survives and `securityLog("refresh_retry")` is written. Any later reuse, or a reuse by another client, revokes the whole grant (all its tokens) and answers `invalid_grant`. Authorization codes last 300 s, are single use and bound to `client_id`, `redirect_uri`, `code_challenge`, `resource`, user. Tokens, codes and refresh tokens are 32 random bytes, base64url, stored as `sha256` hex. **Nothing secret in clear in the DB.**
 - **PKCE:** only `S256`. `plain` or a missing challenge is rejected. The challenge must be 43 base64url chars.
-- **Redirect URIs:** exact-string allowlist from env `VIAGGI_OAUTH_REDIRECTS` (comma-separated), default `https://claude.ai/api/mcp/auth_callback`. It is enforced in DCR (every `redirect_uris` entry) and again in `/oauth/authorize` and `/oauth/token`. No loopback redirects in production (see Open decisions).
+- **Redirect URIs:** exact-string allowlist from env `VIAGGI_OAUTH_REDIRECTS` (comma-separated), default `https://claude.ai/api/mcp/auth_callback`. It is enforced in DCR (every `redirect_uris` entry) and again in `/oauth/authorize` and `/oauth/token`. No loopback redirects in production (Decision 6).
 - **DCR:** only `token_endpoint_auth_method: "none"`. JSON body ≤ 16 KiB. `client_name` ≤ 100 chars. At most 20 clients. Each registration first deletes clients older than 24 h that have no grant. At the cap → 400 `invalid_client_metadata`. Rate: 10 registrations per hour globally and 3 per hour per client IP → 429.
 - **Login:** two users only (`users` + `user_credentials`). `scrypt` N=2^17, r=8, p=1, keylen 64, salt 16 B, `maxmem` 256 MiB. Stored as `scrypt$17$8$1$<salt b64>$<hash b64>`. Compared with `timingSafeEqual`. An unknown username still hashes against a fixed dummy hash. At most one hash runs at a time; with more than 4 waiting → 429. Limits: **5 failed attempts / 15 min per client IP** (the IP is then blocked for 15 min, correct password included) **and 10 failed attempts / 15 min per username** (that user is then blocked for 15 min). Client IP = the `X-Forwarded-For` value set by tailscaled (rightmost entry, must pass `net.isIP`), else `"local"`. 3001 binds loopback, so only tailscaled or local processes can reach it.
 - **Write throttling (per grant):** 20 writes/min and 200 writes/hour. Over the limit a write tool returns `isError` with `Troppe modifiche in poco tempo: riprova tra <n> secondi.` and writes no revision. All `/mcp` requests per grant: 120/min → HTTP 429 JSON `Troppe richieste`.
-- **Revision budget:** no pruning (spec §6.3 unchanged). An MCP write is refused (`isError`, Italian) when the trip already has ≥ 2000 revisions or ≥ 200 MB of `snapshot_json`. The web app (two humans) is not limited.
+- **Revision budget:** an MCP write is refused (`isError`, Italian) when the trip already has ≥ 2000 revisions or ≥ 200 MB of `snapshot_json`. The web app (two humans) is not limited.
+- **Revision pruning (Decision 2, spec §6.3 changes):** once a day, trips with `status = "done"` whose `endDate` is more than 12 months before today keep only their first and last revision (lowest and highest id); every other revision row of that trip is deleted. Before deleting anything the job writes an online backup `<dir of VIAGGI_DB>/backups/pre-prune-<YYYY-MM-DD>.db`; if the backup fails nothing is deleted. Trips in any other status are never pruned. Checks and notes are untouched.
 - **Logging:** no request logger. Never log bodies, `Authorization`, cookies, tokens, codes, passwords, query strings of `/oauth/*`. Only `logError` (existing) and `securityLog(event, fields)` with an allowlist of fields (`event`, `userId`, `clientId`, `ip`, `reason`).
 - **Italian:** login page, OAuth `error_description`, every JSON `error`, CLI output. Code and OAuth `error` codes (RFC values) stay English.
 - **Server:** service user `viaggi` (system, no shell, no home). Code in `/opt/viaggi/releases/<sha>` (owned by `antonio`, mode 755, not writable by `viaggi`), `/opt/viaggi/current` symlink. Data dir `/media/hdd-data/viaggi` owned by `viaggi`, mode 700, DB 600 (`UMask=0077`). Env `/etc/viaggi/env` owned by `root:viaggi`, mode 640. **Never touch** Plex, Pi-hole/lighttpd, qBittorrent, Samba, vsftpd, sshd config, the Java app, or any existing `tailscale serve` entry other than ports 443 and 8443.
@@ -41,12 +43,13 @@
 ## Review Focus
 
 1. `/mcp` with no token, an expired token, a token of a revoked grant, or a token issued for another `resource` → 401 with `WWW-Authenticate: Bearer resource_metadata="…"`, the body is not read and no tool runs. With `Tailscale-User-Login: antonio@…` and no token it is still 401 (Task 6 tests `no body read without bearer`, `tailscale headers ignored on public listener`).
-2. Refresh reuse: refresh A → B; using A again → `invalid_grant` and B plus the live access token stop working (Task 4 test `reuse revokes the chain`).
+2. Refresh reuse: refresh A → B; using A again after 30 s → `invalid_grant` and B plus the live access token stop working; within 30 s from the same client → a new pair and B dead (Task 4 tests `reuse revokes the chain`, `retry within grace`).
 3. Redirect URI outside the allowlist is refused in DCR, in `/oauth/authorize` (no redirect, Italian error page) and in `/oauth/token`. PKCE `plain` refused (Task 5 tests).
 4. The sixth wrong login from one IP inside 15 min is blocked even with the right password. A different IP is unaffected until the per-username limit (Task 5 test `login lockout`).
 5. Production config with any `*_DEV_USER` refuses to start. A dev actor with `x-forwarded-for` or `tailscale-funnel-request` → 401 (Task 2 tests).
 6. `deploy/tailscale.sh` contains exactly one `funnel` invocation, to `http://127.0.0.1:3001` on 443. Port 3000 appears only in the `serve --https=8443` line. All mutating scripts are dry-run by default (Task 8 static tests). The `security-reviewer` signs off on Tasks 2, 5, 6, 8.
 7. Migrations `0001` (FK indexes) and `0002` (OAuth tables) are additive. Old revision snapshots still restore (`data-migration-reviewer` on Tasks 1 and 3).
+8. Pruning touches only `done` trips ended more than 12 months ago, keeps the first and last revision, and deletes nothing when the backup fails. The kept last revision still restores, and the Storico list of a pruned trip renders (Task 7 tests, `data-migration-reviewer` on Task 7).
 
 ---
 
@@ -70,6 +73,7 @@ src/server/oauth/bearer.ts          bearerAuth(deps) Hono middleware → actor +
 src/server/log.ts                   securityLog(event, fields)
 src/server/mcp/http.ts              (modify) OAuth routes, bearer, public host/origin, dev-actor guard
 src/server/mcp/throttle.ts          WriteThrottle, revisionBudget(db, tripId)
+src/server/trips/prune.ts           pruneDoneTrips(db, now, backup) (Decision 2)
 src/server/mcp/tools/common.ts      (modify) ToolContext gains guardWrite(); write helpers call it
 src/server/main.ts                  (modify) loadConfig, pass cfg to both apps
 scripts/user-set-password.ts        CLI: set/reset a password (TTY no echo or --stdin)
@@ -84,6 +88,7 @@ deploy/tailscale.sh                 serve 8443 → 3000, funnel 443 → 3001, st
 deploy/deploy.sh                    Mac-side: test, build, rsync release, remote install, verify, backup, switch, restart
 deploy/verify-runtime.sh            runs on server inside a release: node version, AVX-free check, better-sqlite3 load, native scan, scrypt timing
 deploy/viaggi-admin.sh              server wrapper: runs a compiled CLI as user viaggi with /etc/viaggi/env
+deploy/tailscale-acl.example.hujson ACL snippet: funnel nodeAttr for home-server only, Francesca → home-server:8443 only
 tests/server/config.test.ts, tests/server/paths.test.ts, tests/server/db-indexes.test.ts
 tests/server/oauth/*.test.ts, tests/server/mcp/auth-http.test.ts, tests/server/mcp/throttle.test.ts
 tests/deploy/scripts.test.ts, tests/server/no-secret-logging.test.ts
@@ -134,7 +139,7 @@ tests/deploy/scripts.test.ts, tests/server/no-secret-logging.test.ts
 - `oauth_clients(client_id PK, client_name, redirect_uris_json, created_at, last_used_at)`.
 - `oauth_grants(id PK, client_id → oauth_clients cascade, user_id → users cascade, resource, scope, created_at, expires_at, revoked_at, revoked_reason)`; index `(user_id)`, `(client_id)`.
 - `oauth_codes(code_hash PK, client_id, user_id, redirect_uri, code_challenge, resource, scope, expires_at, used_at)`.
-- `oauth_tokens(token_hash PK, grant_id → oauth_grants cascade, kind 'access'|'refresh', expires_at, used_at, created_at)`; index `(grant_id)`.
+- `oauth_tokens(token_hash PK, grant_id → oauth_grants cascade, kind 'access'|'refresh', parent_hash (nullable: the refresh token whose use issued this token), expires_at, used_at, revoked_at, created_at)`; index `(grant_id)`, `(parent_hash)`.
 
 **Interfaces:**
 - `hashPassword(plain: string): Promise<string>`; `verifyPassword(plain: string, stored: string | null): Promise<boolean>` (`null` → verify against `DUMMY_HASH`, return false). Uses `crypto.scrypt` (async), `timingSafeEqual`. Password length 12–200, else `BadRequestError("La password deve avere tra 12 e 200 caratteri")`.
@@ -158,12 +163,12 @@ tests/deploy/scripts.test.ts, tests/server/no-secret-logging.test.ts
 - `issueCode(db, p: { clientId; userId; redirectUri; codeChallenge; resource; scope }, now): string` (300 s).
 - `redeemCode(db, p: { code; clientId; redirectUri; codeVerifier; resource? }, now): { userId; resource; scope }`. Single use (`used_at`). S256 check `base64url(sha256(verifier)) === challenge`. A second use of a code revokes any grant created from it. Failures → `OAuthError("invalid_grant")`.
 - `createGrant(db, { clientId; userId; resource; scope }, now): TokenPair` where `TokenPair = { accessToken; refreshToken; expiresIn: 3600; scope }`.
-- `refresh(db, { refreshToken; clientId; resource? }, now): TokenPair`. Unknown or expired → `invalid_grant`. Already used → revoke grant (`revoked_reason: "refresh_reuse"`), `securityLog("refresh_reuse")`, `invalid_grant`. Otherwise mark used, issue a new pair, extend refresh 30 days, never past the grant's `expires_at` (365 d).
+- `refresh(db, { refreshToken; clientId; resource? }, now): TokenPair`. Unknown or expired → `invalid_grant`. Already used less than 30 s ago by the same client → revoke its children (`parent_hash`), issue a new pair, `securityLog("refresh_retry")`. Already used otherwise → revoke grant (`revoked_reason: "refresh_reuse"`), `securityLog("refresh_reuse")`, `invalid_grant`. Otherwise mark used, issue a new pair with `parent_hash`, extend refresh 90 days, never past the grant's `expires_at` (365 d).
 - `authenticateAccessToken(db, token, resource, now): { userId; grantId } | null`. Checks kind, expiry, grant not revoked, `grant.resource === resource`.
 - `revokeUserGrants(db, userId, clientId?): number`; `purgeExpired(db, now): void` (called hourly by a `setInterval(...).unref()` in `main.ts`).
 - CLI `npm run oauth:revoke -- --user <id> [--client <id>] [--db]` → `Revocate <n> autorizzazioni di <name>.`
 
-- [ ] Step 1: failing tests: full code → grant → access valid; `access expires after 3600 s`; `code is single use` (second redeem fails and revokes the grant); wrong verifier → `invalid_grant`; `reuse revokes the chain` (A→B, reuse A → B and its access token dead); refresh past 30 d idle fails; grant capped at 365 d; token for other resource → null; `registerClient` cap and prune; DB rows contain no raw token (compare with returned strings); `revokeUserGrants` kills live tokens.
+- [ ] Step 1: failing tests: full code → grant → access valid; `access expires after 3600 s`; `code is single use` (second redeem fails and revokes the grant); wrong verifier → `invalid_grant`; `reuse revokes the chain` (A→B, reuse A after 31 s → B and its access token dead, grant revoked); `retry within grace` (A→B, reuse A after 10 s by the same client → C issued, B and its access token dead, grant alive, C works); `retry within grace from another client revokes`; refresh past 90 d idle fails, at 89 d works; grant capped at 365 d; token for other resource → null; `registerClient` cap and prune; DB rows contain no raw token (compare with returned strings); `revokeUserGrants` kills live tokens.
 - [ ] Step 2–4: RED, implement, GREEN. Step 5: commit `feat(oauth): grants and rotating hashed tokens`.
 
 ---
@@ -204,18 +209,20 @@ tests/deploy/scripts.test.ts, tests/server/no-secret-logging.test.ts
 
 ---
 
-### Task 7: Write throttling, revision budget, log hygiene (#26)
+### Task 7: Write throttling, revision budget, pruning of old trips, log hygiene (#26)
 
-**Files:** Create `src/server/mcp/throttle.ts`; modify `src/server/mcp/tools/common.ts` (and the write tools' registration helper), `src/server/mcp/server.ts` (`createMcpServer(db, actor, opts?: { throttle?: WriteThrottle })`); tests `tests/server/mcp/throttle.test.ts`, `tests/server/no-secret-logging.test.ts`.
+**Files:** Create `src/server/mcp/throttle.ts`, `src/server/trips/prune.ts` (test `tests/server/trips/prune.test.ts`); modify `src/server/main.ts` (daily timer, `.unref()`, first run 5 min after start); modify `src/server/mcp/tools/common.ts` (and the write tools' registration helper), `src/server/mcp/server.ts` (`createMcpServer(db, actor, opts?: { throttle?: WriteThrottle })`); tests `tests/server/mcp/throttle.test.ts`, `tests/server/no-secret-logging.test.ts`.
 
 **Interfaces:**
 - `class WriteThrottle { constructor(opts?: { perMinute?: 20; perHour?: 200; now?: () => number }); take(key: string): { ok: true } | { ok: false; retryAfterS: number } }`. Key = `grantId` (dev: `dev:<userId>`). One process-wide instance created in `createMcpApp`.
 - `revisionBudget(db, tripId): { count: number; bytes: number; ok: boolean }`. Limits are 2000 revisions / 200 MB; the check is one `SELECT count(*), sum(length(snapshot_json)) FROM revisions WHERE trip_id = ?` (uses the Task 1 index).
 - `ctx.guardWrite(tripId?: string): void` throws `RateLimitedError` / `BadRequestError("Questo viaggio ha troppe revisioni: chiedi ad Antonio di fare pulizia")`, mapped by `respond` to `isError` Italian text. It is called first in every tool annotated `WRITE`/`DESTRUCTIVE`, and in `add_note` (throttle only, no budget).
+- `pruneDoneTrips(db, now: Date, backup: (file: string) => Promise<void>): Promise<{ trips: number; deleted: number }>`. Eligible: `status = "done"` and `endDate` < `now` minus 12 calendar months, and more than 2 revisions. With no eligible trip it returns `{0,0}` and makes no backup. Otherwise it awaits `backup("pre-prune-<YYYY-MM-DD>.db")` first (an existing file of that day is reused, not overwritten), then deletes in one transaction per trip. `main.ts` wires `backup` to the `db-backup` helper of Task 1 into `<dir of VIAGGI_DB>/backups/` and logs one line `Storico sfoltito: <n> viaggi, <m> revisioni` when something was deleted.
 - No-logging test: scans `src/server/**/*.ts` for `console.` calls and allows only `logError`, `securityLog`, and the startup lines in `main.ts`. Runtime spy: a full OAuth flow + MCP call writes nothing containing the password, token, code or body text to `console.*`.
 
-- [ ] Step 1: failing tests: 21st write in a minute → `isError` Italian, revision count unchanged, `list_trips` still works; hour limit; budget refusal with a seeded 2000-revision trip; revert on a budget-limited trip still refused via MCP but allowed via web API; log scan and spy.
-- [ ] Step 2–4: RED, implement, GREEN. Step 5: commit `feat(mcp): per-grant write throttling and revision budget`.
+- [ ] Step 1: failing tests: 21st write in a minute → `isError` Italian, revision count unchanged, `list_trips` still works; hour limit; budget refusal with a seeded 2000-revision trip; revert on a budget-limited trip still refused via MCP but allowed via web API; `prune keeps first and last revision of a done trip ended 13 months ago`; `prune skips done trip ended 11 months ago and ongoing trips`; `prune makes no change when backup throws`; `no backup when nothing is eligible`; `pruned trip: list_revisions and the web history list work and the last revision restores`; log scan and spy.
+- [ ] Step 2–4: RED, implement, GREEN. Update spec §6.3 (see Spec deviations).
+- [ ] Step 5: `data-migration-reviewer` on `prune.ts`. Commit `feat(mcp): per-grant write throttling, revision budget and pruning of old trips`.
 
 ---
 
@@ -246,17 +253,17 @@ tests/deploy/scripts.test.ts, tests/server/no-secret-logging.test.ts
 No code. The implementer prepares this list as a PR comment / issue checklist. **Claude does not ssh.** Steps marked (H) may be done by the `homeserver-ops` agent only after Antonio approves that specific step. All others are Antonio's.
 
 - [ ] 1 (H) Run `deploy/preflight.sh` on home-server (copy it with `scp`, run as `antonio`, no sudo). Save the output, including the baseline of other services.
-- [ ] 2 Tailscale admin console: MagicDNS and HTTPS certificates on; `funnel` nodeAttr for home-server only; note the DNS name `home-server.<tailnet>.ts.net`.
+- [ ] 2 Tailscale admin console: MagicDNS and HTTPS certificates on; `funnel` nodeAttr for home-server only (Decision 11); note the DNS name `home-server.<tailnet>.ts.net`. Invite Francesca to the tailnet as a user (Decision 9) and add an ACL grant that lets her reach only `home-server:8443`; Antonio's own access stays as it is. Task 8 ships the snippet as `deploy/tailscale-acl.example.hujson` (comments in Italian).
 - [ ] 3 `deploy/install-node.sh` (dry run, read it, then `--apply`).
 - [ ] 4 `deploy/setup-server.sh --public-url https://home-server.<tailnet>.ts.net` dry run → `--apply`. Check `/etc/viaggi/env`.
 - [ ] 5 From the Mac: `deploy/deploy.sh` dry run → `--apply`. `verify-runtime.sh` must report better-sqlite3 loaded and no other `.node` files. The service then starts with an empty DB.
 - [ ] 6 `viaggi-admin.sh import-dublino`; `set-login` for both real Tailscale logins; `set-password --user antonio`, `--user francesca` (Francesca types her own).
 - [ ] 7 `deploy/tailscale.sh status`, then `up` dry run → `--apply`. `tailscale funnel status` shows only `443 → http://127.0.0.1:3001`; `serve status` shows `8443 → http://127.0.0.1:3000`.
 - [ ] 8 From the iPhone on **mobile data with Tailscale off**: `https://<host>/` and `/api/trips` → 404; `/mcp` → 401 with `WWW-Authenticate`; `/.well-known/oauth-protected-resource/mcp` → JSON; `https://<host>:8443/` unreachable.
-- [ ] 9 With Tailscale on: `https://<host>:8443` shows Dublino as Antonio; Francesca (tailnet member or shared node) sees it as Francesca; `/health` ok from the Mac.
+- [ ] 9 With Tailscale on: `https://<host>:8443` shows Dublino as Antonio; Francesca (tailnet member) sees it as Francesca and cannot reach Plex, Samba or Pi-hole on home-server; `/health` ok from the Mac.
 - [ ] 10 Claude app (Antonio's Free account): Impostazioni → Connettori → Aggiungi connettore personalizzato, URL `https://<host>/mcp`, no client id/secret → login page shows `claude.ai` → sign in. Ask "Quali viaggi ho?" → `list_trips`. Ask a small change ("aggiungi una nota alla Guinness Storehouse") → note author `llm:antonio`. Ask a plan change, check Storico shows `llm:antonio` with the summary, then ask Claude to undo it.
 - [ ] 11 Same with Francesca's own Claude Free account → actor `llm:francesca`. (Free = one custom connector each; Viaggi uses it.)
-- [ ] 12 Next day (access token expired): Claude still works without signing in again (refresh rotation). If it asks to reconnect, check the journal for `refresh_reuse` (Open decision 4).
+- [ ] 12 Next day (access token expired): Claude still works without signing in again (refresh rotation). If it asks to reconnect, check the journal for `refresh_reuse` or `refresh_retry` (Decision 4).
 - [ ] 13 Wrong password 6 times from the phone → lockout message in Italian; after 15 min it works.
 - [ ] 14 (H) Read-only after checks: `ls -l /media/hdd-data/viaggi` (`-rw-------` viaggi), `systemctl show viaggi -p Environment` has no `DEV_USER`, `systemctl is-active` baseline unchanged for Plex, Pi-hole, lighttpd, Samba, vsftpd, qBittorrent; `journalctl -u viaggi` has no tokens or bodies. `sudo systemctl kill viaggi` (Antonio) → it restarts.
 - [ ] 15 Close #23, #24, #25, #26 with links to the evidence. #28 (backups) stays for Plan 5; `deploy.sh` already takes a backup before each deploy.
@@ -277,7 +284,7 @@ No code. The implementer prepares this list as a PR comment / issue checklist. *
 | 8 deploy/ scripts, unit, tailscale | #24 (items 1–2, 7), #25 (items 1, 5–8, 10) |
 | 9 Go-live | acceptance of #23, #24, #25 (item 9) |
 
-No new issue is required. If Antonio picks the Anthropic egress-IP allowlist (Open decision 7), open `feat(oauth): restrict machine endpoints to Anthropic egress IPs`.
+No new issue is required. The pruning job (Decision 2) is part of #26.
 
 ## Research notes (checked 2026-12-16)
 
@@ -288,16 +295,16 @@ No new issue is required. If Antonio picks the Anthropic egress-IP allowlist (Op
 - CLI syntax `tailscale serve|funnel --bg --https=<port> <target>` and `--https=<port> off` is from the v1.52+ CLI reference, **not re-verified here**. `preflight.sh` prints `tailscale version`, and Antonio checks `tailscale funnel --help` before `--apply`.
 - No-AVX facts: the N3050 has SSE4.2/POPCNT (x86-64-v2), so Node 24 binaries run. Whether the better-sqlite3 13.x prebuilt binary works without AVX is **verified only by `verify-runtime.sh` at go-live**. If the prebuilt binary fails, `npm ci` falls back to a source build that needs `make g++ python3` (preflight reports them).
 
-## Open decisions (for Antonio)
+## Decisions (Antonio, 2026-12-16)
 
-1. **Login limit key:** the plan uses the tailscaled-set `X-Forwarded-For` (5/15 min per IP) **plus** 10/15 min per username. The per-username lock lets a stranger lock you out for 15 min. Keep it, or limit per IP only?
-2. **Revision retention:** default (a) keep everything, and refuse MCP writes once a trip reaches 2000 revisions or 200 MB, with no spec change. Alternatives: (b) keep the last N + the creation revision, or (c) prune `done` trips older than X months. Both change spec §6.3.
-3. **Throttle numbers:** 20 writes/min and 200/h per connection; 120 MCP requests/min. OK?
-4. **Refresh reuse strictness:** strict revoke-on-reuse (per #23). If Claude ever retries a refresh after a timeout, you will have to reconnect the connector. Accept, or allow a 30-second grace window?
-5. **Refresh lifetime:** 30 days idle, 365 days maximum, then sign in again. OK?
-6. **Claude Code against the public server:** allow loopback redirects (`http://localhost/callback`, `http://127.0.0.1/callback`, any port) in production? The plan says no; the Mac keeps using the local dev server.
-7. **Anthropic egress-IP allowlist** on `/mcp`, `/oauth/token`, `/oauth/register` (not on the login page, which your phone opens): extra defence, but it breaks when Anthropic changes ranges. Add it?
-8. **Layout:** service user `viaggi`, code in `/opt/viaggi`, built on the Mac and copied with rsync (rather than git pull + build on the server). OK?
-9. **Francesca and the web app:** does she join your tailnet, or do you share the node with her account?
-10. **Node install:** NodeSource apt repo (auto-updates with apt) or the official tarball pinned in `/opt/node`?
-11. **Funnel ACL:** grant the `funnel` nodeAttr to home-server only (recommended), not to `autogroup:member`.
+1. **Login limits:** per IP (5 failures / 15 min) **and** per username (10 / 15 min). Accepted: a stranger can lock a user out of the login page for 15 min, but an already connected connector keeps working.
+2. **Revision retention:** prune `done` trips whose `endDate` is more than 12 months old, keeping the first and last revision, after an automatic backup. The 2000 revisions / 200 MB budget on MCP writes stays as a guard against a looping client. Spec §6.3 changes (Task 7).
+3. **Throttle numbers:** 20 writes/min and 200/h per grant; 120 MCP requests/min. Accepted.
+4. **Refresh reuse:** 30-second retry grace for the same client; after that, reuse revokes the grant (Task 4).
+5. **Refresh lifetime:** 90 days idle, 365 days maximum.
+6. **Claude Code against the public server:** no. Only `https://claude.ai/api/mcp/auth_callback` (configurable); the Mac keeps using the local dev server.
+7. **Anthropic egress-IP allowlist:** no.
+8. **Layout:** service user `viaggi`, `/opt/viaggi`, built on the Mac and copied with rsync. Accepted.
+9. **Francesca:** joins Antonio's tailnet as a user, with an ACL that opens only `home-server:8443` to her.
+10. **Node install:** NodeSource apt repo, pinned to the 24.x line.
+11. **Funnel ACL:** `funnel` nodeAttr for home-server only.
