@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import type { Db } from "../db/index.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../errors.js";
 import { apiRoutes } from "./api.js";
+import { mountStatic } from "./static.js";
 import { tailscaleAuth, type AppEnv, type AuthEnv } from "./auth.js";
 
 export type WebAppOptions = { staticDir?: string; env?: AuthEnv };
@@ -14,6 +15,8 @@ export function createWebApp(db: Db, opts: WebAppOptions = {}): Hono<AppEnv> {
   app.get("/health", (c) => c.json({ ok: true }));
   app.use("/api/*", tailscaleAuth(db, env));
   app.route("/api", apiRoutes(db));
+
+  if (opts.staticDir) mountStatic(app, opts.staticDir);
 
   app.onError((err, c) => {
     if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);

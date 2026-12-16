@@ -1,7 +1,9 @@
 import { serve } from "@hono/node-server";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { openDb } from "./db/index.js";
 import { createWebApp } from "./http/app.js";
+
+const staticDir = fileURLToPath(new URL("../../dist/web", import.meta.url));
 
 function start(): void {
   const dbPath = process.env.VIAGGI_DB;
@@ -10,7 +12,7 @@ function start(): void {
     process.exit(1);
   }
   const port = Number(process.env.PORT ?? 3000);
-  const app = createWebApp(openDb(dbPath));
+  const app = createWebApp(openDb(dbPath), { staticDir });
   serve({ fetch: app.fetch, hostname: "127.0.0.1", port });
   console.log(`Viaggi in ascolto su http://127.0.0.1:${port}`);
 }
