@@ -5,16 +5,14 @@ import { listTrips } from "../../trips/plan-store.js";
 import { changePlan, createTrip } from "../../trips/revisions.js";
 import { idGen, tripSlug } from "../ids.js";
 import {
-  CalendarDate, DESTRUCTIVE, HHMMInput, HttpUrl, Lat, Lng, Position, Summary, Timezone, TripId, WRITE,
-  defineTool, findDay, insertAt, llmActor, planIds, type ToolContext,
+  CalendarDate, DESTRUCTIVE, HHMMInput, HttpUrl, Id, Lat, Lng, LongText, Position, Summary, Timezone, Title, TripId,
+  WRITE, checkDates, checkTimes, defineTool, findDay, insertAt, llmActor, planIds, type ToolContext,
 } from "./common.js";
 
 /** Taken from the shared plan schema so new theme fields reach MCP automatically. */
 const Theme = TripPlanBase.shape.theme;
 const Status = TripPlanBase.shape.status;
 const HomeBase = z.object({ name: z.string().trim().min(1).max(200), lat: Lat, lng: Lng });
-const Title = z.string().trim().min(1).max(200);
-const LongText = z.string().max(5000);
 
 const SkeletonStop = z.object({
   title: Title,
@@ -59,6 +57,8 @@ export function registerTripTools({ server, db, actor }: ToolContext): void {
       annotations: WRITE,
     },
     (a) => {
+      checkDates(a);
+      for (const d of a.days) for (const s of d.stops ?? []) checkTimes({ startTime: s.startTime ?? null, endTime: s.endTime ?? null });
       const existing = new Set(listTrips(db).flatMap((t) => [t.id, t.slug]));
       const slug = tripSlug(a.destination, Number(a.startDate.slice(0, 4)), existing);
       const gen = idGen(slug, new Set([slug]));
@@ -130,7 +130,11 @@ export function registerTripTools({ server, db, actor }: ToolContext): void {
     ({ summary, tripId, ...patch }) => {
       const changes = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
       if (Object.keys(changes).length === 0) throw new BadRequestError("Nessuna modifica indicata");
-      changePlan(db, tripId, llmActor(actor), summary, (p) => ({ ...p, ...changes }));
+      changePlan(db, tripId, llmActor(actor), summary, (p) => {
+        const next = { ...p, ...changes };
+        checkDates(next);
+        return next;
+      });
       return { ok: true, revisionSummary: summary };
     },
   );
@@ -144,7 +148,7 @@ export function registerTripTools({ server, db, actor }: ToolContext): void {
       input: {
         summary: Summary,
         tripId: TripId,
-        dayId: z.string().min(1).optional(),
+        dayId: Id.optional(),
         date: CalendarDate,
         title: Title,
         kicker: z.string().max(200).optional(),
@@ -189,8 +193,10 @@ export function registerTripTools({ server, db, actor }: ToolContext): void {
     server,
     "delete_day",
     {
-      description: "Delete a day. Refused while it still has stops, unless force: true (then its stops are deleted too).",
-      input: { summary: Summary, tripId: TripId, dayId: z.string().min(1), force: z.boolean().optional() },
+      description:
+        "Delete a day. Refused while it still has stops, unless force: true (then its stops and places are deleted too). " +
+        "Diary notes and checks of deleted stops are kept (they are not part of the plan).",
+      input: { summary: Summary, tripId: TripId, dayId: Id, force: z.boolean().optional() },
       annotations: DESTRUCTIVE,
     },
     ({ summary, tripId, dayId, force }) => {

@@ -25,7 +25,7 @@ describe("trip tools", () => {
     const o = await ok(ctx.client, "get_trip_overview", { tripId: "lisbona-2027" });
     expect(o.title).toBe("Lisbona 2027");
     expect(o.status).toBe("planned");
-    expect(o.theme).toEqual(LISBON_THEME);
+    expect((await ok(ctx.client, "get_trip_settings", { tripId: "lisbona-2027" })).theme).toEqual(LISBON_THEME);
     expect(o.days.map((d: any) => d.stops.length)).toEqual([2, 1]);
     expect(o.days[0].stops[0].time).toBe("10:00–11:30");
     expect(o.days[1].stops[0].time).toBe("mattina");
@@ -61,6 +61,32 @@ describe("trip tools", () => {
     const days = [{ ...LISBON.days[0], date: "2027-02-30" }];
     expect((await call(ctx.client, "create_trip", { ...LISBON, days })).isError).toBe(true);
     expect(loadPlan(ctx.db, "lisbona-2027")).toBeNull();
+  });
+
+  it("endDate before startDate is rejected in Italian", async () => {
+    const r = await call(ctx.client, "create_trip", { ...LISBON, endDate: "2027-04-09" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toBe("La data di fine non può precedere quella di inizio");
+    const { tripId } = await ok(ctx.client, "create_trip", LISBON);
+    const n = revisionCount(ctx.db);
+    const u = await call(ctx.client, "update_trip", { summary: "Date", tripId, endDate: "2027-04-01" });
+    expect(u.text).toBe("La data di fine non può precedere quella di inizio");
+    expect(revisionCount(ctx.db)).toBe(n);
+  });
+
+  it("validation messages are Italian", async () => {
+    const r = await call(ctx.client, "create_trip", { ...LISBON, title: "" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/Troppo piccolo|caratteri/);
+  });
+
+  it("over-long ids and titles are rejected", async () => {
+    const { tripId } = await ok(ctx.client, "create_trip", LISBON);
+    const long = await call(ctx.client, "get_day", { tripId, dayId: "x".repeat(101) });
+    expect(long.isError).toBe(true);
+    expect(long.text).not.toBe("Giorno non trovato");
+    expect((await call(ctx.client, "upsert_day", { summary: "x", tripId, date: "2027-04-12", title: "t".repeat(201) })).isError).toBe(true);
+    expect((await call(ctx.client, "update_trip", { summary: "x", tripId, intro: "i".repeat(10001) })).isError).toBe(true);
   });
 
   it("an incomplete theme is rejected", async () => {
