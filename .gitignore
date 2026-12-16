@@ -1,7 +1,43 @@
+# Dependencies
 node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+.vite/
+.svelte-kit/
+
+# Tests
+coverage/
+
+# Local databases (trip data never goes into git)
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+backups/
+
+# Secrets and local environment
 .env
-dist/
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Claude Code: personal settings and local work state
+.claude/settings.local.json
+.superpowers/
 .worktrees/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.history/
+*.swp
+.DS_Store
+Thumbs.db
