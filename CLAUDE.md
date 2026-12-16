@@ -19,6 +19,17 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - Revisions cover the plan only (trip, days, stops, places, guide entries, bookings), never checks or notes.
 - Every change is committed with tests passing.
 
+## Work on GitHub
+
+Repo `enkeli97/Webapp-viaggi` (private). Every `gh` call uses the personal account: `GH_TOKEN=$(gh auth token -u enkeli97)`. The work account is never used here.
+
+- **Milestones.** One per plan (`Plan N · …`). The description, in Italian, has three parts: **Obiettivo** (what Antonio and Francesca can do at the end), **Ambito** (what is in and out), **Gate** (measurable close conditions).
+- **Issues.** One per plan task, plus one per deferred item that is worth tracking. The title is in English, in conventional-commit style (`feat(web): …`, `fix(mcp): …`, `chore(deploy): …`). The body is in Italian, with these sections: `## Contesto` (today's state, with files), `## Obiettivo`, `## Cosa fare` (numbered, by area), `## Criteri di accettazione` (checklist), `## Fuori ambito` (with links to the issues that cover it), `## Riferimenti` (plan and task, spec section, commits, PR). A finished issue also gets `## Esito`. Labels: `web`, `mcp`, `server`, `deploy`, `security`, `tech-debt`.
+- **Proposal first.** A new plan starts read-only. Its milestone and issues are drafted and shown to Antonio, and they are created on GitHub only after his yes.
+- **Branch per issue.** Before starting an issue, assign it to `enkeli97` and create the branch from the issue, so it stays linked: `gh issue develop <n> --base main --name feat/<n>-<slug> --checkout` (`fix/`, `chore/`, `docs/` as fits). Parallel tracks use git worktrees under `.worktrees/`.
+- **Commits and push.** Commit messages are in English, conventional-commit style, ending with `(Refs #n)` while the work goes on and `(Closes #n)` on the last one. Push the issue branch after each commit. Never push to `main`.
+- **Pull requests.** One PR per issue towards `main`, assigned to `enkeli97`, with `Closes #n`, a summary of the review findings and how they were fixed, and links to the issues of deferred items. Squash merge. Antonio decides when a PR is merged.
+
 ## Project agents (.claude/agents/)
 
 - `trip-content-writer` — drafts trip content in the Dublin house style as validated TripPlan JSON.
