@@ -18,3 +18,11 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - Never publish port 3000 (web app) through Tailscale Funnel; only 3001 may be published.
 - Revisions cover the plan only (trip, days, stops, places, guide entries, bookings), never checks or notes.
 - Every change is committed with tests passing.
+
+## Project agents (.claude/agents/)
+
+- `trip-content-writer` — drafts trip content in the Dublin house style as validated TripPlan JSON.
+- `ui-builder` — Svelte PWA screens in the original editorial style, per-trip themes.
+- `homeserver-ops` — runs commands on the home server over Tailscale; read-only unless the user approves.
+- `security-reviewer` — read-only review of anything touching the public surface (OAuth, MCP, ports, funnel, deploy).
+- `data-migration-reviewer` — read-only review of schema/migration changes; keeps old revision snapshots restorable.
