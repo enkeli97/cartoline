@@ -212,6 +212,20 @@
     color: var(--c-primary-deep);
     line-height: 1.15;
   }
+  /* Phone: the top bar already shows the day title; keep this one for screen readers only. */
+  @media (max-width: 767.98px) {
+    .day-head h2 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  }
   .day-intro { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; max-width: 62ch; }
   .day-actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .day-btn {

@@ -48,13 +48,21 @@
     return L.divIcon({ className: "", html: `<div class="map-pin ${cls}">${label}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
   }
 
+  // Room for the overlays of each mode, [x, y] in px, so no pin sits under a button; elsewhere just
+  // a small margin, so the route fills narrow maps. Compact: tools row bottom right. Panel: zoom
+  // buttons top left, tools top right. Full: close button top left, tools top right.
+  const FIT_PADDING: Record<Mode, { paddingTopLeft: L.PointExpression; paddingBottomRight: L.PointExpression }> = {
+    compact: { paddingTopLeft: [20, 20], paddingBottomRight: [20, 72] },
+    panel: { paddingTopLeft: [24, 64], paddingBottomRight: [24, 32] },
+    full: { paddingTopLeft: [24, 72], paddingBottomRight: [24, 40] },
+  };
+
   function fit() {
     if (!map) return;
     const pts = routeLatLngs(day, homeBase);
     if (pts.length === 0) return;
     if (pts.length === 1) map.setView(pts[0]!, 15);
-    // Room around the pins for the tool buttons so none sits under them or on the edge.
-    else map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [56, 64], paddingBottomRight: [72, 56], maxZoom: 16 });
+    else map.fitBounds(L.latLngBounds(pts), { ...FIT_PADDING[mode], maxZoom: 16 });
   }
 
   function draw() {
@@ -121,7 +129,8 @@
   function create() {
     if (map || !el) return;
     try {
-      map = L.map(el, { zoomControl: false });
+      // Quarter-level zoom steps: whole levels would halve the route on narrow maps.
+      map = L.map(el, { zoomControl: false, zoomSnap: 0.25 });
       const tiles = L.tileLayer(TILE_URL, {
         attribution: TILE_ATTRIBUTION,
         maxZoom: TILE_MAX_ZOOM,
