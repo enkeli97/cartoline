@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, lt, lte, notExists, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.js";
 import { oauthClients, oauthCodes, oauthGrants, oauthTokens } from "../db/schema.js";
 import { OAuthError } from "../errors.js";
@@ -19,6 +19,7 @@ const CLIENT_PRUNE_MS = 86400_000;
 const REVOKED_KEEP_MS = 86400_000;
 const MAX_CLIENTS = 20;
 const MAX_NAME = 100;
+const EVICT_IDLE_MS = 600_000;
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Conn = Db | Tx;
@@ -57,14 +58,30 @@ export function registerClient(
       )
       .run();
     if (tx.select({ id: oauthClients.clientId }).from(oauthClients).all().length >= MAX_CLIENTS) {
-      throw new OAuthError("invalid_client_metadata", "Troppi client registrati");
+      // Evict the oldest client with no grant and no recent code, so strangers cannot lock Claude out.
+      const idleBefore = iso(new Date(now.getTime() - EVICT_IDLE_MS));
+      const victim = tx
+        .select({ id: oauthClients.clientId })
+        .from(oauthClients)
+        .where(
+          and(
+            lt(sql`coalesce(${oauthClients.lastUsedAt}, ${oauthClients.createdAt})`, idleBefore),
+            notExists(tx.select({ x: oauthGrants.id }).from(oauthGrants).where(eq(oauthGrants.clientId, oauthClients.clientId))),
+          ),
+        )
+        .orderBy(oauthClients.createdAt)
+        .limit(1)
+        .get();
+      if (!victim) throw new OAuthError("invalid_client_metadata", "Troppi client registrati");
+      tx.delete(oauthCodes).where(eq(oauthCodes.clientId, victim.id)).run();
+      tx.delete(oauthClients).where(eq(oauthClients.clientId, victim.id)).run();
     }
     const clientId = newId();
     tx.insert(oauthClients)
       .values({ clientId, clientName: name, redirectUrisJson: JSON.stringify(meta.redirectUris), createdAt: iso(now) })
       .run();
     return { clientId };
-  });
+  }, { behavior: "immediate" });
 }
 
 export function getClient(db: Db, clientId: string): Client | null {
@@ -102,7 +119,7 @@ export function issueCode(
       })
       .run();
     tx.update(oauthClients).set({ lastUsedAt: iso(now) }).where(eq(oauthClients.clientId, p.clientId)).run();
-  });
+  }, { behavior: "immediate" });
   return code;
 }
 

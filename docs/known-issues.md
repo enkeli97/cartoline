@@ -24,6 +24,21 @@ When the MCP SDK rejects tool arguments, the message starts with "MCP error -326
 ### Restored snapshots skip the MCP URL checks
 `gmapsUrl` must be http(s) when written through MCP (`src/server/mcp/tools/common.ts`), but `revertToRevision` parses snapshots only with `TripPlan`, where it is any string. The web app shows a link only for http(s) URLs (`safeHttpUrl`), so nothing unsafe is rendered. Tracked in #22.
 
+### Stolen refresh grant can outlive a re-login
+If an attacker wins the 30 s refresh retry race and the victim then signs in again instead of refreshing, the stolen grant survives until it is revoked or expires (365 days). Mitigation: `npm run oauth:revoke`.
+
+### OAuth limiters are in memory
+The login, DCR and authorize limiters and the pending authorize requests live in memory and reset on every restart. The per-username lock (10 failures / 15 min) is a deliberate DoS lever: anyone who can reach the login page can lock Antonio or Francesca out for 15 minutes; restarting the service clears it, and `npm run oauth:revoke` revokes grants. A global breaker (50 failures / 15 min) bounds scrypt work. At 100 pending authorize requests a new `GET /oauth/authorize` gets a 429 page: an attacker with about 20 addresses (5 pending each) can keep new logins refused for as long as they refresh every 10 minutes; logins already in progress and existing grants keep working.
+
+### Username enumeration through the per-user lock
+The per-username lock answers 429 only for existing usernames, so a caller can learn that a username exists. Accepted: there are two users.
+
+### X-Forwarded-For can be spoofed locally
+Local processes on home-server can reach `127.0.0.1:3001` and set `X-Forwarded-For`, choosing their own per-IP bucket. The per-username and global limits still bound the damage.
+
+### Funnel hostname is public
+`*.ts.net` names appear in Certificate Transparency logs, so expect scanners on the public surface (`/mcp`, `/oauth/*`, `/.well-known/*`).
+
 ### Rapid repeated check toggles
 Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
 

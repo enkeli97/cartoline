@@ -8,7 +8,7 @@ describe("loadConfig", () => {
     const c = loadConfig({ VIAGGI_DB: "x.db" });
     expect(c).toMatchObject({
       nodeEnv: "development", dbPath: "x.db", port: 3000, mcpPort: 3001,
-      publicUrl: null, publicHost: null, redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+      publicUrl: null, publicHost: null, redirectUris: ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"],
     });
   });
 
@@ -67,7 +67,7 @@ describe("loadConfig", () => {
 
   it("production redirects reject loopback, ip literals, fragments and userinfo", () => {
     for (const bad of [
-      "https://localhost/cb", "https://127.0.0.1/cb", "https://127.5.5.5/cb", "https://[::1]/cb",
+      "https://localhost/cb", "https://localhost./cb", "https://LOCALHOST../cb", "https://a.localhost./cb", "https://127.0.0.1./cb", "https://127.0.0.1/cb", "https://127.5.5.5/cb", "https://[::1]/cb",
       "https://10.0.0.1/cb", "https://[2001:db8::1]/cb", "https://a.example/cb#x", "https://u:p@a.example/cb", "https://u@a.example/cb",
     ])
       expect(() => loadConfig({ ...PROD, VIAGGI_OAUTH_REDIRECTS: bad }), bad).toThrow(ConfigError);
