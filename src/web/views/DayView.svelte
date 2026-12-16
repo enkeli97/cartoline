@@ -2,6 +2,7 @@
   import { renderRichText } from "../lib/richtext.js";
   import { tick } from "svelte";
   import type { Day, TripDoc } from "../../shared/trip.js";
+  import { safeHttpUrl } from "../lib/format.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import DayMap from "../components/DayMap.svelte";
   import StopCard from "../components/StopCard.svelte";
@@ -54,8 +55,8 @@
     <h2>{day.title}</h2>
   </div>
   {#if day.intro}<p class="day-intro">{@html renderRichText(day.intro)}</p>{/if}
-  {#if day.gmapsUrl}
-    <p><a class="btn-gmaps" href={day.gmapsUrl} target="_blank" rel="noopener noreferrer">Apri percorso in Google Maps</a></p>
+  {#if safeHttpUrl(day.gmapsUrl)}
+    <p><a class="btn-gmaps" href={safeHttpUrl(day.gmapsUrl)} target="_blank" rel="noopener noreferrer">Apri percorso in Google Maps</a></p>
   {/if}
   {#if day.stops.length > 0}
     <DayMap {day} {homeBase} {checks} onopen={openById} />

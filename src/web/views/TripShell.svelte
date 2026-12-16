@@ -3,6 +3,7 @@
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
   import { formatDayChip, progress } from "../lib/format.js";
+  import { applyCheck, revertCheck } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
   import { applyTheme } from "../lib/theme.js";
   import Navbar from "../components/Navbar.svelte";
@@ -84,7 +85,10 @@
   function jump(dayId: string, stopId: string) {
     go(`day:${dayId}`);
     focusStop = null;
-    tick().then(() => (focusStop = stopId));
+    tick().then(() => {
+      focusStop = stopId;
+      setTimeout(() => (focusStop = null), 2000);
+    });
   }
 
   let toast = $state("");
@@ -100,15 +104,12 @@
     if (!trip) return;
     const t = trip;
     const had = t.checks.find((c) => c.stopId === stopId);
-    t.checks = done
-      ? [...t.checks.filter((c) => c.stopId !== stopId), { stopId, doneAt: new Date().toISOString(), doneBy: "" }]
-      : t.checks.filter((c) => c.stopId !== stopId);
+    t.checks = applyCheck(t.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: "" });
     try {
       await api.setCheck(tripId, stopId, done);
     } catch (e) {
       console.error("setCheck failed", e);
-      t.checks = t.checks.filter((c) => c.stopId !== stopId);
-      if (had) t.checks = [...t.checks, had];
+      t.checks = revertCheck(t.checks, stopId, done, had);
       showToast("Impossibile salvare la spunta, riprova");
     }
   }

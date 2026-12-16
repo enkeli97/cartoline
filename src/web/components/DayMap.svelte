@@ -78,6 +78,9 @@
       fit();
     } catch (e) {
       console.error("DayMap: map creation failed", e);
+      map?.remove();
+      map = null;
+      layer = null;
       notice = "Mappa non disponibile";
     }
   }

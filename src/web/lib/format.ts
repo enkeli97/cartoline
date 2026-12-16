@@ -58,3 +58,14 @@ export function routeLatLngs(day: Pick<Day, "stops">, homeBase: TripDoc["homeBas
 export function markerState(stop: Pick<Stop, "id">, checks: { stopId: string }[]): "done" | "todo" {
   return checks.some((c) => c.stopId === stop.id) ? "done" : "todo";
 }
+
+/** Returns the URL only when it is an absolute http(s) URL, else null. */
+export function safeHttpUrl(u: string | null | undefined): string | null {
+  if (!u) return null;
+  try {
+    const p = new URL(u);
+    return p.protocol === "http:" || p.protocol === "https:" ? u : null;
+  } catch {
+    return null;
+  }
+}
