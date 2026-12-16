@@ -9,6 +9,7 @@ CURRENT=/opt/viaggi/current
 KEEP_PRE_DEPLOY=10
 
 # Deletes all but the newest $2 pre-deploy backups in $1. backups/ is writable by viaggi,
+# by group hdd-data and through the [data] Samba share (exFAT HDD, #66),
 # so names read from it are untrusted: listing and deleting run as viaggi (never root),
 # names travel NUL-separated, and only exact pre-deploy-<UTC>-<sha>.db files qualify.
 rotate_pre_deploy() {
@@ -27,7 +28,7 @@ rotate_pre_deploy() {
 
 usage() {
   cat <<'EOF'
-Uso: deploy/viaggi-admin.sh <comando> [argomenti]
+Uso: sudo viaggi-admin <comando> [argomenti]
 
 Comandi (girano come utente viaggi, con il database di /etc/viaggi/env):
   set-password --user <id>                 imposta la password (solo da terminale, senza eco)
@@ -38,7 +39,8 @@ Comandi (girano come utente viaggi, con il database di /etc/viaggi/env):
   db-backup --pre-deploy <sha>             backup pre-deploy-<ora>-<sha>.db; tiene gli ultimi 10
                                            pre-deploy-*.db (i pre-prune-*.db non vengono toccati)
                                            (nulla da fare se il database non esiste ancora)
-Esempio: sudo deploy/viaggi-admin.sh set-password --user antonio
+Esempio: sudo viaggi-admin set-password --user antonio
+(viaggi-admin è la copia di root in /usr/local/sbin, installata da deploy/setup-server.sh)
 EOF
 }
 
@@ -61,8 +63,15 @@ if [[ "$(uname -s)" != "Linux" || "$(hostname -s)" != "home-server" ]]; then
   echo "Errore: va eseguito su home-server (qui: $(hostname -s))." >&2
   exit 1
 fi
+# Root runs only the root-owned copy, never one in a directory antonio can write.
+ADMIN_BIN=/usr/local/sbin/viaggi-admin
 if [[ "$(id -u)" -ne 0 ]]; then
-  exec sudo bash "$0" "$CMD" "$@"
+  cmp -s "$0" "$ADMIN_BIN" || echo "Attenzione: $ADMIN_BIN è diverso da $0: rilancia deploy/setup-server.sh --apply." >&2
+  exec sudo "$ADMIN_BIN" "$CMD" "$@"
+fi
+if [[ "$(readlink -f "$0")" != "$ADMIN_BIN" ]]; then
+  echo "Errore: da root usa $ADMIN_BIN (installato da deploy/setup-server.sh), non $0." >&2
+  exit 1
 fi
 
 # Reads one KEY=VALUE from the env file without executing it.

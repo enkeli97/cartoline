@@ -86,21 +86,29 @@ elif [[ ! "$URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]; then
 fi
 HEALTH="$URL:8443/health"
 
+# Healthy if either path answers within 30 s: the tailnet URL from the Mac (needs
+# tailscale serve) or loopback on the server over ssh (works before serve exists, but is
+# refused once deploy/loopback-guard.sh is on). Checking both keeps either case working.
+LOOPBACK_HEALTH='curl -fsS --max-time 5 http://127.0.0.1:3000/health'
 health() {
   if [[ "$APPLY" -eq 0 ]]; then
-    printf '[dry-run] curl -fsS %s (fino a 30 s)\n' "$HEALTH"
+    printf '[dry-run] curl -fsS %s oppure ssh %s %s (fino a 30 s)\n' "$HEALTH" "$REMOTE" "$LOOPBACK_HEALTH"
     return
   fi
   local _
   for _ in $(seq 1 15); do
-    if curl -fsS --max-time 5 "$HEALTH"; then
-      echo
-      echo "Health OK: $HEALTH"
+    if curl -fsS --max-time 5 "$HEALTH" >/dev/null 2>&1; then
+      echo "Health OK dalla tailnet: $HEALTH"
+      return
+    fi
+    # shellcheck disable=SC2029 # LOOPBACK_HEALTH is a local constant, run on the server on purpose
+    if ssh "$REMOTE" "$LOOPBACK_HEALTH" >/dev/null 2>&1; then
+      echo "Health OK sul server (127.0.0.1:3000). $HEALTH non risponde ancora: tailscale serve non attivo? (deploy/tailscale.sh up)"
       return
     fi
     sleep 2
   done
-  echo "Errore: $HEALTH non risponde. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
+  echo "Errore: il servizio non risponde né su $HEALTH né sul server. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
   echo "Per tornare indietro: deploy/deploy.sh --rollback --apply" >&2
   exit 1
 }
@@ -133,7 +141,7 @@ public_surface() {
 
 if [[ "$ROLLBACK" -eq 1 ]]; then
   echo "Rollback: current torna alla release in $BASE/previous (le migrazioni sono additive, il DB resta com'è)."
-  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; sudo find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\""
+  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\" 2>/dev/null || true"
   health
   exit 0
 fi
@@ -171,13 +179,15 @@ run cp -R dist/web dist/node "$STAGE/release/dist/"
 run cp -R drizzle legacy package.json package-lock.json "$STAGE/release/"
 run cp deploy/verify-runtime.sh deploy/viaggi-admin.sh "$STAGE/release/deploy/"
 
-# go-w: the release must not be writable by anyone but antonio (viaggi only reads it).
-run rsync -a --delete --chmod=go-w --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
+run rsync -a --delete --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
 # Install scripts are off for every package; only better-sqlite3 is rebuilt (prebuilt binary).
-run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; bash deploy/verify-runtime.sh"
+# go-w on the server: the release must not be writable by anyone but antonio (viaggi only
+# reads it). Done there because the Mac's openrsync ignores rsync's --chmod.
+run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh; cmp -s deploy/viaggi-admin.sh /usr/local/sbin/viaggi-admin || echo 'Attenzione: /usr/local/sbin/viaggi-admin è diverso da quello della release: rilancia deploy/setup-server.sh --apply'"
 
 # Backup (old code, old schema) before current moves, then switch and restart.
-run ssh -t "$REMOTE" "set -e; sudo bash $REL/deploy/viaggi-admin.sh db-backup --pre-deploy $SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
+# viaggi-admin is the root-owned copy installed by setup-server.sh, never the release's own.
+run ssh -t "$REMOTE" "set -e; sudo /usr/local/sbin/viaggi-admin db-backup --pre-deploy $SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
 
 health
 public_surface

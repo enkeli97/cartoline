@@ -73,13 +73,31 @@ grep -m1 'model name' /proc/cpuinfo | sed 's/^/      /' || true
 section "RAM e disco"
 free -m | sed 's/^/      /'
 df -h / /media/hdd-data 2>/dev/null | sed 's/^/      /' || true
+ls /media/hdd-data/ >/dev/null 2>&1 || true # triggers the automount
 if mountpoint -q /media/hdd-data; then ok "/media/hdd-data montato"; else fail "/media/hdd-data non è un mount point"; fi
-# Modes 700/600 only protect the data on a POSIX file system (not ntfs/exfat/vfat).
-fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null || true)
+# With x-systemd.automount findmnt lists the autofs entry too: take the real file system.
+fstype=$(findmnt -no FSTYPE /media/hdd-data 2>/dev/null | grep -vx autofs | tail -1 || true)
 case "$fstype" in
   ext4 | xfs | btrfs) ok "/media/hdd-data è $fstype (permessi POSIX)" ;;
-  *) fail "/media/hdd-data è '${fstype:-?}': servono ext4, xfs o btrfs perché i permessi 700/600 valgano" ;;
+  exfat)
+    warn "/media/hdd-data è exfat: niente permessi per file, il DB è leggibile da tutti gli utenti locali (rischio accettato, #66)"
+    # Options of the exFAT entry (the autofs entry is listed too, with its own options).
+    opts=$(findmnt -no FSTYPE,OPTIONS /media/hdd-data 2>/dev/null | awk '$1 != "autofs" { o = $2 } END { print o }' || true)
+    gid=$(getent group hdd-data | cut -d: -f3 || true)
+    if [[ -n "$gid" && ",$opts," == *",gid=$gid,"* && ",$opts," == *",fmask=0002,"* && ",$opts," == *",dmask=0002,"* ]]; then
+      ok "opzioni di montaggio attese (gid=$gid hdd-data, fmask=0002, dmask=0002)"
+    else
+      fail "opzioni di montaggio inattese: $opts (attese gid=<hdd-data>, fmask=0002, dmask=0002)"
+    fi
+    ;;
+  *) fail "/media/hdd-data è '${fstype:-?}': servono ext4, xfs, btrfs o exfat" ;;
 esac
+if getent group hdd-data >/dev/null; then
+  ok "gruppo hdd-data: $(getent group hdd-data | cut -d: -f4)"
+  if [[ " $(id -nG viaggi 2>/dev/null || true) " == *" hdd-data "* ]]; then ok "viaggi è nel gruppo hdd-data"; else warn "viaggi non è nel gruppo hdd-data (deploy/setup-server.sh)"; fi
+else
+  fail "gruppo hdd-data assente (serve per l'HDD)"
+fi
 
 section "Condivisioni di rete (sola lettura)"
 if command -v testparm >/dev/null; then
@@ -182,9 +200,20 @@ for p in /opt/viaggi /opt/viaggi/releases /media/hdd-data/viaggi /etc/viaggi /et
   if [[ -e "$p" ]]; then ok "$p $(mode_of "$p")"; else warn "$p assente"; fi
 done
 if [[ -L /opt/viaggi/current ]]; then ok "/opt/viaggi/current -> $(readlink /opt/viaggi/current)"; else warn "/opt/viaggi/current assente (nessun deploy ancora)"; fi
-# The data dir is 700 viaggi: as antonio we can only report that the DB is not readable.
 db=/media/hdd-data/viaggi/viaggi.db
-if [[ -r /media/hdd-data/viaggi ]]; then
+if [[ "$fstype" == exfat ]]; then
+  # exFAT (#66): owner and modes come from the mount options (uid 0, gid hdd-data).
+  if [[ -e "$db" ]]; then
+    m=$(mode_of "$db")
+    case "$m" in
+      *" root:hdd-data") warn "$db $m (exFAT: leggibile da tutti gli utenti locali, rischio accettato #66)" ;;
+      *) fail "$db $m (atteso root:hdd-data dalle opzioni di montaggio)" ;;
+    esac
+  else
+    warn "$db assente (nessun avvio ancora)"
+  fi
+elif [[ -r /media/hdd-data/viaggi ]]; then
+  # POSIX file system: the data dir is 700 viaggi.
   if [[ -e "$db" ]]; then
     m=$(mode_of "$db")
     if [[ "$m" == "600 viaggi:viaggi" ]]; then ok "$db $m"; else fail "$db $m (atteso 600 viaggi:viaggi)"; fi

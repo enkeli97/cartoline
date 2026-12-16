@@ -22,14 +22,23 @@ WorkingDirectory=/opt/viaggi/current
 ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node dist/node/src/server/main.js
 Restart=on-failure
 RestartSec=5
-# The DB, its WAL and every backup are created readable by viaggi only.
+# Files outside the HDD are created readable by viaggi only. On the exFAT HDD the
+# mount options decide (gid hdd-data, fmask/dmask 0002): UMask has no effect there.
 UMask=0077
+# Access to /media/hdd-data/viaggi (exFAT, group hdd-data).
+SupplementaryGroups=hdd-data
 
 # Sandboxing: the code is read-only, only the data dir is writable,
 # and the process talks only to loopback (tailscaled proxies to it).
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/media/hdd-data/viaggi
+# Only the data dir of the HDD is visible (the rest of /media is hidden), and nothing
+# in it can be executed: exFAT gives every file x bits (fmask 0002). The automount is
+# mounted first (RequiresMountsFor). Check at go-live: systemd-analyze security viaggi.
+TemporaryFileSystem=/media:ro
+BindPaths=/media/hdd-data/viaggi
+NoExecPaths=/media/hdd-data/viaggi
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
