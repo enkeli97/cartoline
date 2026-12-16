@@ -5,7 +5,7 @@ describe("router", () => {
   const routes: Route[] = [
     { name: "trips" },
     { name: "trip", tripId: "dublino-2026", section: "day:d1" },
-    ...["food", "art", "history", "tips", "info", "diary", "history-log"].map(
+    ...["food", "art", "history", "tips", "info", "diary", "history-log", "today"].map(
       (section): Route => ({ name: "trip", tripId: "dublino-2026", section }),
     ),
   ];

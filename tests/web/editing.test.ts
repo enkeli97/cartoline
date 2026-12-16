@@ -4,6 +4,7 @@ import {
   withStopOrder,
   actorLabel,
   deleteMessage,
+  editDirty,
   diaryDays,
   formatWhen,
   isRestorable,
@@ -50,7 +51,7 @@ describe("isRestorable", () => {
 
 describe("messages", () => {
   it("match the spec wording", () => {
-    expect(deleteMessage("Guinness")).toBe("Eliminare «Guinness»? Potrai ripristinarla dallo Storico.");
+    expect(deleteMessage("Guinness")).toBe("Eliminare «Guinness»? Potrai ripristinarla da Modifiche.");
     expect(restoreMessage("Eliminata tappa «X»")).toBe("Annullare la modifica «Eliminata tappa «X»»? Il piano tornerà com'era prima.");
   });
 });
@@ -127,5 +128,19 @@ describe("withStopOrder", () => {
   });
   it("skips unknown and repeated ids and keeps missing stops at the end", () => {
     expect(withStopOrder(day, ["b", "x", "b"]).map((s) => s.id)).toEqual(["b", "a", "c"]);
+  });
+});
+
+describe("editDirty", () => {
+  const stop = { title: "Title", startTime: null, endTime: "18:00", timeLabel: null };
+  const form = { title: "  Title ", start: "", end: "18:00", label: " ", day: "d1" };
+  it("is false for an untouched form", () => {
+    expect(editDirty(stop, "d1", form)).toBe(false);
+  });
+  it("is true for a changed field or day", () => {
+    expect(editDirty(stop, "d1", { ...form, start: "09:00" })).toBe(true);
+    expect(editDirty(stop, "d1", { ...form, title: "Other" })).toBe(true);
+    expect(editDirty(stop, "d1", { ...form, label: "sera" })).toBe(true);
+    expect(editDirty(stop, "d1", { ...form, day: "d2" })).toBe(true);
   });
 });

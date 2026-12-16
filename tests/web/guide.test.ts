@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categories, groupGuide, validFilter } from "../../src/web/lib/guide.js";
+import { categories, groupGuide, showFilters, validFilter } from "../../src/web/lib/guide.js";
 import type { GuideEntry } from "../../src/shared/trip.js";
 
 const e = (id: string, kind: GuideEntry["kind"], category: string | null): GuideEntry => ({
@@ -35,5 +35,13 @@ describe("validFilter", () => {
   });
   it("falls back to Tutti when the category is gone", () => {
     expect(validFilter("Dolci", ["Tutti", "Pesce"])).toBe("Tutti");
+  });
+});
+
+describe("showFilters", () => {
+  it("shows filters only with more than one real category", () => {
+    expect(showFilters(["Tutti"])).toBe(false);
+    expect(showFilters(["Tutti", "Pub"])).toBe(false);
+    expect(showFilters(["Tutti", "Pub", "Dolci"])).toBe(true);
   });
 });
