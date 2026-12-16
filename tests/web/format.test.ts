@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { formatDayChip, formatStopTime, progress } from "../../src/web/lib/format.js";
+import type { Day, Stop, TripDoc } from "../../src/shared/trip.js";
+
+const stop = (over: Partial<Stop> = {}): Stop => ({
+  id: "s1",
+  startTime: null,
+  endTime: null,
+  timeLabel: null,
+  title: "t",
+  summary: "",
+  lat: 0,
+  lng: 0,
+  wiki: null,
+  commons: null,
+  badge: null,
+  badgeType: "tag",
+  bookingId: null,
+  places: [],
+  ...over,
+});
+
+describe("formatStopTime", () => {
+  it("handles nulls", () => {
+    expect(formatStopTime(stop({ startTime: "10:00", endTime: "11:30" }))).toBe("10:00 – 11:30");
+    expect(formatStopTime(stop({ startTime: "20:15", timeLabel: "Dalle 20:15" }))).toBe("Dalle 20:15");
+    expect(formatStopTime(stop({ startTime: "10:00" }))).toBe("10:00");
+    expect(formatStopTime(stop())).toBe("");
+  });
+  it("falls back to the label when there are no times", () => {
+    expect(formatStopTime(stop({ timeLabel: "Sera" }))).toBe("Sera");
+  });
+});
+
+describe("formatDayChip", () => {
+  it("gives Italian short weekday and day number", () => {
+    expect(formatDayChip({ date: "2026-12-10" } as Day)).toBe("Gio 10");
+    expect(formatDayChip({ date: "2026-12-13" } as Day)).toBe("Dom 13");
+  });
+});
+
+describe("progress", () => {
+  it("counts checked stops over all days", () => {
+    const doc = {
+      days: [{ stops: [stop({ id: "a" }), stop({ id: "b" })] }, { stops: [stop({ id: "c" })] }],
+      checks: [
+        { stopId: "a", doneAt: "x", doneBy: "u" },
+        { stopId: "gone", doneAt: "x", doneBy: "u" },
+      ],
+    } as unknown as TripDoc;
+    expect(progress(doc)).toEqual({ done: 1, total: 3 });
+  });
+  it("handles a trip with no stops", () => {
+    expect(progress({ days: [], checks: [] } as unknown as TripDoc)).toEqual({ done: 0, total: 0 });
+  });
+});
+
+describe("formatBookingWhen", () => {
+  it("formats and handles null", async () => {
+    const { formatBookingWhen } = await import("../../src/web/lib/format.js");
+    expect(formatBookingWhen("2026-12-10T10:00")).toBe("Gio 10 · 10:00");
+    expect(formatBookingWhen(null)).toBe("");
+  });
+});

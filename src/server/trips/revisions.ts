@@ -2,6 +2,7 @@ import { desc, eq, or } from "drizzle-orm";
 import type { Db } from "../db/index.js";
 import { revisions, trips } from "../db/schema.js";
 import { TripPlan } from "../../shared/trip.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../errors.js";
 import { inTx, loadPlan, savePlan } from "./plan-store.js";
 
 /** A user id, or `llm:<userId>` for MCP writes. */
@@ -10,8 +11,8 @@ export type Actor = string;
 const CREATION_SNAPSHOT = "null";
 
 function checkSummary(summary: string): void {
-  if (summary.trim().length === 0) throw new Error("summary must not be empty");
-  if (summary.length > 200) throw new Error("summary must be at most 200 characters");
+  if (summary.trim().length === 0) throw new BadRequestError("Il riepilogo non può essere vuoto");
+  if (summary.length > 200) throw new BadRequestError("Il riepilogo può avere al massimo 200 caratteri");
 }
 
 function insertRevision(db: Db, tripId: string, actor: Actor, summary: string, snapshotJson: string): void {
@@ -34,10 +35,10 @@ export function changePlan(
   checkSummary(summary);
   return inTx(db, () => {
     const current = loadPlan(db, tripId);
-    if (!current) throw new Error(`trip not found: ${tripId}`);
+    if (!current) throw new NotFoundError("Viaggio non trovato");
     insertRevision(db, tripId, actor, summary, JSON.stringify(current));
     const next = TripPlan.parse(change(current));
-    if (next.id !== tripId) throw new Error("change must not alter the trip id");
+    if (next.id !== tripId) throw new BadRequestError("La modifica non può cambiare l'id del viaggio");
     savePlan(db, next);
     return loadPlan(db, tripId)!;
   });
@@ -53,7 +54,7 @@ export function createTrip(db: Db, actor: Actor, summary: string, input: TripPla
       .from(trips)
       .where(or(eq(trips.id, plan.id), eq(trips.slug, plan.slug)))
       .get();
-    if (clash) throw new Error(`trip id or slug already exists: ${plan.id} / ${plan.slug}`);
+    if (clash) throw new ConflictError("Esiste già un viaggio con questo id o slug", [plan.id, plan.slug]);
     savePlan(db, plan);
     insertRevision(db, plan.id, actor, summary, CREATION_SNAPSHOT);
     return loadPlan(db, plan.id)!;
@@ -75,9 +76,10 @@ export function listRevisions(
 export function revertToRevision(db: Db, tripId: string, revisionId: number, actor: Actor): TripPlan {
   return inTx(db, () => {
     const rev = db.select().from(revisions).where(eq(revisions.id, revisionId)).get();
-    if (!rev || rev.tripId !== tripId) throw new Error(`revision #${revisionId} not found for trip ${tripId}`);
-    if (rev.snapshotJson === CREATION_SNAPSHOT) throw new Error("cannot revert to the creation revision");
+    if (!rev) throw new NotFoundError("Revisione non trovata");
+    if (rev.tripId !== tripId) throw new BadRequestError("La revisione appartiene a un altro viaggio");
+    if (rev.snapshotJson === CREATION_SNAPSHOT) throw new BadRequestError("Non si può ripristinare la revisione di creazione");
     const snapshot = TripPlan.parse(JSON.parse(rev.snapshotJson));
-    return changePlan(db, tripId, actor, `Ripristinata revisione #${rev.id}: ${rev.summary}`.slice(0, 200), () => snapshot);
+    return changePlan(db, tripId, actor, `Annullata la modifica #${rev.id}: ${rev.summary}`.slice(0, 200), () => snapshot);
   });
 }

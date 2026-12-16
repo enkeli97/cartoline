@@ -71,7 +71,7 @@ describe("revisions", () => {
     const r1 = listRevisions(db, "a")[0]!;
     revertToRevision(db, "a", r1.id, "u2");
     const r2 = listRevisions(db, "a")[0]!;
-    expect(r2.summary).toBe(`Ripristinata revisione #${r1.id}: Cambio`);
+    expect(r2.summary).toBe(`Annullata la modifica #${r1.id}: Cambio`);
     expect(r2.actor).toBe("u2");
     expect(revertToRevision(db, "a", r2.id, "u2")).toEqual(b);
     expect(loadPlan(db, "a")).toEqual(b);

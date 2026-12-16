@@ -6,12 +6,12 @@ import { Check, Note, TripDoc } from "../../shared/trip.js";
 import { loadPlan } from "./plan-store.js";
 
 /** Checks and notes are not part of the plan: no revisions, untouched by revert. */
-export function setCheck(db: Db, tripId: string, stopId: string, done: boolean, userId: string): void {
+export function setCheck(db: Db, tripId: string, stopId: string, done: boolean, userId: string, doneAt?: string): void {
   if (!done) {
     db.delete(checks).where(and(eq(checks.tripId, tripId), eq(checks.stopId, stopId))).run();
     return;
   }
-  const row = { doneAt: new Date().toISOString(), doneBy: userId };
+  const row = { doneAt: doneAt ?? new Date().toISOString(), doneBy: userId };
   db.insert(checks)
     .values({ tripId, stopId, ...row })
     .onConflictDoUpdate({ target: [checks.tripId, checks.stopId], set: row })

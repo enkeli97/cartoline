@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  applyTheme,
+  clearTheme,
+  contrastRatio,
+  DEFAULT_PAPER,
+  ensureDisplayFont,
+  fontStack,
+  stripeGradient,
+} from "../../src/web/lib/theme.js";
+
+const v = (el: HTMLElement, name: string) => el.style.getPropertyValue(name);
+
+describe("applyTheme", () => {
+  it("sets the colour variables", () => {
+    const el = document.createElement("div");
+    applyTheme(el, { primary: "#1a6b3c", accent: "#c9a227", eyebrow: "x" });
+    expect(v(el, "--c-primary")).toBe("#1a6b3c");
+    expect(v(el, "--c-accent")).toBe("#c9a227");
+    expect(v(el, "--c-primary-deep")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(v(el, "--c-accent-soft")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(v(el, "--c-primary-deep")).not.toBe("#1a6b3c");
+  });
+
+  it("falls back to neutral defaults for the optional fields", () => {
+    const el = document.createElement("div");
+    const r = applyTheme(el, { primary: "#1a6b3c", accent: "#c9a227", eyebrow: "x" });
+    expect(v(el, "--c-paper")).toBe(DEFAULT_PAPER);
+    expect(v(el, "--bg")).toBe(DEFAULT_PAPER);
+    expect(v(el, "--font-display")).toBe(fontStack("fraunces"));
+    expect(v(el, "--stripe")).toBe(stripeGradient(["#1a6b3c", "#c9a227"]));
+    expect(r.motif).toBe("compass");
+    expect(el.dataset.motif).toBe("compass");
+    // Without a paper the app's own warm surfaces stay in charge.
+    expect(v(el, "--card-alt")).toBe("");
+    expect(v(el, "--border")).toBe("");
+  });
+
+  it("uses the place-specific fields when present", () => {
+    const el = document.createElement("div");
+    const r = applyTheme(el, {
+      primary: "#1D4E89",
+      accent: "#F2B705",
+      eyebrow: "Olá",
+      stripe: ["#F2B705", "#1D4E89", "#FFFFFF"],
+      motif: "tram",
+      displayFont: "playfair",
+      paper: "#F3F5F7",
+    });
+    expect(v(el, "--c-paper")).toBe("#F3F5F7");
+    // Surfaces follow the paper tint so a cool paper gets cool cards and borders.
+    for (const k of ["--card", "--card-alt", "--border"]) expect(v(el, k)).toMatch(/^#[0-9a-f]{6}$/);
+    expect(contrastRatio(v(el, "--border"), "#F3F5F7")).toBeGreaterThan(1.2);
+    expect(v(el, "--font-display")).toBe(fontStack("playfair"));
+    expect(v(el, "--font-display")).toContain("Playfair Display");
+    expect(v(el, "--stripe")).toBe(stripeGradient(["#F2B705", "#1D4E89", "#FFFFFF"]));
+    expect(r.motif).toBe("tram");
+    expect(el.dataset.motif).toBe("tram");
+  });
+
+  it("keeps text colours at WCAG AA contrast even for light theme colours", () => {
+    const el = document.createElement("div");
+    for (const [primary, accent] of [
+      ["#F4C430", "#FFE680"],
+      ["#9AD0EC", "#FFFFFF"],
+      ["#1C4532", "#B8860B"],
+      ["#000000", "#000000"],
+    ] as const) {
+      applyTheme(el, { primary, accent, eyebrow: "" });
+      // White text on primary-deep: hero, active chips, buttons.
+      expect(contrastRatio(v(el, "--c-primary-deep"), "#ffffff")).toBeGreaterThanOrEqual(4.5);
+      // Accent ink on accent soft: booked badges, callouts.
+      expect(contrastRatio(v(el, "--c-accent-ink"), v(el, "--c-accent-soft"))).toBeGreaterThanOrEqual(4.5);
+      // Accent-bright text on primary-deep: hero eyebrow, drawer title.
+      expect(contrastRatio(v(el, "--c-accent-bright"), v(el, "--c-primary-deep"))).toBeGreaterThanOrEqual(4.5);
+      // Labels drawn on top of the raw primary/accent colours (map pins).
+      expect(contrastRatio(v(el, "--c-on-primary"), primary)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(v(el, "--c-on-accent"), accent)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("clearTheme removes everything applyTheme set", () => {
+    const el = document.createElement("div");
+    applyTheme(el, { primary: "#1a6b3c", accent: "#c9a227", eyebrow: "x", paper: "#FFFFFF" });
+    clearTheme(el);
+    expect(el.getAttribute("style") ?? "").toBe("");
+    expect(el.dataset.motif).toBeUndefined();
+  });
+});
+
+describe("theme helpers", () => {
+  it("contrastRatio follows WCAG", () => {
+    expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 5);
+    expect(contrastRatio("#777777", "#777777")).toBeCloseTo(1, 5);
+  });
+
+  it("stripeGradient makes hard-edged equal bands", () => {
+    expect(stripeGradient(["#111111", "#222222"])).toBe(
+      "linear-gradient(90deg, #111111 0% 50%, #222222 50% 100%)",
+    );
+  });
+
+  it("fontStack always ends with a safe fallback", () => {
+    expect(fontStack("fraunces")).toContain("Fraunces");
+    expect(fontStack("space-grotesk")).toMatch(/sans-serif$/);
+    expect(fontStack(undefined)).toBe(fontStack("fraunces"));
+  });
+});
+
+describe("ensureDisplayFont", () => {
+  afterEach(() => document.head.querySelectorAll("link[data-display-font]").forEach((l) => l.remove()));
+
+  it("adds one stylesheet per non-default font, once", () => {
+    ensureDisplayFont("playfair");
+    ensureDisplayFont("playfair");
+    ensureDisplayFont("fraunces");
+    ensureDisplayFont(undefined);
+    const links = [...document.head.querySelectorAll<HTMLLinkElement>("link[data-display-font]")];
+    expect(links).toHaveLength(1);
+    expect(links[0]!.href).toMatch(/^https:\/\/fonts\.googleapis\.com\/css2\?family=Playfair\+Display/);
+  });
+});

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TripPlan } from "../../src/shared/trip.js";
-import { dublinToPlan, extractAppData, parseTimeRange } from "../../scripts/import-dublino/convert.js";
+import { dublinToPlan, extractAppData, htmlToMarkdown, htmlToPlain, parseTimeRange } from "../../scripts/import-dublino/convert.js";
 
 describe("parseTimeRange", () => {
   it("parseTimeRange variants", () => {
@@ -29,6 +29,51 @@ describe("dublin conversion", () => {
     expect(d14.places.map((p) => p.id)).toEqual(["d1-4-p1", "d1-4-p2", "d1-4-p3", "d1-4-p4"]);
     const d17 = plan.days[0]!.stops.find((s) => s.id === "d1-7")!;
     expect(d17).toMatchObject({ startTime: "20:15", endTime: null, timeLabel: "Dalle 20:15", bookingId: "gallaghers" });
+  });
+
+  it("gives Dublin its place-specific theme", () => {
+    const plan = TripPlan.parse(dublinToPlan(extractAppData(html)));
+    expect(plan.theme).toEqual({
+      primary: "#1C4532",
+      accent: "#B8860B",
+      eyebrow: "Céad Míle Fáilte! · Editorial Irish Heritage",
+      stripe: ["#169B62", "#FFFFFF", "#FF883E"],
+      motif: "shamrock",
+      displayFont: "fraunces",
+      paper: "#FBF8F1",
+    });
+  });
+
+  it("leaves no HTML tags or entities in any text and keeps bold as markdown", () => {
+    const plan = dublinToPlan(extractAppData(html));
+    const strings: string[] = [];
+    const walk = (v: unknown): void => {
+      if (typeof v === "string") strings.push(v);
+      else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+    };
+    walk(plan);
+    expect(strings.filter((t) => /<\/?[a-z][^>]*>/i.test(t) || /&[a-z#0-9]+;/i.test(t))).toEqual([]);
+    expect(plan.guide.some((g) => /\*\*[^*]+\*\*/.test(String(g.extra.where ?? "")))).toBe(true);
+    expect(plan.guide.some((g) => String(g.extra.where ?? "").includes("O'Neill's Pub & Kitchen"))).toBe(true);
+  });
+
+  it("keeps the converted plan valid and plain-text fields free of markers", () => {
+    const plan = dublinToPlan(extractAppData(html));
+    expect(() => TripPlan.parse(plan)).not.toThrow();
+    const plain = [
+      plan.title,
+      ...plan.days.flatMap((d) => [d.title, d.kicker, ...d.stops.map((s) => s.title)]),
+      ...plan.bookings.map((b) => b.title),
+      ...plan.guide.map((g) => g.title),
+    ];
+    expect(plain.filter((t) => t.includes("*"))).toEqual([]);
+  });
+
+  it("htmlToPlain/htmlToMarkdown handle markers, entities and stray <", () => {
+    expect(htmlToPlain("<strong>A</strong> &amp; B&nbsp;&#8217;&#x2019;&hellip;")).toBe("A & B \u2019\u2019\u2026");
+    expect(htmlToMarkdown("<strong>A</strong> <em>b</em><br>c &lt;5")).toBe("**A** *b*\nc <5");
+    expect(htmlToMarkdown("a <5 min")).toBe("a <5 min");
   });
 
   it("extractAppData throws without the block", () => {

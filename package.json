@@ -8,7 +8,14 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "import:dublino": "tsx scripts/import-dublino/main.ts"
+    "import:dublino": "tsx scripts/import-dublino/main.ts",
+    "user:set-login": "tsx scripts/user-set-login.ts",
+    "dev:server": "tsx watch src/server/main.ts",
+    "start": "tsx src/server/main.ts",
+    "check:web": "svelte-check --workspace src/web",
+    "dev:web": "vite",
+    "build": "vite build",
+    "demo:lisbona": "tsx scripts/demo-lisbona.ts"
   },
   "repository": {
     "type": "git",
@@ -24,16 +31,26 @@
     "node": ">=24"
   },
   "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/better-sqlite3": "^9.6.0",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
+    "jsdom": "^31.3.0",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.13",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.3",
+    "leaflet": "^1.9.4",
+    "svelte-dnd-action": "^0.9.82",
     "zod": "^4.6.7"
   }
 }

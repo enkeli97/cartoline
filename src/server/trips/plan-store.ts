@@ -1,17 +1,47 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/index.js";
 import { bookings, days, guideEntries, places, stops, trips } from "../db/schema.js";
-import { TripPlan } from "../../shared/trip.js";
+import { Theme, TripPlan } from "../../shared/trip.js";
+import { ConflictError } from "../errors.js";
 
 /** Run fn inside the current transaction if one is open, else in a new one. Synchronous. */
 export function inTx<T>(db: Db, fn: () => T): T {
   if (db.$client.inTransaction) return fn();
-  return db.transaction(() => fn());
+  return db.transaction(() => fn(), { behavior: "immediate" });
+}
+
+/** Ids of the plan's children that already belong to a different trip (ids are global PKs). */
+function foreignIds(db: Db, plan: TripPlan): string[] {
+  const found: string[] = [];
+  const check = (ids: string[], q: (chunk: string[]) => Array<{ id: string }>) => {
+    for (let i = 0; i < ids.length; i += 500) for (const r of q(ids.slice(i, i + 500))) found.push(r.id);
+  };
+  const dayIds = plan.days.map((d) => d.id);
+  const stopIds = plan.days.flatMap((d) => d.stops.map((s) => s.id));
+  const placeIds = plan.days.flatMap((d) => d.stops.flatMap((s) => s.places.map((p) => p.id)));
+  check(dayIds, (c) =>
+    db.select({ id: days.id }).from(days).where(and(inArray(days.id, c), ne(days.tripId, plan.id))).all());
+  check(stopIds, (c) =>
+    db.select({ id: stops.id }).from(stops).innerJoin(days, eq(stops.dayId, days.id))
+      .where(and(inArray(stops.id, c), ne(days.tripId, plan.id))).all());
+  check(placeIds, (c) =>
+    db.select({ id: places.id }).from(places).innerJoin(stops, eq(places.stopId, stops.id))
+      .innerJoin(days, eq(stops.dayId, days.id)).where(and(inArray(places.id, c), ne(days.tripId, plan.id))).all());
+  check(plan.guide.map((g) => g.id), (c) =>
+    db.select({ id: guideEntries.id }).from(guideEntries)
+      .where(and(inArray(guideEntries.id, c), ne(guideEntries.tripId, plan.id))).all());
+  check(plan.bookings.map((b) => b.id), (c) =>
+    db.select({ id: bookings.id }).from(bookings)
+      .where(and(inArray(bookings.id, c), ne(bookings.tripId, plan.id))).all());
+  return [...new Set(found)];
 }
 
 export function savePlan(db: Db, input: TripPlan): void {
   const plan = TripPlan.parse(input);
   inTx(db, () => {
+    const clash = foreignIds(db, plan);
+    if (clash.length > 0)
+      throw new ConflictError(`Identificativi già usati da un altro viaggio: ${clash.join(", ")}`, clash);
     const now = new Date().toISOString();
     const row = {
       slug: plan.slug,
@@ -138,17 +168,38 @@ export function loadPlan(db: Db, tripId: string): TripPlan | null {
   });
 }
 
-export function listTrips(
-  db: Db,
-): Array<Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status">> {
+export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
+
+export function listTrips(db: Db): TripSummary[] {
   return db
     .select({
       id: trips.id, slug: trips.slug, title: trips.title, destination: trips.destination,
-      startDate: trips.startDate, endDate: trips.endDate, status: trips.status,
+      startDate: trips.startDate, endDate: trips.endDate, status: trips.status, themeJson: trips.themeJson,
     })
     .from(trips)
     .orderBy(desc(trips.startDate))
-    .all() as Array<Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status">>;
+    .all()
+    .map(({ themeJson, ...t }) => ({ ...t, theme: storedTheme(t.id, themeJson) }) as TripSummary);
+}
+
+const NEUTRAL_THEME: Theme = { primary: "#2f4f5f", accent: "#a8741a", eyebrow: "" };
+
+/**
+ * One unreadable theme must not break the whole trip list: keep the valid core
+ * colours if possible, else fall back to the neutral look, and log it.
+ */
+function storedTheme(tripId: string, json: string): Theme {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    raw = null;
+  }
+  const full = Theme.safeParse(raw);
+  if (full.success) return full.data;
+  console.error(`listTrips: invalid theme for trip ${tripId}`, full.error.issues);
+  const core = Theme.pick({ primary: true, accent: true, eyebrow: true }).safeParse(raw);
+  return core.success ? core.data : NEUTRAL_THEME;
 }
 
 /** Remove a trip and everything that cascades from it (including checks, notes, revisions). */

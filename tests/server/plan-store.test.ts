@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { closeDb, openDb, type Db } from "../../src/server/db/index.js";
 import { checks, days, places, stops } from "../../src/server/db/schema.js";
 import { deletePlan, listTrips, loadPlan, savePlan } from "../../src/server/trips/plan-store.js";
@@ -162,8 +162,35 @@ describe("plan store", () => {
     savePlan(db, plan("b", { startDate: "2026-09-01", endDate: "2026-09-02" }));
     expect(listTrips(db).map((t) => t.id)).toEqual(["b", "a"]);
     expect(Object.keys(listTrips(db)[0]!).sort()).toEqual(
-      ["destination", "endDate", "id", "slug", "startDate", "status", "title"],
+      ["destination", "endDate", "id", "slug", "startDate", "status", "theme", "title"],
     );
+  });
+
+  it("listTrips carries each trip's theme", () => {
+    const db = fresh();
+    const theme = { primary: "#1D4E89", accent: "#F2B705", eyebrow: "Olá", motif: "tram" as const, stripe: ["#F2B705", "#1D4E89"] };
+    savePlan(db, plan("a", { theme }));
+    savePlan(db, plan("b"));
+    const byId = Object.fromEntries(listTrips(db).map((t) => [t.id, t.theme]));
+    expect(byId.a).toEqual(theme);
+    expect(byId.b).toEqual({ primary: "#112233", accent: "#445566", eyebrow: "Viaggio" });
+  });
+
+  it("listTrips survives a bad stored theme", () => {
+    const db = fresh();
+    savePlan(db, plan("a"));
+    savePlan(db, plan("b"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.$client.prepare("UPDATE trips SET theme_json = ? WHERE id = 'a'").run(
+      JSON.stringify({ primary: "#123456", accent: "#654321", eyebrow: "Ciao", motif: "unicorn" }),
+    );
+    db.$client.prepare("UPDATE trips SET theme_json = ? WHERE id = 'b'").run("not json");
+    const byId = Object.fromEntries(listTrips(db).map((t) => [t.id, t.theme]));
+    // Valid core colours are kept; anything unusable falls back to a neutral theme.
+    expect(byId.a).toEqual({ primary: "#123456", accent: "#654321", eyebrow: "Ciao" });
+    expect(byId.b).toEqual({ primary: "#2f4f5f", accent: "#a8741a", eyebrow: "" });
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 
   it("deletePlan removes the trip rows", () => {
