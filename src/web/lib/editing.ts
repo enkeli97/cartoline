@@ -78,3 +78,21 @@ export function diaryDays(trip: Pick<TripDoc, "days" | "checks" | "notes">): Dia
     }))
     .filter((d) => d.entries.length > 0);
 }
+
+/**
+ * The day with its stops in the given id order (the in-progress reorder).
+ * Unknown and repeated ids (drag placeholders) are skipped; stops missing from
+ * `ids` keep their place at the end so the map never loses a marker.
+ */
+export function withStopOrder<S extends { id: string }>(day: { stops: S[] }, ids: string[]): S[] {
+  const byId = new Map(day.stops.map((s) => [s.id, s]));
+  const out: S[] = [];
+  for (const id of ids) {
+    const s = byId.get(id);
+    if (s) {
+      out.push(s);
+      byId.delete(id);
+    }
+  }
+  return [...out, ...byId.values()];
+}
