@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { api, type RevisionInfo } from "../lib/api.js";
   import { actorLabel, formatWhen, isRestorable, restoreMessage, type UserInfo } from "../lib/editing.js";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
@@ -19,7 +18,6 @@
       error = e instanceof Error ? e.message : "Errore di rete, riprova";
     }
   }
-  onMount(load);
   // Reload the list whenever the shell refreshed the trip doc.
   $effect(() => {
     version;
@@ -33,7 +31,6 @@
     try {
       await api.restore(tripId, id);
       await onchanged();
-      await load();
       error = "";
     } catch (e) {
       error = e instanceof Error ? e.message : "Errore di rete, riprova";
@@ -70,5 +67,5 @@
 {/if}
 
 {#if pending}
-  <ConfirmDialog message={restoreMessage(pending.summary)} confirmLabel="Ripristina" {busy} onconfirm={restore} oncancel={() => (pending = null)} />
+  <ConfirmDialog message={restoreMessage(pending.summary)} confirmLabel="Sì, ripristina" {busy} onconfirm={restore} oncancel={() => (pending = null)} />
 {/if}

@@ -52,9 +52,14 @@
     if (sameOrder(ids, day.stops.map((s) => s.id))) return;
     try {
       await api.setDayStops(tripId, day.id, ids);
-      await onchanged();
     } catch (err) {
       order = day.stops.map((s) => ({ id: s.id, title: s.title }));
+      onerror(err instanceof Error ? err.message : "Errore di rete, riprova");
+      return;
+    }
+    try {
+      await onchanged();
+    } catch (err) {
       onerror(err instanceof Error ? err.message : "Errore di rete, riprova");
     }
   }
@@ -66,6 +71,7 @@
 
   $effect(() => {
     day;
+    reordering;
     tick().then(() => hydrateImages(root ?? null));
   });
 

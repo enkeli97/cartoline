@@ -7,6 +7,7 @@ import {
   isRestorable,
   moveToDayIds,
   restoreMessage,
+  heroHeading,
   sameOrder,
   stopNotes,
 } from "../../src/web/lib/editing.js";
@@ -48,7 +49,7 @@ describe("isRestorable", () => {
 describe("messages", () => {
   it("match the spec wording", () => {
     expect(deleteMessage("Guinness")).toBe("Eliminare «Guinness»? Potrai ripristinarla dallo Storico.");
-    expect(restoreMessage("Eliminata tappa «X»")).toBe("Ripristinare la versione precedente a «Eliminata tappa «X»»?");
+    expect(restoreMessage("Eliminata tappa «X»")).toBe("Annullare la modifica «Eliminata tappa «X»»? Il piano tornerà com'era prima.");
   });
 });
 
@@ -93,5 +94,13 @@ describe("diary", () => {
   it("stopNotes filters by stop, oldest first", () => {
     expect(stopNotes(trip.notes, "a").map((n) => n.id)).toEqual(["n1"]);
     expect(stopNotes(trip.notes, null).map((n) => n.id)).toEqual(["n3"]);
+  });
+});
+
+describe("heroHeading", () => {
+  it("keeps the trip title and adds the diary line only on the diary of a done trip", () => {
+    expect(heroHeading({ title: "Dublino", status: "done" }, "diary")).toEqual({ title: "Dublino", eyebrowOverride: "Diario di viaggio" });
+    expect(heroHeading({ title: "Dublino", status: "done" }, "food")).toEqual({ title: "Dublino", eyebrowOverride: null });
+    expect(heroHeading({ title: "Dublino", status: "planned" }, "diary")).toEqual({ title: "Dublino", eyebrowOverride: null });
   });
 });

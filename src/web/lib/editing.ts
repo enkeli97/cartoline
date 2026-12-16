@@ -36,7 +36,12 @@ export function isRestorable(all: { id: number }[], rev: { id: number }): boolea
 }
 
 export const deleteMessage = (title: string) => `Eliminare «${title}»? Potrai ripristinarla dallo Storico.`;
-export const restoreMessage = (summary: string) => `Ripristinare la versione precedente a «${summary}»?`;
+export const restoreMessage = (summary: string) => `Annullare la modifica «${summary}»? Il piano tornerà com'era prima.`;
+
+/** Title stays the trip title; a done trip's diary section gets a secondary "Diario di viaggio" line. */
+export function heroHeading(trip: { title: string; status: string }, section: string): { title: string; eyebrowOverride: string | null } {
+  return { title: trip.title, eyebrowOverride: trip.status === "done" && section === "diary" ? "Diario di viaggio" : null };
+}
 
 export function sameOrder(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);

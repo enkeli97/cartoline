@@ -87,9 +87,13 @@
     }
     const stopId = stop.id;
     const ok = await run(async () => {
-      if (Object.keys(patch).length > 0) await api.editStop(tripId, stopId, patch);
-      if (moving) await api.setDayStops(tripId, fDay, moveToDayIds(days, fDay, stopId));
-      await onchanged();
+      try {
+        if (Object.keys(patch).length > 0) await api.editStop(tripId, stopId, patch);
+        if (moving) await api.setDayStops(tripId, fDay, moveToDayIds(days, fDay, stopId));
+      } finally {
+        // A partial success (edit saved, move failed) must still show up.
+        await onchanged();
+      }
     });
     if (ok) {
       editing = false;

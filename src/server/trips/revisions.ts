@@ -80,6 +80,6 @@ export function revertToRevision(db: Db, tripId: string, revisionId: number, act
     if (rev.tripId !== tripId) throw new BadRequestError("La revisione appartiene a un altro viaggio");
     if (rev.snapshotJson === CREATION_SNAPSHOT) throw new BadRequestError("Non si può ripristinare la revisione di creazione");
     const snapshot = TripPlan.parse(JSON.parse(rev.snapshotJson));
-    return changePlan(db, tripId, actor, `Ripristinata revisione #${rev.id}: ${rev.summary}`.slice(0, 200), () => snapshot);
+    return changePlan(db, tripId, actor, `Annullata la modifica #${rev.id}: ${rev.summary}`.slice(0, 200), () => snapshot);
   });
 }
