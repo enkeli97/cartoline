@@ -74,7 +74,7 @@ describe("applyTheme", () => {
       expect(contrastRatio(v(el, "--c-primary-deep"), "#ffffff")).toBeGreaterThanOrEqual(4.5);
       // Accent ink on accent soft: booked badges, callouts.
       expect(contrastRatio(v(el, "--c-accent-ink"), v(el, "--c-accent-soft"))).toBeGreaterThanOrEqual(4.5);
-      // Accent-bright text on primary-deep: hero eyebrow, drawer title.
+      // Accent-bright text on primary-deep: hero eyebrow.
       expect(contrastRatio(v(el, "--c-accent-bright"), v(el, "--c-primary-deep"))).toBeGreaterThanOrEqual(4.5);
       // Labels drawn on top of the raw primary/accent colours (map pins).
       expect(contrastRatio(v(el, "--c-on-primary"), primary)).toBeGreaterThanOrEqual(4.5);
