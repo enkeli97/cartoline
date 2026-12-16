@@ -4,6 +4,8 @@ import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDb } from "./db/index.js";
 import { createWebApp } from "./http/app.js";
 import { createMcpApp } from "./mcp/http.js";
+import { logError } from "./mcp/tools/common.js";
+import { purgeExpired } from "./oauth/store.js";
 import { projectPath } from "./paths.js";
 
 const staticDir = projectPath("dist", "web");
@@ -18,6 +20,14 @@ function start(): void {
     process.exit(1);
   }
   const db = openDb(config.dbPath);
+
+  setInterval(() => {
+    try {
+      purgeExpired(db, new Date());
+    } catch (err) {
+      logError(err);
+    }
+  }, 3600_000).unref();
 
   const app = createWebApp(db, { staticDir, config });
   serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
