@@ -1,0 +1,39 @@
+{
+  "name": "viaggi",
+  "version": "1.0.0",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "import:dublino": "tsx scripts/import-dublino/main.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enkeli97/Webapp-viaggi.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/enkeli97/Webapp-viaggi/issues"
+  },
+  "homepage": "https://github.com/enkeli97/Webapp-viaggi#readme",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
+  }
+}
