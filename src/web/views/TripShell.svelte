@@ -3,7 +3,7 @@
   import type { TripDoc } from "../../shared/trip.js";
   import { api } from "../lib/api.js";
   import { formatDayChip, progress } from "../lib/format.js";
-  import { applyCheck, revertCheck } from "../lib/checks.js";
+  import { applyCheck, createCheckSequencer, revertCheck } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
   import { applyTheme, clearTheme } from "../lib/theme.js";
   import Navbar from "../components/Navbar.svelte";
@@ -34,9 +34,18 @@
 
   setContext("viaggi:motif", () => trip?.theme.motif);
 
+  let meId = $state("");
+  const sequencer = createCheckSequencer();
+  let focusTimer: ReturnType<typeof setTimeout> | undefined;
+
   onMount(() => {
     load();
     api.users().then((u) => (users = u), (e) => console.error("users failed", e));
+    api.me().then((m) => (meId = m.id), (e) => console.error("me failed", e));
+    return () => {
+      clearTimeout(focusTimer);
+      clearTimeout(toastTimer);
+    };
   });
 
   /** Single source of truth: re-read the trip doc after any write. */
@@ -112,7 +121,8 @@
     focusStop = null;
     tick().then(() => {
       focusStop = stopId;
-      setTimeout(() => (focusStop = null), 2000);
+      clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => (focusStop = null), 2000);
     });
   }
 
@@ -129,11 +139,14 @@
     if (!trip) return;
     const t = trip;
     const had = t.checks.find((c) => c.stopId === stopId);
-    t.checks = applyCheck(t.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: "" });
+    const seq = sequencer.next(stopId);
+    t.checks = applyCheck(t.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: meId });
     try {
       await api.setCheck(tripId, stopId, done);
     } catch (e) {
       console.error("setCheck failed", e);
+      // A newer toggle on the same stop owns the state now: leave it alone.
+      if (!sequencer.isLatest(stopId, seq)) return;
       t.checks = revertCheck(t.checks, stopId, done, had);
       showToast("Impossibile salvare la spunta, riprova");
     }

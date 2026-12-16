@@ -13,3 +13,20 @@ export function revertCheck(checks: Check[], stopId: string, applied: boolean, h
   const rest = checks.filter((c) => c.stopId !== stopId);
   return had ? [...rest, had] : rest;
 }
+
+/** Numbers toggle requests per stop so a stale failure never rolls back a newer toggle. */
+export function createCheckSequencer() {
+  const last = new Map<string, number>();
+  return {
+    /** Registers a new request for the stop and returns its number. */
+    next(stopId: string): number {
+      const n = (last.get(stopId) ?? 0) + 1;
+      last.set(stopId, n);
+      return n;
+    },
+    /** True while no newer request exists for the stop. */
+    isLatest(stopId: string, seq: number): boolean {
+      return last.get(stopId) === seq;
+    },
+  };
+}
