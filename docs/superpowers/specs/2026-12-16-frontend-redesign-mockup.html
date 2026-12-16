@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Viaggi — bozza grafica v2 (solo mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:#2a2f2c;color:#eee;font-family:'DM Sans',system-ui,sans-serif;line-height:1.5}
+/* ---------- mockup chrome ---------- */
+.top{position:sticky;top:0;z-index:50;background:#1b1f1d;border-bottom:1px solid #444;padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.top b{font-family:'Fraunces',serif;margin-right:8px;color:#e8d9a8}
+.top button{font:600 14px 'DM Sans';min-height:44px;padding:0 14px;border-radius:999px;border:1px solid #666;background:#2a2f2c;color:#eee;cursor:pointer}
+.top button.on{background:#e8d9a8;color:#1b1f1d;border-color:#e8d9a8}
+.screen{display:none;padding:20px 16px 60px;max-width:1900px;margin:0 auto}
+.screen.on{display:block}
+.screen h2{font-family:'Fraunces',serif;font-size:26px;margin:0 0 8px;color:#fff}
+.cap{background:#1b1f1d;border-left:4px solid #e8d9a8;border-radius:8px;padding:10px 16px;margin:0 0 20px;max-width:1100px;font-size:14px}
+.cap ul{margin:4px 0 0;padding-left:18px}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;justify-content:center;margin-bottom:34px}
+.slot figcaption{font:500 12px 'IBM Plex Mono';color:#aab;margin-bottom:6px;letter-spacing:.04em;text-transform:uppercase}
+.slot{margin:0}
+.slotbox{position:relative}
+.frame{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--bg);box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.frame.d{width:1440px;height:900px;border-radius:10px}
+.frame.p{width:390px;height:844px;border-radius:46px;border:0;outline:9px solid #0d0f0e}
+.frame.t{width:768px;height:1024px;border-radius:26px;outline:9px solid #0d0f0e}
+.frame.l{width:1024px;height:768px;border-radius:26px;outline:9px solid #0d0f0e}
+
+/* ---------- Dublin theme (as applyTheme would set it) ---------- */
+.frame{
+  --bg:#F5F1E8;--card:#FCFBF7;--card-alt:#F1EBE0;--ink:#1A241F;--muted:#525E57;--border:#DED6C6;
+  --pri:#1C4532;--pri-deep:#133A29;--pri-soft:#E5EFE9;--acc:#B8860B;--acc-bright:#D4AF37;--acc-soft:#FBF4E2;
+  --on-pri:#fff;--brick:#9E4722;--brick-soft:#F9ECE6;--r:14px;
+  --stripe:linear-gradient(90deg,#169B62 0 33.3%,#FFFFFF 33.3% 66.6%,#FF883E 66.6% 100%);--hero-a:#0E2B1E;--hero-b:#1C4532;
+  --serif:'Fraunces',Georgia,serif;--sans:'DM Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',monospace;
+  font-family:var(--sans);color:var(--ink);line-height:1.5;font-size:15px;position:absolute}
+.frame button{font-family:inherit;cursor:pointer}
+.frame h1,.frame h2,.frame h3{font-family:var(--serif);margin:0;color:var(--pri-deep)}
+.mono{font-family:var(--mono)}
+svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--border);background:var(--card);color:var(--pri-deep);font-weight:600;font-size:14px}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.danger{border-color:var(--brick);color:var(--brick);background:var(--brick-soft)}
+.btn.sm{min-height:36px;font-size:13px}
+.ibtn{width:44px;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--pri-deep);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.badge{font:600 11px var(--mono);padding:2px 8px;border-radius:999px;background:var(--acc-soft);color:#6b4d05;border:1px solid #e6d49a;white-space:nowrap}
+.badge.booked{background:var(--pri-soft);color:var(--pri-deep);border-color:#b9d3c5}
+.time{font:500 13px var(--mono);color:var(--muted)}
+.stripe{height:5px;background:var(--stripe)}
+.prog{height:6px;border-radius:99px;background:var(--border);overflow:hidden}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--pri),var(--acc-bright))}
+
+/* ---------- desktop shell ---------- */
+.dshell{display:grid;grid-template-columns:292px 1fr;height:900px}
+.side{background:var(--card);border-right:1px solid var(--border);display:flex;flex-direction:column;height:900px;overflow:hidden}
+.side .hd{padding:22px 22px 16px;border-bottom:1px solid var(--border);position:relative}
+.side .hd .stripe{position:absolute;left:0;right:0;top:0}
+.side h1{font-size:26px;margin-top:6px}
+.side .dates{font:500 12px var(--mono);color:var(--muted);margin:2px 0 12px}
+.side .pt{font-size:12px;color:var(--muted);margin-top:5px}
+.side nav{flex:1;overflow:auto;padding:10px 12px}
+.side .grp{font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--acc);padding:14px 10px 4px}
+.side a{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 10px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:14.5px;line-height:1.25}
+.side a small{font:500 11px var(--mono);color:var(--muted);width:46px;flex:none}
+.side a.on{background:var(--pri);color:#fff}
+.side a.on small{color:#cfe3d8}
+.side .ft{border-top:1px solid var(--border);padding:10px 12px}
+.side .ft a{color:var(--pri);font-weight:600}
+.dmain{display:grid;height:900px;overflow:hidden}
+.dmain.day{grid-template-columns:1fr 470px}
+.dmain.wide{grid-template-columns:1fr}
+.col{--px:32px;--py:26px;padding:var(--py) var(--px);overflow:auto;height:900px}
+.hero{margin:calc(var(--py)*-1) calc(var(--px)*-1) 20px;background:linear-gradient(135deg,var(--hero-a),var(--hero-b));border-bottom:2px solid var(--acc-bright);position:relative;overflow:hidden}
+.hero .in{padding:11px var(--px) 13px}
+.hero .time{color:#e8d9a8;font-size:12px;letter-spacing:.1em}
+.frame .hero h1{color:#fff;font-size:26px;line-height:1.1;margin:2px 0 0}
+.hero .motif{position:absolute;right:28px;top:-8px;font-size:100px;line-height:1;opacity:.08;color:#fff}
+.dayhd .eyebrow{font:600 12px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.dayhd h1{font-size:34px;line-height:1.1;margin:4px 0 8px}
+.dayhd p{margin:0 0 14px;color:var(--muted);max-width:60ch}
+.dayact{display:flex;gap:10px;margin-bottom:16px}
+.stop{display:grid;grid-template-columns:44px 1fr 100px 48px;gap:14px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;margin-bottom:10px;position:relative}
+.stop.hover{border-color:var(--acc);box-shadow:0 8px 24px rgba(19,58,41,.16);transform:translateY(-1px)}
+.stop.done .st,.pstop.done .st{text-decoration:line-through;color:var(--muted)}
+.num{width:36px;height:36px;border-radius:50%;background:var(--pri);color:#fff;font:600 14px var(--mono);display:flex;align-items:center;justify-content:center}
+.stop.done .num{background:var(--pri-soft);color:var(--pri-deep);border:2px solid var(--pri)}
+.stop .meta{display:flex;gap:8px;align-items:center;margin-bottom:2px;flex-wrap:wrap}
+.stop .st{font:600 18px var(--serif);color:var(--pri-deep);line-height:1.2}
+.stop .sum{font-size:13.5px;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.thumb{width:100px;height:72px;border-radius:10px;background:linear-gradient(135deg,var(--c1,#7aa38b),var(--c2,#e9d79b));position:relative}
+.thumb::after{content:"";position:absolute;inset:0;border-radius:10px;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.35),transparent 55%)}
+.chk{width:44px;height:44px;border-radius:12px;border:2px solid var(--border);background:var(--card);display:flex;align-items:center;justify-content:center;color:#fff}
+.chk.on{background:var(--pri);border-color:var(--pri)}
+/* map */
+.mapcol{position:relative;height:900px;border-left:1px solid var(--border)}
+.map{position:absolute;inset:0;background:#EAE7DB;overflow:hidden}
+.map svg.bg{position:absolute;inset:0;width:100%;height:100%}
+.pin{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--pri);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin b{display:block;transform:rotate(45deg);color:#fff;font:600 12px var(--mono);text-align:center;line-height:26px}
+.pin.hi{background:var(--acc);width:42px;height:42px;margin:-21px 0 0 -21px;z-index:3;box-shadow:0 0 0 6px rgba(184,134,11,.28),0 4px 10px rgba(0,0,0,.4)}
+.pin.hi b{line-height:38px;font-size:15px}
+.pin.dn{background:#7a8f83}
+.maptools{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5}
+.maptools.h{flex-direction:row}
+.maptools.br{top:auto;bottom:10px;right:10px}
+.attr{position:absolute;left:8px;bottom:6px;font-size:10px;color:#556;background:rgba(255,255,255,.7);padding:1px 6px;border-radius:4px}
+.you{position:absolute;width:16px;height:16px;border-radius:50%;background:#2b6cff;border:3px solid #fff;box-shadow:0 0 0 8px rgba(43,108,255,.2);margin:-8px 0 0 -8px}
+/* detail panel (desktop) */
+.panel{position:absolute;inset:0;background:var(--card);display:flex;flex-direction:column;z-index:6;box-shadow:-8px 0 30px rgba(0,0,0,.12)}
+.panel .ph{padding:16px 22px 12px;border-bottom:1px solid var(--border);position:relative}
+.panel .ph h2{font-size:25px;line-height:1.15;margin:4px 60px 6px 0}
+.panel .x{position:absolute;right:10px;top:10px}
+.panel .pb{padding:14px 22px;overflow:auto;flex:1;min-height:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.chip{min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--border);background:var(--card);font:600 13px var(--sans);color:var(--pri-deep);display:inline-flex;align-items:center}
+.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.chip.jump{background:var(--card-alt);cursor:pointer}
+.place{border-top:1px solid var(--border);padding-top:12px;margin-top:12px}
+.place h3{font-size:18px;margin-bottom:6px}
+.img{height:120px;border-radius:12px;background:linear-gradient(120deg,#5d7f6c,#c9b77a 70%,#e9dcb0);margin-bottom:8px}
+.fact{font-size:13.5px;margin:6px 0}
+.fact b{display:block;font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+.fact.tip{background:var(--acc-soft);border-left:3px solid var(--acc);padding:6px 10px;border-radius:0 8px 8px 0}
+.panel .pf{border-top:1px solid var(--border);padding:12px 22px;background:var(--card-alt)}
+textarea.note,input.fld,select.fld{width:100%;border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;font:14px var(--sans);background:#fff;min-height:44px;color:var(--ink)}
+.lbl{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 4px}
+/* reorder */
+.rrow{display:grid;grid-template-columns:48px 36px 1fr auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:6px 12px 6px 4px;margin-bottom:8px;min-height:58px}
+.rrow .grip{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);touch-action:none}
+.rrow.drag{box-shadow:0 14px 30px rgba(0,0,0,.25);border-color:var(--acc);transform:scale(1.02) rotate(-.4deg);background:var(--acc-soft)}
+.drop{height:4px;border-radius:4px;background:var(--acc);margin:-4px 0 8px}
+.rrow .st{font:600 16px var(--serif);color:var(--pri-deep)}
+.reohint{background:var(--acc-soft);border:1px dashed var(--acc);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px;color:#5a4010}
+/* guide */
+.gh h1{font-size:38px;margin:4px 0 6px}
+.gh p{color:var(--muted);max-width:70ch;margin:0 0 14px}
+.filters{display:flex;gap:8px;margin-bottom:18px}
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g1{grid-template-columns:1fr}
+.gcard{background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
+.gcard .gi{height:110px;background:linear-gradient(135deg,var(--c1),var(--c2))}
+.gcard .gb{padding:12px 14px 14px}
+.gcard h3{font-size:18px;line-height:1.2;margin:4px 0 4px}
+.gcard p{margin:0;font-size:13.5px;color:var(--muted)}
+.gcard .cat{font:600 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+/* history */
+.rev{display:grid;grid-template-columns:70px 1fr auto;gap:16px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:12px 16px;margin-bottom:10px}
+.rev .no{font:600 15px var(--mono);color:var(--pri)}
+.rev .t{font-weight:600}
+.rev .s{font-size:13px;color:var(--muted)}
+.rev.undone{opacity:.6;background:var(--card-alt)}
+/* home */
+.homehd{display:flex;align-items:center;justify-content:space-between;padding:22px 40px}
+.homehd h1{font-size:30px}
+.feat{display:grid;grid-template-columns:1.1fr 1fr;border-radius:20px;overflow:hidden;border:1px solid var(--border);background:var(--card);box-shadow:0 12px 36px rgba(19,58,41,.12)}
+.feat .fl{background:linear-gradient(150deg,var(--pri-deep),var(--pri));color:#fff;padding:30px 34px;position:relative;overflow:hidden}
+.feat .fl h2{color:#fff;font-size:44px;line-height:1.05;margin:6px 0}
+.feat .fl .motif{position:absolute;right:-20px;bottom:-30px;font-size:190px;opacity:.14;line-height:1}
+.feat .fr{padding:28px 32px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.grp-h{font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:26px 0 12px;display:flex;align-items:center;gap:10px}
+.grp-h::after{content:"";flex:1;height:1px;background:var(--border)}
+.tcard{background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
+.tcard .th{height:92px;background:linear-gradient(135deg,var(--t1),var(--t2));position:relative;color:#fff;padding:12px 16px;display:flex;align-items:flex-end}
+.tcard .th::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--t1) 50%,var(--t3) 50%)}
+.tcard .th span.m{position:absolute;right:12px;top:6px;font-size:46px;opacity:.28}
+.tcard .th h3{color:#fff;font-size:22px}
+.tcard .tb{padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.tcard .tb .d{font:500 12px var(--mono);color:var(--muted)}
+.g3{grid-template-columns:repeat(3,1fr)}
+/* ---------- phone shell ---------- */
+.sbar{height:48px;padding:14px 28px 0;display:flex;justify-content:space-between;font:600 15px var(--sans);color:var(--ink);position:relative;z-index:30;background:var(--card)}
+.pshell{display:flex;flex-direction:column;height:100%;position:relative;background:var(--bg)}
+.ptop{background:var(--card);padding:2px 16px 10px;border-bottom:1px solid var(--border);position:relative}
+.ptop::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:4px;background:var(--stripe)}
+.ptop .tt{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc);display:flex;justify-content:space-between}
+.ptop h1{font-size:19px;line-height:1.2;margin-top:1px}
+.ptop .prog{margin-top:7px}
+.pbody{flex:1;overflow:hidden;position:relative}
+.pmap{height:176px;position:relative;border-bottom:1px solid var(--border)}
+.pmap .map{position:absolute;inset:0}
+.pmap.full{position:absolute;left:0;right:0;top:48px;bottom:0;height:auto;z-index:35;border:0}
+.closemap{position:absolute;left:14px;top:14px;z-index:6;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.plist{padding:12px 14px 100px}
+.pdayact{display:flex;gap:8px;margin-bottom:10px;align-items:center}
+.pstop{display:grid;grid-template-columns:34px 1fr 44px;gap:10px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px 8px 10px 12px;margin-bottom:9px}
+.pstop .st{font:600 16.5px var(--serif);color:var(--pri-deep);line-height:1.2}
+.pstop .num{width:30px;height:30px;font-size:12.5px}
+.pstop.done .num{background:var(--pri-soft);color:var(--pri-deep);border:2px solid var(--pri)}
+.pstop .sum{font-size:12.5px;color:var(--muted);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:84px;background:color-mix(in srgb,var(--card) 94%,transparent);border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px 26px;z-index:20}
+.tabbar.three{grid-template-columns:repeat(3,1fr)}
+.tabbar button{border:0;background:none;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 11px var(--sans);color:var(--muted);border-radius:12px}
+.tabbar button.on{color:var(--pri-deep)}
+.tabbar button.on svg{stroke:var(--acc)}
+.tabbar button.on::before{content:"";position:absolute;margin-top:-52px;width:34px;height:3px;border-radius:3px;background:var(--acc)}
+.hind{position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:5px;background:#1a241f;z-index:40}
+.scrim{position:absolute;inset:0;background:rgba(10,20,15,.45);z-index:25}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;z-index:26;box-shadow:0 -10px 40px rgba(0,0,0,.3);padding:8px 0 34px;overflow:hidden}
+.sheet.full{display:flex;flex-direction:column;padding-bottom:0}
+.sheet.full .sb{flex:1;min-height:0}
+.sheet.full .sf{background:var(--card-alt);border-top:1px solid var(--border);padding:10px 16px 34px}
+.sheet .grab{width:42px;height:5px;border-radius:5px;background:var(--border);margin:0 auto 6px}
+.sheet .sh{display:flex;align-items:center;justify-content:space-between;padding:4px 16px 8px}
+.sheet .sh h2{font-size:20px}
+.sheet a.it{display:flex;align-items:center;gap:14px;min-height:54px;padding:6px 20px;color:var(--ink);text-decoration:none;font-size:16px;border-top:1px solid var(--border)}
+.sheet a.it small{font:500 12px var(--mono);color:var(--muted);width:52px}
+.sheet a.it.on{background:var(--pri-soft);font-weight:700;color:var(--pri-deep)}
+.sheet a.it svg{color:var(--pri)}
+.sheet .nav2{display:flex;align-items:center;gap:6px}
+.sheet .nav2 span{font:600 13px var(--mono);color:var(--muted);min-width:34px;text-align:center}
+.sheet .sb{padding:4px 18px;overflow:auto}
+.pfilters{display:flex;gap:8px;overflow:hidden;padding:0 14px 12px;position:relative;mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.pfilters .chip{flex:none;min-height:44px}
+.pgh{padding:14px 14px 4px}
+.pgh h1{font-size:26px;line-height:1.1}
+.pgh p{margin:4px 0 10px;font-size:13.5px;color:var(--muted)}
+.pgcard{display:grid;grid-template-columns:96px 1fr;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin:0 14px 10px}
+.pgcard .gi{background:linear-gradient(135deg,var(--c1),var(--c2));min-height:92px}
+.pgcard .gb{padding:10px 12px}
+.pgcard h3{font-size:16.5px;line-height:1.2;margin:2px 0}
+.pgcard p{margin:0;font-size:12.5px;color:var(--muted)}
+.pgcard .cat{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.homepb{padding:10px 14px}
+.notice{display:flex;align-items:center;gap:10px;background:var(--acc-soft);border:1px solid #e6d49a;border-radius:10px;padding:2px 2px 2px 12px;font-size:13px;color:#5a4010;line-height:1.3}
+.notice span{flex:1}
+.notice .ibtn{box-shadow:none;border:0;background:transparent;flex:none}
+.offline{background:#3a3226;color:#f3e7c9;padding:8px 16px;font:500 12px var(--mono);text-align:center}
+.mapnotice{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:320px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;z-index:4;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.dlgbk{position:absolute;inset:0;background:rgba(10,20,15,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px}
+.dlg{background:var(--card);border-radius:18px;padding:22px;max-width:430px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.dlg h2{font-size:21px;margin-bottom:6px}
+.dlg p{margin:0 0 16px;color:var(--muted);font-size:14.5px}
+.dlg .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.dlg.pp .acts{flex-direction:column}
+.dlg.pp .btn{justify-content:center;width:100%}
+.err{background:var(--brick-soft);border:1px solid var(--brick);color:var(--brick);border-radius:10px;padding:8px 12px;font-size:13px;margin-top:10px}
+.rev.p{grid-template-columns:1fr auto;gap:10px;padding:10px 12px}
+.tcard.past{filter:saturate(.3);opacity:.82}
+.tcard.pc .th{height:46px;padding:8px 16px}.tcard.pc .th h3{font-size:18px}.tcard.pc .th span.m{font-size:30px;top:4px}
+.hint{position:absolute;font:600 11px var(--mono);background:#b3261e;color:#fff;border-radius:6px;padding:1px 6px}
+</style>
+</head>
+<body>
+<div class="top" id="top"><b>Viaggi · bozza FE v2</b></div>
+<div id="screens"></div>
+
+<script>
+/* ============ icons ============ */
+const P={
+ close:'<path d="M6 6l12 12M18 6L6 18"/>',
+ center:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+ locate:'<path d="M3 11l18-8-8 18-2-8-8-2z"/>',
+ expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+ collapse:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+ left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ grip:'<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
+ route:'<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 000-6H9a3 3 0 010-6h7"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/>',
+ sort:'<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+ cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+ book:'<path d="M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4V4zM5 16a4 4 0 014-4h10"/>',
+ more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+ diary:'<path d="M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2V3zM6 7H4M6 12H4M6 17H4"/>',
+ undo:'<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-3"/>',
+ home:'<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>',
+ fork:'<path d="M7 3v7a2 2 0 002 2v9M11 3v7a2 2 0 01-2 2M16 21V3c-2 2-3 5-3 8h3"/>',
+ palette:'<path d="M12 3a9 9 0 100 18c1.6 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 003-3c0-5-4-11-8-11z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10" r="1"/>',
+ column:'<path d="M4 8l8-4 8 4M6 10v8M10 10v8M14 10v8M18 10v8M4 20h16"/>',
+ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/>'
+};
+const ic=(n,s)=>`<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${P[n]}</svg>`;
+
+/* ============ content (Dublin, from legacy guide) ============ */
+const STOPS=[
+ {n:1,t:'10:00 – 11:30',b:'Prenotato',bk:1,title:'Kilmainham Gaol',sum:"La prigione storica del 1796, simbolo della Rivolta di Pasqua del 1916 e dell'indipendenza irlandese.",done:1,c:['#6b8a79','#cdbb86'],pos:[12,64]},
+ {n:2,t:'11:30 – 12:00',b:'Gratuito',title:'Royal Hospital Kilmainham (IMMA)',sum:"Costruito nel 1684 sul modello de Les Invalides di Parigi, dal 1991 è la sede dell'Irish Museum of Modern Art.",done:1,c:['#8a7a6b','#e0cfa0'],pos:[24,57]},
+ {n:3,t:'12:05 – 13:30',b:'Gratuito',title:'Collins Barracks (Museo Nazionale)',sum:"La caserma più antica d'Irlanda (1704) ospita oggi arti decorative e storia militare.",c:['#6f7f93','#d7c79b'],pos:[40,39]},
+ {n:4,t:'14:30 – 16:00',b:'Passeggiata',title:'Samuel Beckett Bridge e Docklands',sum:"Il ponte-arpa di Calatrava e i Docklands, la Dublino moderna delle aziende tech.",c:['#4f7d94','#cfe0e6'],pos:[72,50]},
+ {n:5,t:'16:30 – 18:30',b:'Prenotato',bk:1,title:'Guinness Storehouse',sum:"Sette piani attorno a una pinta gigante; si chiude al Gravity Bar con vista a 360° sulla città.",c:['#3d3328','#c99a3c'],pos:[47,70]},
+ {n:6,t:'Dalle 20:15',b:'Cena prenotata',bk:1,title:"Gallagher's Boxty House",sum:"Boxty, stew e cucina irlandese tradizionale nel cuore di Temple Bar.",c:['#8c4a2b','#e8c07a'],pos:[62,31]}
+];
+const STOPS2=[
+ {n:1,t:'09:30 – 11:00',b:'Prenotato',bk:1,title:'Trinity College e Book of Kells',sum:"La biblioteca più famosa d'Irlanda: il Libro di Kells e la Long Room.",c:['#6b7a8a','#d9cfa6']},
+ {n:2,t:'11:30 – 12:30',b:'Gratuito',title:'Dublin Castle',sum:"Dalla fortezza normanna alla residenza dei viceré: sale di stato e giardini.",c:['#7a6b8a','#e0d3a0']},
+ {n:3,t:'13:00 – 14:00',b:'Pranzo',title:"Cattedrale di San Patrizio",sum:"La cattedrale nazionale, dove fu decano Jonathan Swift.",c:['#6f8a7f','#d9d2a0']}
+];
+const DAYS=[['Gio 10','Ovest & Docklands'],['Ven 11','Medioevo, Arte & Trinity'],['Sab 12','Nord, Rock & Volo']];
+const DAYH=[['Giorno 1 · Giovedì 10 dicembre','Ovest & Docklands','Dalla prigione della Rivolta alla Dublino del futuro, chiudendo con una pinta e una cena a Temple Bar.'],
+ ['Giorno 2 · Venerdì 11 dicembre','Medioevo, Arte & Trinity','Il cuore storico della città: il Libro di Kells, il Castello e la cattedrale.']];
+const PL=[
+ {id:'kil',name:'Royal Hospital Kilmainham',hist:'Costruito nel 1684 sul modello de Les Invalides di Parigi per ospitare i soldati in pensione.',look:'La facciata barocca e il grande cortile porticato.',tip:'Fermata Luas Red Line «Museo» proprio davanti.'},
+ {id:'imma',name:"Museo d'Arte Moderna (IMMA)",hist:"Dal 1991 l'ex ospizio ospita l'Irish Museum of Modern Art, la principale collezione d'arte contemporanea del Paese.",look:'Le collezioni permanenti e le mostre temporanee nelle ex corsie.',tip:'Ingresso gratuito; vale il giardino formale sul retro.'}
+];
+const GUIDE=[
+ ['Piatti tipici','Irish stew','Spezzatino di agnello, patate e cipolle: il piatto nazionale, da pub.',['#b98a5a','#e8d3a5']],
+ ['Piatti tipici','Boxty','Frittelle di patate grattugiate, ripiene o servite con stufati.',['#a8873f','#efdcaa']],
+ ['Piatti tipici','Coddle','Salsicce, pancetta e patate cotte lentamente: cibo di Dublino.',['#8a6f55','#d9c6a0']],
+ ['Pub','Fish & chips','Merluzzo in pastella croccante con patatine spesse e piselli.',['#6a8aa0','#e9dca5']],
+ ['Colazione','Full Irish breakfast','Uova, bacon, salsicce, black pudding, pomodoro e soda bread.',['#9b6a3c','#e5c98a']],
+ ['Dolci','Barmbrack','Pane dolce con uvetta, tradizionale di Halloween.',['#7d5a44','#d8b98c']],
+ ['Pub','Guinness pie','Torta di manzo brasato alla Guinness con crosta sfogliata.',['#3d3328','#b98a4a']],
+ ['Dolci','Bailey\'s cheesecake','Il dolce da fine cena con la crema di whiskey irlandese.',['#a58a6c','#efe2c4']]
+];
+const REVS=[
+ [15,'Annullata la modifica #12: Eliminata la tappa «Chester Beatty Library»','oggi 19:05 · Antonio',1],
+ [14,'Spostata «Guinness Storehouse» nel Giorno 1','oggi 18:42 · Francesca',1],
+ [13,'Modificato orario di «Collins Barracks»','oggi 18:30 · Antonio',1],
+ [12,'Eliminata la tappa «Chester Beatty Library»','ieri 21:10 · Antonio',1],
+ [11,'Aggiunta la voce di guida «Coddle»','ieri 20:55 · Claude (MCP)',1],
+ [1,'Piano creato','2 dic 21:30 · Antonio',0]
+];
+/* Lisbona = a different theme (as applyTheme would set it) */
+const LIS="--pri:#1F4F7A;--pri-deep:#163A5C;--pri-soft:#E4EDF5;--acc:#A87A12;--acc-bright:#E3B64C;--acc-soft:#FBF3DC;--hero-a:#12304D;--hero-b:#1F4F7A;--stripe:linear-gradient(90deg,#1F4F7A 0 33.3%,#fff 33.3% 66.6%,#E3B64C 66.6% 100%)";
+
+/* ============ pieces ============ */
+const stripe='<div class="stripe"></div>';
+function mapEl({hi=0,tools='',pins=true,you=0}={}){
+ const pr=STOPS.map(s=>`<div class="pin${hi===s.n?' hi':''}${s.done?' dn':''}" style="left:${s.pos[0]}%;top:${s.pos[1]}%"><b>${s.n}</b></div>`).join('');
+ const route=STOPS.map(s=>s.pos.join(',')).join(' ');
+ return `<div class="map"><svg class="bg" viewBox="0 0 100 100" preserveAspectRatio="none">
+ <rect width="100" height="100" fill="#EAE7DB"/>
+ <path d="M0 47 C20 40,35 52,55 46 S85 55,100 50 L100 56 C85 62,70 52,55 53 S20 48,0 54Z" fill="#BCD5DD"/>
+ <ellipse cx="22" cy="28" rx="14" ry="9" fill="#D3E1C3"/><ellipse cx="80" cy="78" rx="16" ry="10" fill="#D3E1C3"/><ellipse cx="30" cy="84" rx="9" ry="6" fill="#D9E5CB"/>
+ <g stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round">
+  <path vector-effect="non-scaling-stroke" d="M0 70 L40 60 L100 66"/><path vector-effect="non-scaling-stroke" d="M10 10 L38 38 L60 30 L100 20"/><path vector-effect="non-scaling-stroke" d="M45 0 L47 100"/><path vector-effect="non-scaling-stroke" d="M72 0 L70 100"/><path vector-effect="non-scaling-stroke" d="M0 90 L100 84"/><path vector-effect="non-scaling-stroke" d="M20 0 L26 100"/>
+ </g>
+ ${pins?`<polyline points="${route}" fill="none" stroke="#1C4532" stroke-width="2" stroke-dasharray="5 5" vector-effect="non-scaling-stroke" opacity=".7"/>`:''}
+ </svg>${pins?pr:''}${you?'<div class="you" style="left:34%;top:46%"></div>':''}<div class="attr">© OpenStreetMap</div>${tools}</div>`;
+}
+const toolsD=`<div class="maptools"><button class="ibtn" aria-label="Centra la mappa sulla giornata" title="Centra">${ic('center')}</button><button class="ibtn" aria-label="Mostra la mia posizione" title="Dove sono">${ic('locate')}</button></div>`;
+/* phone: collapsed map is static, so only "Dove sono" + expand; Centra appears only when expanded */
+const toolsP=(exp)=>exp
+ ?`<div class="maptools h"><button class="ibtn" aria-label="Centra la mappa">${ic('center')}</button><button class="ibtn" aria-label="Mostra la mia posizione">${ic('locate')}</button><button class="ibtn" aria-label="Riduci la mappa">${ic('collapse')}</button></div>`
+ :`<div class="maptools h br"><button class="ibtn" aria-label="Mostra la mia posizione">${ic('locate')}</button><button class="ibtn" aria-label="Espandi la mappa">${ic('expand')}</button></div>`;
+
+function sideNav(active,day=0){
+ const days=DAYS.map((d,i)=>`<a class="${active==='day'&&i===day?'on':''}"><small>${d[0]}</small><span>${d[1]}</span></a>`).join('');
+ const g=['Cibo','Arte','Storia','Consigli'].map(x=>`<a class="${active===x?'on':''}">${x}</a>`).join('');
+ const v=[['Info & prenotazioni','Info'],['Diario','Diario'],['Modifiche','Modifiche']].map(x=>`<a class="${active===x[1]?'on':''}">${x[0]}</a>`).join('');
+ return `<aside class="side"><div class="hd">${stripe}<h1>Dublino '26</h1><div class="dates">10–12 DIC 2026 · IN CORSO</div><div class="prog"><i style="width:11%"></i></div><div class="pt">2 di 18 tappe fatte</div></div>
+ <nav><div class="grp">Giorni</div>${days}<div class="grp">Guida</div>${g}<div class="grp">Viaggio</div>${v}</nav>
+ <div class="ft"><a>${ic('left',16)} Tutti i viaggi</a></div></aside>`;
+}
+const hero=()=>`<div class="hero">${stripe}<div class="in"><div class="time">10–12 DIC 2026 · IN CORSO</div><h1>Dublino '26</h1></div><div class="motif">☘</div></div>`;
+function stopCard(s,hover){
+ return `<div class="stop${s.done?' done':''}${hover?' hover':''}"><div class="num">${s.n}</div>
+ <div><div class="meta"><span class="time">${s.t}</span><span class="badge${s.bk?' booked':''}">${s.b}</span></div><div class="st">${s.title}</div><div class="sum">${s.sum}</div></div>
+ <div class="thumb" style="--c1:${s.c[0]};--c2:${s.c[1]}"></div><div class="chk${s.done?' on':''}">${s.done?ic('check'):''}</div></div>`;
+}
+function dayHeader(reorder,d=0){
+ const h=DAYH[d];
+ return `<div class="dayhd"><div class="eyebrow">${h[0]}</div><h1>${h[1]}</h1>
+ <p>${h[2]}</p>
+ <div class="dayact">${reorder?`<button class="btn acc">${ic('check',18)} Fine riordino</button>`:`<button class="btn">${ic('sort',18)} Riordina</button><button class="btn">${ic('route',18)} Percorso in Google Maps</button>`}</div></div>`;
+}
+function tabbar(active,ongoing=true){
+ const t=[['today','Oggi','sun',ongoing],['days','Giorni','cal',1],['guide','Guida','book',1],['more','Altro','more',1]].filter(x=>x[3]);
+ return `<div class="tabbar${ongoing?'':' three'}">${t.map(x=>`<button class="${x[0]===active?'on':''}">${ic(x[2],24)}${x[1]}</button>`).join('')}</div><div class="hind"></div>`;
+}
+const sbar='<div class="sbar"><span>9:41</span><span>●●● ▮</span></div>';
+function ptop(title,o={}){
+ return `${sbar}<div class="ptop"><div class="tt"><span>${o.trip||"Dublino '26"}</span><span>${o.cnt||'2 / 18'}</span></div><h1>${title}</h1><div class="prog"><i style="width:${o.pct??11}%"></i></div></div>`;
+}
+function pStop(s){
+ return `<div class="pstop${s.done?' done':''}"><div class="num">${s.n}</div><div><div class="meta" style="display:flex;gap:6px;align-items:center"><span class="time" style="font-size:12px">${s.t}</span><span class="badge${s.bk?' booked':''}" style="font-size:10px">${s.b}</span></div><div class="st">${s.title}</div><div class="sum">${s.sum}</div></div><div class="chk${s.done?' on':''}">${s.done?ic('check'):''}</div></div>`;
+}
+const DAYT='Giovedì 10 · Ovest & Docklands';
+const sheet=(title,items,active,cls='')=>`<div class="scrim"></div><div class="sheet ${cls}"><div class="grab"></div><div class="sh"><h2>${title}</h2><button class="ibtn" aria-label="Chiudi" style="box-shadow:none">${ic('close')}</button></div>
+ ${items.map((x,i)=>`<a class="it${i===active?' on':''}">${x[2]?`<small>${x[2]}</small>`:ic(x[1])}${x[0]}</a>`).join('')}</div>`;
+const SH_GUIDE=[['Cibo','fork'],['Arte','palette'],['Storia','column'],['Consigli','bulb']];
+const SH_ALTRO=[['Info & prenotazioni','info'],['Diario','diary'],['Modifiche','undo'],['Tutti i viaggi','home']];
+const SH_DAYS=DAYS.map(d=>[d[1],'',d[0]]);
+const dialog=(t,body,acts,phone)=>`<div class="dlgbk"><div class="dlg${phone?' pp':''}" role="alertdialog"><h2>${t}</h2><p>${body}</p><div class="acts">${acts}</div></div></div>`;
+
+function phoneDay(o={}){
+ const {map='compact',tab='today',extra='',notice=0,offline=0}=o;
+ const acts=`<div class="pdayact"><button class="btn sm" style="min-height:44px;flex:none;white-space:nowrap">${ic('sort',16)} Riordina</button><button class="btn sm" aria-label="Percorso in Google Maps" title="Percorso in Google Maps" style="min-height:44px;flex:1;white-space:nowrap;justify-content:center">${ic('route',16)} Percorso</button></div>`;
+ const list=`<div class="plist">${acts}${STOPS.map(pStop).join('')}</div>`;
+ let body;
+ if(map==='big') body=`<div class="pbody"><div class="plist">${STOPS.slice(0,2).map(pStop).join('')}</div></div>${tabbar(tab)}<div class="pmap full">${mapEl({hi:3,tools:toolsP(1)})}<button class="btn sm closemap" style="min-height:44px">${ic('close',16)} Chiudi la mappa</button></div>`;
+ else if(offline) body=`<div class="offline">Offline — dati del 10 dic, 18:42</div><div class="pbody"><div style="padding:12px 14px 0;font-size:13px;color:var(--muted)">La mappa non è disponibile senza rete: ecco l'elenco delle tappe.</div>${list}</div>${tabbar(tab)}`;
+ else body=`<div class="pbody"><div class="pmap">${mapEl({tools:toolsP(0)})}</div>${notice?`<div style="padding:10px 14px 0"><div class="notice"><span>Non riesco a trovare la tua posizione. Controlla i permessi di Safari per questo sito.</span><button class="ibtn" aria-label="Chiudi l'avviso">${ic('close')}</button></div></div>`:''}${list}</div>${tabbar(tab)}`;
+ return `<div class="pshell">${ptop(DAYT)}${body}${extra}</div>`;
+}
+const placeBlock=(p,pfx,imgH)=>`<div class="place" id="${pfx}-${p.id}"><h3>${p.name}</h3><div class="img"${imgH?` style="height:${imgH}px"`:''}></div>
+ <div class="fact"><b>Storia</b>${p.hist}</div><div class="fact"><b>Da osservare</b>${p.look}</div><div class="fact tip"><b>Consiglio</b>${p.tip}</div></div>`;
+const jumpChips=(pfx,h)=>`<div class="chips"${h?' style="flex-wrap:nowrap;overflow:auto"':''}>${PL.map(p=>`<button class="chip jump" aria-label="Vai a ${p.name}" ${h?'style="min-height:44px;flex:none"':''}>${p.name}</button>`).join('')}</div>`;
+
+/* one edit form, two presentations */
+function editFields(err){
+ return `<span class="lbl" style="margin-top:2px">Titolo</span><input class="fld" value="Kilmainham: Royal Hospital e IMMA"/>
+ <span class="lbl">Orario</span><input class="fld" value="11:30 – 12:00"/>
+ <span class="lbl">Sposta in</span><select class="fld"><option>Giorno 1 · Ovest & Docklands</option></select>
+ <span class="lbl">Sommario</span><textarea class="note" rows="2">Costruito nel 1684 sul modello de Les Invalides…</textarea>
+ ${err?`<div class="err" role="alert">Non sono riuscito a salvare la tappa. Riprova.</div>`:''}
+ <div style="display:flex;gap:10px;margin-top:12px"><button class="btn pri" style="flex:1;justify-content:center">Salva</button><button class="btn" style="flex:1;justify-content:center">Annulla</button></div>
+ <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:12px"><button class="btn danger" style="width:100%;justify-content:center">Elimina tappa</button><div style="font-size:11.5px;color:var(--muted);margin-top:6px;text-align:center">Chiede conferma. Potrai ripristinarla da Modifiche.</div></div>`;
+}
+
+/* ============ screens ============ */
+function tc(n,d,c,m,o={}){
+ return `<div class="tcard${o.past?' past':''}${o.pc?' pc':''}" style="--t1:${c[0]};--t2:${c[1]};--t3:${c[2]}${o.pc?';margin:0 0 8px':''}"><div class="th"><span class="m">${m}</span><h3>${n}</h3></div><div class="tb" style="flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div class="d">${d}</div><button class="btn sm" style="min-height:44px;white-space:nowrap">Apri il viaggio</button></div></div>`;
+}
+const TR={lis:['Lisbona \'27','14–18 aprile 2027',['#1f4f7a','#e3b64c','#e3b64c'],'✦'],vie:['Vienna a Natale','dicembre 2027',['#7a1f33','#c99a3c','#c99a3c'],'♪'],val:['Valencia','giugno 2027',['#b8581f','#f0c04a','#f0c04a'],'☀'],isl:['Islanda','da pianificare',['#3d5a6c','#a9d0dc','#a9d0dc'],'❄'],sic:['Sicilia in autunno','da pianificare',['#a8481f','#e8c24a','#e8c24a'],'☼'],par:['Parigi \'25','12–15 marzo 2025',['#2f3e5c','#c9a24a','#c9a24a'],'✧']};
+function homeD(){
+ const g=(h,items)=>`<div class="grp-h" style="margin:18px 0 10px">${h}</div><div class="grid g3">${items}</div>`;
+ const c=k=>tc(...TR[k]);
+ return `<div style="padding:0 60px;height:900px;overflow:hidden;background:var(--bg)">${stripe.replace('stripe','stripe" style="margin:0 -60px')}
+ <div class="homehd" style="padding:14px 0"><h1>I nostri viaggi</h1><span class="time">Antonio & Francesca</span></div>
+ <div class="grp-h" style="margin:0 0 10px">In corso</div>
+ <div class="feat"><div class="fl" style="padding:22px 34px"><div class="time" style="color:#e8d9a8">10–12 DICEMBRE 2026 · GIORNO 1 DI 3</div><h2 style="font-size:40px">Dublino '26</h2><div style="opacity:.85;max-width:34ch">Tre giorni tra prigioni, musei, docklands e pinte.</div><div class="motif">☘</div></div>
+ <div class="fr" style="padding:20px 32px"><div class="prog"><i style="width:11%"></i></div><div class="time">2 di 18 tappe fatte · oggi: Ovest & Docklands</div><div><button class="btn pri">Apri il viaggio ${ic('right',18)}</button></div></div></div>
+ ${g('Prossimi',c('lis')+c('vie')+c('val'))}${g('Idee',c('isl')+c('sic'))}${g('Passati',tc(...TR.par,{past:1}))}</div>`;
+}
+function homeP(){
+ const c=(k,o={})=>tc(...TR[k],{pc:1,...o});
+ return `<div class="pshell">${sbar}<div style="background:var(--card);padding:4px 16px 12px;position:relative"><h1 style="font-size:26px">I nostri viaggi</h1><div style="position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--stripe)"></div></div>
+ <div class="homepb" style="overflow:hidden;flex:1"><div class="grp-h" style="margin:4px 0 8px">In corso</div>
+ <div class="feat" style="grid-template-columns:1fr"><div class="fl" style="padding:14px 20px"><div class="time" style="color:#e8d9a8;font-size:11px">10–12 DIC 2026 · GIORNO 1 DI 3</div><h2 style="font-size:32px">Dublino '26</h2><div class="motif" style="font-size:110px">☘</div></div>
+ <div class="fr" style="padding:12px 20px 14px;gap:8px"><div class="prog"><i style="width:11%"></i></div><div class="time">2 di 18 tappe · oggi: Ovest & Docklands</div><button class="btn pri" style="justify-content:center">Apri il viaggio ${ic('right',18)}</button></div></div>
+ <div class="grp-h" style="margin:14px 0 8px">Prossimi</div>${c('lis')}<div class="grp-h" style="margin:14px 0 8px">Idee</div>${c('isl')}<div class="grp-h" style="margin:14px 0 8px">Passati</div>${c('par',{past:1})}</div></div>`;
+}
+function dayD(o={}){
+ const {hover=3,reorder=false,panel='',stops=STOPS,day=0,pins=true,mapExtra='',over=''}=o;
+ const list=reorder?`<div class="reohint">Trascina le maniglie per cambiare l'ordine. Il salvataggio è automatico.</div>`+
+ STOPS.map(s=>`${s.n===3?'<div class="drop"></div>':''}<div class="rrow${s.n===5?' drag':''}"><div class="grip">${ic('grip')}</div><div class="num" style="width:32px;height:32px">${s.n}</div><div class="st">${s.title}</div><span class="time">${s.t}</span></div>`).join('')
+ :stops.map(s=>stopCard(s,s.n===hover&&pins)).join('');
+ return `<div class="dshell">${sideNav('day',day)}<div class="dmain day"><div class="col">${hero()}${dayHeader(reorder,day)}${list}</div>
+ <div class="mapcol">${mapEl({hi:reorder||!pins?0:hover,tools:toolsD,pins})}${mapExtra}${panel}</div></div></div>${over}`;
+}
+const panelHTML=`<div class="panel"><div class="ph"><button class="ibtn x" aria-label="Chiudi il dettaglio">${ic('close')}</button>
+ <div style="display:flex;gap:8px;align-items:center"><span class="num" style="width:28px;height:28px;font-size:12px">2</span><span class="time">11:30 – 12:00</span><span class="badge">Gratuito</span></div>
+ <h2>Kilmainham: Royal Hospital e IMMA</h2>${jumpChips('d')}</div>
+ <div class="pb">${PL.map(p=>placeBlock(p,'d')).join('')}</div>
+ <div class="pf"><textarea class="note" rows="2" placeholder="Aggiungi una nota per questa tappa…" style="margin-bottom:10px"></textarea><div style="display:flex;gap:10px;align-items:center"><button class="btn pri" style="flex:1;justify-content:center">${ic('check',18)} Segna come fatta</button><button class="btn">${ic('edit',18)} Modifica</button></div></div></div>`;
+function detailPhone(){
+ return `<div class="pshell">${ptop(DAYT)}<div class="pbody"><div class="pmap">${mapEl({hi:2,tools:toolsP(0)})}</div><div class="plist">${STOPS.slice(0,3).map(pStop).join('')}</div></div>${tabbar('today')}
+ <div class="scrim"></div><div class="sheet full" style="top:128px"><div class="grab"></div>
+ <div class="sh"><div class="nav2"><button class="ibtn" aria-label="Tappa precedente" style="box-shadow:none">${ic('left')}</button><span>2/6</span><button class="ibtn" aria-label="Tappa successiva" style="box-shadow:none">${ic('right')}</button></div><button class="ibtn" aria-label="Chiudi il dettaglio" style="box-shadow:none">${ic('close')}</button></div>
+ <div class="sb"><div style="display:flex;gap:8px;align-items:center"><span class="time">11:30 – 12:00</span><span class="badge">Gratuito</span></div><h2 style="font-size:22px;margin:4px 0 2px">Kilmainham: Royal Hospital e IMMA</h2>
+ ${jumpChips('p',1)}${PL.map(p=>placeBlock(p,'p',90)).join('')}</div>
+ <div class="sf"><textarea class="note" rows="1" placeholder="Aggiungi una nota per questa tappa…" style="margin-bottom:10px"></textarea><div style="display:flex;gap:10px"><button class="btn pri" style="flex:1;justify-content:center">${ic('check',18)} Segna come fatta</button><button class="btn">${ic('edit',18)} Modifica</button></div></div></div></div>`;
+}
+function editPhone(o={}){
+ return `<div class="pshell">${ptop(DAYT)}<div class="pbody"><div class="plist">${STOPS.slice(0,2).map(pStop).join('')}</div></div>
+ <div class="scrim"></div><div class="sheet" style="top:80px"><div class="grab"></div>
+ <div class="sh"><h2>Modifica tappa</h2><button class="ibtn" aria-label="Chiudi la modifica" style="box-shadow:none">${ic('close')}</button></div>
+ <div class="sb">${editFields(o.err)}</div></div>${o.over||''}</div>`;
+}
+function editPanelD(over=''){
+ return `<div class="dshell">${sideNav('day')}<div class="dmain day"><div class="col">${hero()}${dayHeader()}${STOPS.slice(0,4).map(s=>stopCard(s,s.n===2)).join('')}</div>
+ <div class="mapcol">${mapEl({hi:2,tools:toolsD})}<div class="panel"><div class="ph"><button class="ibtn x" aria-label="Chiudi la modifica">${ic('close')}</button><h2 style="font-size:22px">Modifica tappa</h2></div>
+ <div class="pb">${editFields()}</div></div></div></div></div>${over}`;
+}
+function guideD(){
+ const chips=['Tutti','Piatti tipici','Pub','Colazione','Dolci'].map((c,i)=>`<button class="chip${i?'':' on'}">${c}</button>`).join('');
+ return `<div class="dshell">${sideNav('Cibo')}<div class="dmain wide"><div class="col" style="--px:44px;--py:30px">${hero()}<div class="gh"><div class="time" style="color:var(--acc)">GUIDA</div><h1 style="font-size:34px">Cibo tipico & dove mangiarlo</h1><p>Cosa ordinare a Dublino, dal pub di quartiere alla colazione irlandese completa.</p></div>
+ <div class="filters">${chips}</div><div class="grid g4">${GUIDE.map(g=>`<div class="gcard"><div class="gi" style="--c1:${g[3][0]};--c2:${g[3][1]}"></div><div class="gb"><div class="cat">${g[0]}</div><h3>${g[1]}</h3><p>${g[2]}</p></div></div>`).join('')}</div></div></div></div>`;
+}
+function guideP(sheetOn){
+ const chips=['Tutti','Piatti tipici','Pub','Colazione','Dolci'].map((c,i)=>`<button class="chip${i?'':' on'}">${c}</button>`).join('');
+ return `<div class="pshell">${ptop('Guida · Cibo')}<div class="pbody"><div class="pgh" style="padding-top:12px"><h1>Cibo tipico & dove mangiarlo</h1><p>Cosa ordinare, dal pub alla colazione irlandese.</p></div><div class="pfilters">${chips}</div>
+ ${GUIDE.slice(0,4).map(g=>`<div class="pgcard"><div class="gi" style="--c1:${g[3][0]};--c2:${g[3][1]}"></div><div class="gb"><div class="cat">${g[0]}</div><h3>${g[1]}</h3><p>${g[2]}</p></div></div>`).join('')}</div>
+ ${tabbar('guide')}${sheetOn?sheet('Guida',SH_GUIDE,0):''}</div>`;
+}
+function altroP(){
+ return `<div class="pshell">${ptop(DAYT)}<div class="pbody"><div class="pmap">${mapEl({tools:toolsP(0)})}</div><div class="plist">${STOPS.slice(0,3).map(pStop).join('')}</div></div>${tabbar('more')}${sheet('Altro',SH_ALTRO,-1)}</div>`;
+}
+const revRow=(r,phone,tools)=>{
+ const btn=r[3]?`<button class="btn sm" style="min-height:44px">${ic('undo',16)} Ripristina</button>`:'';
+ return phone?`<div class="rev p"><div><div class="t"><span class="no">#${r[0]}</span> ${r[1]}</div><div class="s">${r[2]}</div></div>${btn}</div>`
+  :`<div class="rev"><div class="no">#${r[0]}</div><div><div class="t">${r[1]}</div><div class="s">${r[2]}</div></div>${btn||'<span></span>'}</div>`;
+};
+function historyD(o={}){
+ const body=o.err?`<div style="max-width:880px"><div class="err" role="alert" style="display:flex;align-items:center;gap:12px;margin:0;padding:12px 16px;font-size:14px"><span style="flex:1">Non riesco a caricare le modifiche. Controlla la connessione.</span><button class="btn sm" style="min-height:44px">Riprova</button></div></div>`
+  :`<div style="max-width:880px">${REVS.map(r=>revRow(r)).join('')}</div>`;
+ return `<div class="dshell">${sideNav('Modifiche')}<div class="dmain wide"><div class="col" style="--px:44px;--py:30px">${hero()}<div class="gh"><div class="time" style="color:var(--acc)">VIAGGIO</div><h1 style="font-size:34px">Modifiche al piano</h1><p>Ogni cambiamento al piano, dal più recente. Spunte e note non sono incluse. Ripristina riporta il piano com'era prima della modifica.</p></div>
+ ${body}</div></div></div>${o.over||''}`;
+}
+function historyP(){
+ return `<div class="pshell">${ptop('Modifiche al piano')}<div class="pbody"><div style="padding:12px 14px 0"><p style="margin:0 0 10px;font-size:13px;color:var(--muted)">Spunte e note non sono incluse. Ripristina riporta il piano com'era prima.</p>${REVS.slice(0,5).map(r=>revRow(r,1)).join('')}</div></div>${tabbar('more')}</div>`;
+}
+function infoD(){
+ const bk=STOPS.filter(s=>s.bk).map(s=>`<div class="rev" style="grid-template-columns:78px 1fr auto"><div class="no" style="font-size:13px">Gio 10<br><span class="time">${s.t.split(' ')[0]}</span></div><div><div class="t">${s.title}</div><div class="s">Giorno 1 · tappa ${s.n}</div></div><span class="badge booked">${s.b}</span></div>`).join('');
+ const facts=[['Valuta','Euro'],['Presa elettrica','Tipo G (serve l\'adattatore)'],['Trasporti','Leap Card 72 ore per bus, tram e Luas'],['Emergenze','112']].map(f=>`<div class="fact"><b>${f[0]}</b>${f[1]}</div>`).join('');
+ return `<div class="dshell">${sideNav('Info')}<div class="dmain wide"><div class="col" style="--px:44px;--py:30px">${hero()}<div class="gh"><div class="time" style="color:var(--acc)">VIAGGIO</div><h1 style="font-size:34px">Info & prenotazioni</h1></div>
+ <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:32px;margin-top:14px"><div><div class="grp-h" style="margin-top:0">Prenotazioni</div>${bk}</div><div><div class="grp-h" style="margin-top:0">Info utili</div>${facts}</div></div></div></div></div>`;
+}
+const DIA=[['Gio 10 · Kilmainham Gaol','Francesca','La guida è stata bravissima. Da rifare con più tempo per le celle.'],['Gio 10 · Royal Hospital Kilmainham','Antonio','Giardino formale chiuso, ma l\'ingresso al museo è gratuito.'],['Nota di viaggio','Antonio','Ricaricare la Leap Card il secondo giorno.']];
+const diaRows=(p)=>DIA.map(d=>`<div class="rev p" style="grid-template-columns:1fr;gap:2px${p?'':';max-width:880px'}"><div class="no" style="font-size:12px;color:var(--acc)">${d[0].toUpperCase()}</div><div class="t" style="font-weight:500">${d[2]}</div><div class="s">${d[1]}</div></div>`).join('');
+function diaryD(){
+ return `<div class="dshell">${sideNav('Diario')}<div class="dmain wide"><div class="col" style="--px:44px;--py:30px">${hero()}<div class="gh"><div class="time" style="color:var(--acc)">VIAGGIO</div><h1 style="font-size:34px">Diario</h1><p>Le note scritte durante il viaggio, tappa per tappa.</p></div>${diaRows(0)}</div></div></div>`;
+}
+function infoP(planned){
+ const bk=planned?[['Volo Milano – Lisbona','Da prenotare',0],['Hotel in Baixa','Da prenotare',0],['Cena a Alfama','Prenotato',1]]:STOPS.filter(s=>s.bk).map(s=>[s.title,s.b,1]);
+ const rows=bk.map(b=>`<div class="rev p" style="grid-template-columns:1fr auto"><div class="t">${b[0]}</div><span class="badge${b[2]?' booked':''}">${b[1]}</span></div>`).join('');
+ const lis=planned?` style="${LIS}"`:'';
+ return `<div class="pshell"${lis}>${planned?ptop('Info & prenotazioni',{trip:"Lisbona '27",cnt:'0 / 14',pct:0}):ptop('Info & prenotazioni')}<div class="pbody"><div style="padding:12px 14px"><div class="grp-h" style="margin:0 0 8px">Prenotazioni</div>${rows}</div></div>${tabbar('more')}</div>`;
+}
+function plannedP(){
+ /* planned trip: three tabs (Giorni, Guida, Altro), lands on Info & prenotazioni */
+ const bk=[['Volo Milano – Lisbona','Da prenotare',0],['Hotel in Baixa','Da prenotare',0],['Cena a Alfama','Prenotato',1]];
+ const rows=bk.map(b=>`<div class="rev p" style="grid-template-columns:1fr auto"><div class="t">${b[0]}</div><span class="badge${b[2]?' booked':''}">${b[1]}</span></div>`).join('');
+ return `<div class="pshell" style="${LIS}">${ptop('Info & prenotazioni',{trip:"Lisbona '27",cnt:'0 / 14',pct:0})}<div class="pbody"><div style="padding:12px 14px"><p style="margin:0 0 10px;font-size:13px;color:var(--muted)">14–18 aprile 2027 · viaggio in programma</p><div class="grp-h" style="margin:0 0 8px">Prenotazioni</div>${rows}</div></div>
+ <div class="tabbar three"><button>${ic('cal',24)}Giorni</button><button>${ic('book',24)}Guida</button><button class="on">${ic('more',24)}Altro</button></div><div class="hind"></div></div>`;
+}
+function diaryP(){
+ return `<div class="pshell">${ptop('Diario')}<div class="pbody"><div style="padding:12px 14px">${diaRows(1)}</div></div>${tabbar('more')}</div>`;
+}
+function tabletDay(land){
+ const shell=(inner)=>`<div class="pshell">${ptop(DAYT)}<div class="pbody">${inner}</div>${tabbar('today')}</div>`;
+ if(!land) return shell(`<div class="pmap" style="height:250px">${mapEl({tools:toolsP(0)})}</div><div class="plist" style="padding:14px 28px 100px"><div class="pdayact"><button class="btn sm" style="min-height:44px">${ic('sort',16)} Riordina</button><button class="btn sm" style="min-height:44px">${ic('route',16)} Percorso in Google Maps</button></div>${STOPS.slice(0,5).map(pStop).join('')}</div>`);
+ return shell(`<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:14px 24px"><div><div class="pdayact"><button class="btn sm" style="min-height:44px">${ic('sort',16)} Riordina</button><button class="btn sm" style="min-height:44px">${ic('route',16)} Percorso in Google Maps</button></div>${STOPS.slice(0,4).map(pStop).join('')}</div>
+  <div class="pmap" style="height:440px;border-radius:14px;overflow:hidden;border:1px solid var(--border)">${mapEl({hi:0,tools:toolsP(0)})}</div></div>`);
+}
+const emptyMapNote=`<div class="notice" style="position:absolute;left:14px;top:14px;right:74px;z-index:5;background:var(--card)"><span>Le mappe non si caricano: controlla la connessione.</span><button class="ibtn" aria-label="Chiudi l'avviso">${ic('close')}</button></div>
+ <div class="mapnotice"><h3 style="font-size:18px;margin-bottom:4px">Nessuna posizione per questo giorno</h3>Le tappe del Giorno 2 non hanno ancora coordinate: l'elenco a sinistra resta completo.</div>`;
+function errPage(){
+ return `<div class="pshell">${sbar}<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px;text-align:center;gap:10px"><div style="width:64px;height:64px;border-radius:50%;background:var(--brick-soft);color:var(--brick);display:flex;align-items:center;justify-content:center">${ic('info',32)}</div><h1 style="font-size:26px">Non riesco a caricare il viaggio</h1><p style="color:var(--muted);margin:0 0 10px">Controlla la connessione e riprova.</p><button class="btn pri" style="width:100%;justify-content:center">Riprova</button><button class="btn" style="width:100%;justify-content:center">${ic('left',18)} Tutti i viaggi</button></div><div class="hind"></div></div>`;
+}
+
+const D=(label,html)=>({k:'d',label:'Computer · 1440 × 900 · '+label,html});
+const Ph=(label,html)=>({k:'p',label:'Telefono · 390 × 844 · '+label,html});
+const T=(label,html)=>({k:'t',label:'Tablet verticale · 768 × 1024 · '+label,html});
+const L=(label,html)=>({k:'l',label:'Tablet orizzontale · 1024 × 768 · '+label,html});
+const bCancel='<button class="btn">Annulla</button>';
+const SCREENS=[
+ {id:'home',name:'1 · Tutti i viaggi',cap:['Un solo punto d\'ingresso per viaggio: ogni viaggio compare una volta sola (viaggio in corso in evidenza, gli altri in griglia).','Pulsante unico «Apri il viaggio»: porta al giorno di oggi se il viaggio è in corso, a Info & prenotazioni negli altri casi.','Gruppi: In corso, Prossimi, Idee, Passati (carta più spenta). Griglia a 3 colonne su computer, 1 sul telefono (nel telefono la lista scorre). Tema e motivo di ogni viaggio dal suo colore.'],
+  rows:[[D('Home',homeD()),Ph('Home',homeP())]]},
+ {id:'day',name:'2 · Giorno',cap:['Menu laterale unico su computer (Giorni con titoli, Guida, Viaggio con Info & prenotazioni, Diario, Modifiche, Tutti i viaggi): spariscono barra in alto, riga di pillole e menu a tendina. Il progresso sta solo qui. In cima alla colonna c\'è l\'intestazione compatta del viaggio (nastro, titolo, date, motivo) senza barra di progresso.','Mappa sempre visibile accanto alle tappe, con tappa 3 sotto il mouse e pin evidenziato. Centra e Dove sono diventano icone. La tappa fatta è barrata come nella guida originale. Spariscono «Mappa del giorno» e lo zoom immagine dalla scheda tappa.','Telefono: barra in alto con titolo, giorno e progresso (solo testo), mappa compatta statica (solo Dove sono e Espandi, in basso a destra: Centra non serve se la mappa non si sposta e compare solo a mappa espansa), barra in basso Oggi · Giorni · Guida · Altro. La mappa espansa copre tutto lo schermo e si chiude con «Chiudi la mappa». Su telefono «Percorso in Google Maps» è abbreviato in «Percorso» (nome completo nell\'etichetta di accessibilità) per non andare a capo. In produzione la lista ha padding-bottom: calc(84px + env(safe-area-inset-bottom)).','Da decidere: «Centra» sulla mappa compatta statica non fa nulla, quindi nel mockup è solo nello stato espanso (la spec lo mette sempre).'],
+  rows:[[D('Giorno, tappa 3 con mouse sopra',dayD()),Ph('Giorno, viaggio in corso',phoneDay())],[Ph('Mappa espansa a tutto schermo',phoneDay({map:'big'})),Ph('Foglio Giorni',phoneDay({tab:'days',extra:sheet('Giorni',SH_DAYS,0)}))]]},
+ {id:'detail',name:'3 · Dettaglio tappa',cap:['Computer: il dettaglio si apre in un pannello sopra la mappa (✕ o Esc), la lista resta visibile; niente «Precedente / Successiva». Il pannello scorre: i luoghi sono uno sotto l\'altro e i chip in alto (sono pulsanti, senza stato selezionato) saltano al luogo.','Telefono: foglio dal basso con le due frecce e «2/6», gli stessi due luoghi, il modulo nota e i pulsanti fissi in fondo. Stessa etichetta del luogo su tutti i formati.','Modifica: stessi campi (con Sommario) e stesso blocco «Elimina tappa» come azione pericolosa, su computer e telefono. In modifica sono nascoste le frecce e le note.'],
+  rows:[[D('Pannello sopra la mappa',dayD({hover:2,panel:panelHTML})),Ph('Foglio dal basso',detailPhone())],[D('Stato di modifica (piccolo)',editPanelD()),Ph('Stato di modifica',editPhone())]]},
+ {id:'reorder',name:'4 · Riordino',cap:['Riordina nell\'intestazione del giorno; in modalità riordino righe leggere con maniglia (solo la maniglia blocca il tocco, risolve #29).','Il bottone di uscita si chiama «Fine riordino» (prima «Fatto», che si confondeva con «Segna come fatta»).','Scelta del mockup: su computer la mappa resta, sul telefono la mappa compatta si nasconde durante il riordino per dare spazio alla lista (la spec non lo dice: da confermare). Pin e schede non aprono il dettaglio; la tappa trascinata si solleva e la linea indica dove cadrà.'],
+  rows:[[D('Riordino',dayD({reorder:true})),Ph('Riordino (mappa nascosta)',`<div class="pshell">${ptop(DAYT)}<div class="pbody"><div class="plist"><div class="pdayact"><button class="btn acc" style="min-height:44px;flex:1;justify-content:center">${ic('check',18)} Fine riordino</button></div><div class="reohint">Trascina la maniglia per spostare.</div>${STOPS.map(s=>`${s.n===3?'<div class="drop"></div>':''}<div class="rrow${s.n===5?' drag':''}" style="grid-template-columns:48px 30px 1fr"><div class="grip">${ic('grip')}</div><div class="num" style="width:28px;height:28px;font-size:12px">${s.n}</div><div class="st" style="font-size:15px">${s.title}</div></div>`).join('')}</div></div>${tabbar('today')}</div>`)]]},
+ {id:'guide',name:'5 · Guida (Cibo)',cap:['Computer: griglia a 4 colonne (3 a larghezza minore) su tutta la larghezza; filtri con «Tutti», mostrati solo se le categorie sono almeno due.','Telefono: una colonna, riga dei filtri che scorre di lato; barra in alto «Guida · Cibo» e un solo titolo di pagina (niente ripetizione). La voce Guida della barra apre un foglio con Cibo, Arte, Storia, Consigli, ognuna con la sua icona.','Rinominati: «Tips & Curiosità» diventa Consigli; la voce non compare più doppia in alto e nel menu.'],
+  rows:[[D('Cibo',guideD()),Ph('Cibo, 1 colonna',guideP(0)),Ph('Foglio Guida aperto',guideP(1))]]},
+ {id:'more',name:'6 · Altro e Modifiche',cap:['Telefono: «Altro» apre un foglio con Info & prenotazioni, Diario, Modifiche e Tutti i viaggi (unica via di casa sul telefono); stesso spazio in basso (zona sicura) su tutti i fogli, un solo indicatore home.','«Storico / Storico modifiche» diventa Modifiche (titolo pagina «Modifiche al piano»); resta a un tocco dal menu perché è l\'unico annulla.','Ripristina crea una nuova modifica (#15 «Annullata la modifica #12: …») e la riga #12 resta com\'era, come oggi. Ripristina manca solo sulla più vecchia (#1, creazione del piano), come fa isRestorable.'],
+  rows:[[D('Modifiche',historyD()),Ph('Altro',altroP()),Ph('Modifiche',historyP())]]},
+ {id:'info',name:'7 · Info, Diario, pianificato',cap:['Info & prenotazioni e Diario su computer (con intestazione compatta, senza mappa) e su telefono (aperti da Altro, che resta evidenziato).','Viaggio in programma (Lisbona, altro tema: stessi componenti, colori e nastro dal tema): la barra in basso ha solo tre voci (Giorni, Guida, Altro) e si apre su Info & prenotazioni.'],
+  rows:[[D('Info & prenotazioni',infoD()),Ph('Info & prenotazioni',infoP(0))],[D('Diario',diaryD()),Ph('Diario',diaryP()),Ph('Viaggio in programma, 3 voci',plannedP())]]},
+ {id:'tablet',name:'8 · Tablet',cap:['768–1023 px: stessa navigazione del telefono (barra in basso), contenuto più largo; la mappa compatta sta sopra la lista.','In orizzontale (almeno 900 px di larghezza) lista e mappa affiancate in due colonne semplici; la mappa non è fissa e scorre con la pagina.'],
+  rows:[[T('Giorno in verticale',tabletDay(0)),L('Giorno in orizzontale',tabletDay(1))]]},
+ {id:'notices',name:'9 · Avvisi sulla mappa',cap:['Giorno senza posizioni: la colonna mappa resta, con un avviso breve (qui anche l\'avviso per le tessere che non si caricano, con ✕).','Telefono: avviso di posizione non trovata con ✕ da 44 px; offline: banner «Offline — dati del …» e l\'elenco delle tappe al posto della mappa.'],
+  rows:[[D('Giorno senza coordinate',dayD({stops:STOPS2,day:1,pins:false,mapExtra:emptyMapNote})),Ph('Posizione non trovata',phoneDay({notice:1})),Ph('Offline',phoneDay({offline:1}))]]},
+ {id:'dialogs',name:'10 · Conferme ed errori',cap:['Conferme sempre con ConfirmDialog: eliminare una tappa («Potrai ripristinarla da Modifiche»), chiudere la modifica con cambiamenti non salvati, annullare una modifica dal registro.','Errori separati e in italiano: salvataggio della tappa, caricamento delle modifiche («Riprova»), caricamento del viaggio (con «← Tutti i viaggi» e «Riprova»).'],
+  rows:[[D('Elimina tappa',editPanelD(dialog('Eliminare la tappa?','Eliminare «Kilmainham: Royal Hospital e IMMA»? Potrai ripristinarla da Modifiche.',bCancel+'<button class="btn danger">Elimina tappa</button>'))),Ph('Modifiche non salvate',editPhone({over:dialog('Chiudere senza salvare?','Hai modifiche non salvate. Se chiudi andranno perse.','<button class="btn pri">Continua a modificare</button><button class="btn">Chiudi senza salvare</button>',1)}))],
+   [D('Ripristina',historyD({over:dialog('Annullare la modifica?','Annullare la modifica «Eliminata la tappa Chester Beatty Library»? Il piano tornerà com\'era prima.',bCancel+'<button class="btn pri">Ripristina</button>')})),D('Errore di caricamento delle modifiche',historyD({err:1}))],
+   [Ph('Errore del viaggio',errPage()),Ph('Errore di salvataggio della tappa',editPhone({err:1}))]]}
+];
+
+/* ============ render ============ */
+const topbar=document.getElementById('top'),host=document.getElementById('screens');
+SCREENS.forEach((s,i)=>{
+ const b=document.createElement('button');b.textContent=s.name;b.dataset.i=i;topbar.appendChild(b);
+ const el=document.createElement('section');el.className='screen';el.id='s'+i;
+ el.innerHTML=`<h2>${s.name}</h2><div class="cap"><b>Cosa cambia rispetto a oggi</b><ul>${s.cap.map(c=>`<li>${c}</li>`).join('')}</ul></div>`+
+ s.rows.map(r=>`<div class="row">${r.map(it=>`<figure class="slot"><figcaption>${it.label}</figcaption><div class="slotbox" data-k="${it.k}"><div class="frame ${it.k}">${it.html}</div></div></figure>`).join('')}</div>`).join('');
+ host.appendChild(el);
+});
+function show(i){
+ document.querySelectorAll('.screen').forEach((e,j)=>e.classList.toggle('on',j==i));
+ topbar.querySelectorAll('button').forEach((e,j)=>e.classList.toggle('on',j==i));
+ history.replaceState(null,'','#'+SCREENS[i].id);fit();
+}
+topbar.addEventListener('click',e=>{if(e.target.dataset.i!=null)show(+e.target.dataset.i)});
+const SZ={d:[1440,900],p:[390,844],t:[768,1024],l:[1024,768]};
+function fit(){
+ const W=Math.min(window.innerWidth-70,1850),narrow=window.innerWidth<900,gap=28;
+ document.querySelectorAll('.screen.on .row').forEach(row=>{
+  const boxes=[...row.querySelectorAll('.slotbox')];
+  const nd=boxes.filter(b=>b.dataset.k==='d').length;
+  const hasD=nd>0;
+  const base={p:hasD?0.78:0.9,t:0.6,l:0.72};
+  let otherW=0;
+  boxes.forEach(b=>{const k=b.dataset.k;if(k!=='d')otherW+=SZ[k][0]*base[k]});
+  let ds=1;
+  if(nd){ds=Math.min(1,(W-gap*(boxes.length-1)-otherW)/(1440*nd));if(ds<0.5)ds=Math.min(1,W/1440)}
+  boxes.forEach(b=>{
+   const k=b.dataset.k,[w,h]=SZ[k];let s=k==='d'?ds:base[k];
+   if(narrow)s=Math.min(s,W/w);
+   b.firstElementChild.style.transform=`scale(${s})`;b.style.width=w*s+'px';b.style.height=h*s+'px';
+  });
+ });
+}
+window.addEventListener('resize',fit);
+const start=Math.max(0,SCREENS.findIndex(s=>'#'+s.id===location.hash));
+show(start);
+</script>
+</body>
+</html>

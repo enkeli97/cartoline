@@ -1,6 +1,6 @@
 # Viaggi — frontend redesign (desktop and phone)
 
-Date: 2026-12-16. Owner: Antonio. Status: approved direction; controls audit added; to be planned.
+Date: 2026-12-16. Owner: Antonio. Status: approved by Antonio (design and mockup), to be planned.
 
 ## Intent
 
@@ -71,9 +71,9 @@ Phone (< 768 px), trip pages:
 
 - Top bar: trip title and the current section/day name, plus progress. Plain text, not a button.
 - Bottom tab bar, within thumb reach and above the safe area: **Oggi** (today's day, by the device's local date; the tab exists only while the trip is ongoing, so a planned or finished trip has three tabs), **Giorni** (sheet listing the days with their titles), **Guida** (sheet: Cibo, Arte, Storia, Consigli), **Altro** (sheet: Info & prenotazioni, Diario, Modifiche, Tutti i viaggi — the only way home on the phone).
-- Day view: compact map at the top that expands to full screen and collapses again (a CSS state with an explicit close button; the Back button is not involved); stops as cards below. Collapsed, the map is static (no pan, no tap-to-activate); expanded, it pans and zooms. Tapping a marker opens the stop detail.
+- Day view: compact map at the top that expands to full screen and collapses again (a CSS state with an explicit close button; the Back button is not involved); stops as cards below. Collapsed, the map is static (no pan, no tap-to-activate) and shows only "Dove sono" and expand, in a row at the bottom right; expanded, it covers the whole screen (top bar and tab bar included), pans and zooms, and adds "Centra" and "Chiudi la mappa". Tapping a marker opens the stop detail.
 - Stop detail: bottom sheet as today.
-- Reorder: same on every layout. A **Riordina** button in the day header switches to a light list with a drag handle per row (`touch-action: none` on the handle only, fixes the problem noted in #29); **Fine riordino** leaves it. While reordering, markers and cards do not open the detail.
+- Reorder: same on every layout. A **Riordina** button in the day header switches to a light list with a drag handle per row (`touch-action: none` on the handle only, fixes the problem noted in #29); **Fine riordino** leaves it. While reordering, markers and cards do not open the detail. On the phone the compact map is hidden while reordering, to give the list the room; on desktop it stays.
 
 Tablet (768–1023 px): phone navigation pattern (bottom bar), content wider with guide cards in 2 columns; on the day view list and map side by side only in landscape (≥ 900 px wide) as a plain two-column grid with a non-sticky map, otherwise stacked like the phone.
 
@@ -118,6 +118,10 @@ Fixed while there:
 ### Behaviour that must not change
 
 Checks (queue, optimistic tick, reload on failure), notes, stop edit and delete with confirmation, reorder saving, history restore with the "Annullata la modifica #N" wording, guide filters resetting to «Tutti», map notices (tiles, geolocation, offline), "Dove sono", rich text, theme per trip, focus management in dialogs and sheets.
+
+## Mockup
+
+Approved by Antonio: [2026-12-16-frontend-redesign-mockup.html](2026-12-16-frontend-redesign-mockup.html) (static, open in a browser; 10 screens, desktop and phone side by side). It is the visual reference for layout, controls and labels. Guide entries, other trips and the revision list in it are placeholders; the map is a drawing.
 
 ## Left to the builder
 
