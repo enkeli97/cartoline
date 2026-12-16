@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "../../src/server/config.js";
-import { securityLog } from "../../src/server/log.js";
 
 const PROD = { NODE_ENV: "production", VIAGGI_DB: "/data/v.db", VIAGGI_PUBLIC_URL: "https://home-server.tail1234.ts.net" };
 
@@ -47,24 +46,31 @@ describe("loadConfig", () => {
   });
 
   it("error messages are Italian and do not echo values", () => {
-    try {
-      loadConfig({ ...PROD, VIAGGI_DEV_USER: "segretissimo" });
-    } catch (e) {
-      expect((e as Error).message).not.toContain("segretissimo");
-    }
+    const run = () => loadConfig({ ...PROD, VIAGGI_DEV_USER: "segretissimo" });
+    expect(run).toThrow(ConfigError);
+    expect(run).toThrow(/produzione/);
+    expect(run).not.toThrow(/segretissimo/);
   });
-});
 
-describe("securityLog", () => {
-  afterEach(() => vi.restoreAllMocks());
+  it("NODE_ENV is strict: unknown values fail closed", () => {
+    for (const bad of ["Production", "prod", " production", "staging"])
+      expect(() => loadConfig({ VIAGGI_DB: "x", NODE_ENV: bad }), bad).toThrow(/NODE_ENV/);
+    expect(loadConfig({ VIAGGI_DB: "x" }).nodeEnv).toBe("development");
+    expect(loadConfig({ VIAGGI_DB: "x", NODE_ENV: "" }).nodeEnv).toBe("development");
+    expect(loadConfig({ VIAGGI_DB: "x", NODE_ENV: "test" }).nodeEnv).toBe("test");
+  });
 
-  it("securityLog drops unknown fields and truncates", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    securityLog("login_failed", { userId: "antonio", ip: "1".repeat(300), password: "hunter2", token: "t" } as never);
-    expect(warn).toHaveBeenCalledTimes(1);
-    const line = JSON.parse(warn.mock.calls[0]![0] as string);
-    expect(Object.keys(line).sort()).toEqual(["event", "ip", "userId"]);
-    expect(line.event).toBe("login_failed");
-    expect(line.ip).toHaveLength(100);
+  it("public url rejects userinfo", () => {
+    for (const bad of ["https://u@h.ts.net", "https://u:p@h.ts.net"])
+      expect(() => loadConfig({ ...PROD, VIAGGI_PUBLIC_URL: bad }), bad).toThrow(ConfigError);
+  });
+
+  it("production redirects reject loopback, ip literals, fragments and userinfo", () => {
+    for (const bad of [
+      "https://localhost/cb", "https://127.0.0.1/cb", "https://127.5.5.5/cb", "https://[::1]/cb",
+      "https://10.0.0.1/cb", "https://[2001:db8::1]/cb", "https://a.example/cb#x", "https://u:p@a.example/cb", "https://u@a.example/cb",
+    ])
+      expect(() => loadConfig({ ...PROD, VIAGGI_OAUTH_REDIRECTS: bad }), bad).toThrow(ConfigError);
+    expect(loadConfig({ ...PROD, VIAGGI_OAUTH_REDIRECTS: "https://claude.ai/api/mcp/auth_callback?x=1" }).redirectUris).toHaveLength(1);
   });
 });

@@ -19,7 +19,7 @@ function start(): void {
   }
   const db = openDb(config.dbPath);
 
-  const app = createWebApp(db, { staticDir });
+  const app = createWebApp(db, { staticDir, config });
   serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
   console.log(`Viaggi in ascolto su http://127.0.0.1:${config.port}`);
 

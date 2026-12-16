@@ -37,14 +37,35 @@ function parsePublicUrl(raw: string, production: boolean): URL {
   }
   if (production && url.protocol !== "https:") throw new ConfigError("VIAGGI_PUBLIC_URL deve usare https.");
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new ConfigError("VIAGGI_PUBLIC_URL deve usare http o https.");
+  if (url.username !== "" || url.password !== "")
+    throw new ConfigError("VIAGGI_PUBLIC_URL non deve contenere nome utente o password.");
   if ((url.pathname !== "" && url.pathname !== "/") || url.search !== "" || url.hash !== "")
     throw new ConfigError("VIAGGI_PUBLIC_URL non deve contenere percorso, parametri o frammento.");
   return url;
 }
 
+/** https, a domain name (no localhost, no IPv4/IPv6 literal), no userinfo, no fragment. */
+function isPublicHttpsRedirect(uri: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.hash !== "") return false;
+  const host = url.hostname.toLowerCase();
+  if (host.startsWith("[") || /^[\d.]+$/.test(host)) return false; // IPv6 or IPv4 literal
+  if (host === "localhost" || host.endsWith(".localhost")) return false;
+  return true;
+}
+
 /** Reads the process environment once. Throws ConfigError (Italian) on anything unsafe. */
 export function loadConfig(env: Record<string, string | undefined>): Config {
-  const nodeEnv = env.NODE_ENV === "production" ? "production" : env.NODE_ENV === "test" ? "test" : "development";
+  // Fail closed: a typo such as "Production" must never silently select development behaviour.
+  const rawEnv = env.NODE_ENV;
+  if (rawEnv !== undefined && rawEnv !== "" && rawEnv !== "production" && rawEnv !== "development" && rawEnv !== "test")
+    throw new ConfigError("NODE_ENV deve essere production, development o test.");
+  const nodeEnv = rawEnv === "production" || rawEnv === "test" ? rawEnv : "development";
   const production = nodeEnv === "production";
 
   const dbPath = env.VIAGGI_DB;
@@ -77,13 +98,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (production) {
     if (redirectUris.length === 0) throw new ConfigError("VIAGGI_OAUTH_REDIRECTS non deve essere vuota.");
     for (const uri of redirectUris) {
-      let ok = false;
-      try {
-        ok = new URL(uri).protocol === "https:";
-      } catch {
-        ok = false;
-      }
-      if (!ok) throw new ConfigError("in produzione ogni indirizzo di VIAGGI_OAUTH_REDIRECTS deve usare https.");
+      if (!isPublicHttpsRedirect(uri))
+        throw new ConfigError(
+          "in produzione ogni indirizzo di VIAGGI_OAUTH_REDIRECTS deve usare https, un nome di dominio pubblico, senza credenziali né frammento.",
+        );
     }
   }
 

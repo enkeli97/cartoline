@@ -11,7 +11,8 @@ export function tailscaleAuth(db: Db, env: () => AuthEnv) {
     const users = listUsers(db);
     const login = c.req.header("Tailscale-User-Login");
     let user = login ? users.find((u) => u.tailscaleLogin === login) : undefined;
-    if (!user && !login) {
+    // Anything through tailscaled carries x-forwarded-for: never a dev user (same rule as MCP).
+    if (!user && !login && !c.req.header("x-forwarded-for")) {
       const e = env();
       if (e.NODE_ENV !== "production" && e.VIAGGI_DEV_USER) user = users.find((u) => u.id === e.VIAGGI_DEV_USER);
     }

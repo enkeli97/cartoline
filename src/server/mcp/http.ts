@@ -49,6 +49,8 @@ function originAllowed(origin: string, allowed: Set<string> | null, loopbackOk: 
  */
 function resolveActor(db: Db, env: McpEnv, url: URL, headers: Headers): McpActor | null {
   if (env.NODE_ENV === "production" || !env.VIAGGI_MCP_DEV_USER) return null;
+  // A loopback Host/URL is not proof of a local caller (absolute-form request targets, missing Host).
+  // The real guard is: non-production + no x-forwarded-for + no tailscale-funnel-request.
   // Anything that came through tailscaled (Funnel or serve) carries these headers: never a dev actor.
   if (headers.has("x-forwarded-for") || headers.has("tailscale-funnel-request")) return null;
   if (!LOOPBACK.has(url.hostname.toLowerCase())) return null;
@@ -65,7 +67,7 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
   const env = (): McpEnv =>
     cfg
       ? { NODE_ENV: cfg.nodeEnv, VIAGGI_MCP_DEV_USER: cfg.mcpDevUser }
-      : opts.env ?? { NODE_ENV: process.env.NODE_ENV, VIAGGI_MCP_DEV_USER: process.env.VIAGGI_MCP_DEV_USER };
+      : opts.env ?? {};
   // Loopback hosts (any port) always pass: local health checks use them even in production.
   const hosts = new Set(
     [...LOOPBACK, ...(opts.allowedHosts ?? []), ...(cfg?.publicHost ? [cfg.publicHost] : [])].map((h) => h.toLowerCase()),

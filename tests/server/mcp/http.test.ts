@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, openDb, type Db } from "../../../src/server/db/index.js";
 import { createMcpApp } from "../../../src/server/mcp/http.js";
 import { loadPlan } from "../../../src/server/trips/plan-store.js";
@@ -204,6 +204,22 @@ describe("mcp http", () => {
       expect((await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "https://evil.test" })).status).toBe(403);
       expect((await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "https://home-server.tail1234.ts.net" })).status).toBe(401);
       expect((await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "http://localhost:5173" })).status).toBe(403);
+    });
+
+    it("host guard logs host_rejected without echoing the host", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const app = createMcpApp(db, { config: cfg });
+        await post(app, "https://evil.test/mcp");
+        await post(app, "https://home-server.tail1234.ts.net/mcp", { Origin: "https://evil.test" });
+        const lines = warn.mock.calls.map((c) => JSON.parse(c[0] as string));
+        expect(lines).toEqual([
+          { event: "host_rejected", reason: "host" },
+          { event: "host_rejected", reason: "origin" },
+        ]);
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it("dev actor refused with x-forwarded-for", async () => {
