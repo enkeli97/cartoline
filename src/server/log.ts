@@ -5,7 +5,8 @@ export type SecurityEvent =
   | "refresh_retry"
   | "dcr_rejected"
   | "rate_limited"
-  | "host_rejected";
+  | "host_rejected"
+  | "proxy_header_missing";
 
 export type SecurityFields = { userId?: string; clientId?: string; ip?: string; reason?: string };
 
