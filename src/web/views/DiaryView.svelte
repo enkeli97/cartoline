@@ -10,7 +10,7 @@
 </script>
 
 <div class="diary readable">
-  <div class="section-head">
+  <div class="section-head phone-sr">
     <div class="section-kicker">Viaggio</div>
     <h2>Diario</h2>
     <p>Le tappe spuntate e le note scritte durante il viaggio, giorno per giorno.</p>

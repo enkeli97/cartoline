@@ -13,7 +13,7 @@
   const items = $derived(filter === "Tutti" ? all : all.filter((t) => t.category === filter));
 </script>
 
-<div class="section-head">
+<div class="section-head phone-sr">
   <div class="section-kicker">Guida</div>
   <h2>Consigli</h2>
   <p>Vivere il viaggio al meglio: abitudini, trucchi e curiosità del posto.</p>

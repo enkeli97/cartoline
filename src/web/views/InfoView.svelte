@@ -41,7 +41,7 @@
 {/snippet}
 
 <div class="info readable">
-  <div class="section-head">
+  <div class="section-head phone-sr">
     <div class="section-kicker">Viaggio</div>
     <h2>Info &amp; prenotazioni</h2>
   </div>

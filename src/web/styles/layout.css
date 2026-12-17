@@ -44,6 +44,25 @@ body.no-scroll { overflow: hidden; }
   .trip-error .state-actions { flex-direction: column; }
 }
 
+/* Phone: when the page title repeats the top bar (Info, Diario, Modifiche, Storia, Consigli),
+   the kicker and the heading stay for screen readers only; the subtitle stays visible. */
+@media (max-width: 767.98px) {
+  .section-head.phone-sr > .section-kicker,
+  .section-head.phone-sr > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* Nothing visible left (no subtitle): no empty gap under the top bar. */
+  .section-head.phone-sr:not(:has(> p)) { margin-bottom: 0; }
+}
+
 /* Tablet: same navigation, wider content column. */
 @media (min-width: 768px) {
   .trip-shell .trip-content {

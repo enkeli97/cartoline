@@ -19,7 +19,7 @@
   const exists = (l: Link) => days.some((d) => d.id === l.view && d.stops.some((s) => s.id === l.id));
 </script>
 
-<div class="section-head">
+<div class="section-head phone-sr">
   <div class="section-kicker">Guida</div>
   <h2>Storia</h2>
   <p>Un filo storico legato ai luoghi che visitiamo: tocca un tag per saltare alla tappa.</p>

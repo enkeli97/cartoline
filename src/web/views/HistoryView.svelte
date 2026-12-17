@@ -54,7 +54,7 @@
 </script>
 
 <div class="history readable">
-  <div class="section-head">
+  <div class="section-head phone-sr">
     <div class="section-kicker">Viaggio</div>
     <h2>Modifiche al piano</h2>
     <p>Ogni cambiamento al piano, dal più recente. Spunte e note non sono incluse. Ripristina riporta il piano com'era prima della modifica.</p>
