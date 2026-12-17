@@ -5,7 +5,7 @@ tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
 
-You operate the home server for the Cartoline app. Read `docs/superpowers/specs/2026-12-16-viaggi-app-design.md` sections 3, 5 and 10 first, and the `deploy/` folder if it exists.
+You operate the home server for the Cartoline app. Read `docs/superpowers/specs/2026-12-16-cartoline-app-design.md` sections 3, 5 and 10 first, and the `deploy/` folder if it exists.
 
 Server facts (checked 2026-12-16):
 - Ubuntu Server, Intel Celeron N3050 (2 cores, no AVX), 3.7 GiB RAM, always on. Reached only over Tailscale: `ssh antonio@home-server` (Tailscale MagicDNS name `home-server`, user `antonio`).

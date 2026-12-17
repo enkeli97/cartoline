@@ -1,4 +1,6 @@
-# Viaggi — Plan 4: phone access (OAuth + Funnel) and deploy to home-server Implementation Plan
+# Cartoline — Plan 4: phone access (OAuth + Funnel) and deploy to home-server Implementation Plan
+
+> **Renamed (#71).** The app is now called Cartoline. Names with `viaggi` / `VIAGGI_*` below are the old ones; the mapping is in the spec note. The plan is kept as written.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +10,7 @@
 
 **Tech Stack:** Node 24, TypeScript (`tsc` build), Hono + `@hono/node-server`, `@modelcontextprotocol/sdk` 1.32 (schemas + Streamable HTTP transport), `node:crypto` (`scrypt`, `timingSafeEqual`, `randomBytes`, `createHash`), Drizzle + better-sqlite3, Vitest, bash + systemd + Tailscale CLI.
 
-**Spec:** `docs/superpowers/specs/2026-12-16-viaggi-app-design.md` sections 3, 5, 8, 9, 10, 12 (step 4). **Also binding:** `docs/superpowers/plans/2026-12-16-01-handoff.md` (Plan 4 items), GitHub issues #23 (OAuth), #24 (Funnel), #25 (systemd deploy), #26 (throttling, revision budget, logs).
+**Spec:** `docs/superpowers/specs/2026-12-16-cartoline-app-design.md` sections 3, 5, 8, 9, 10, 12 (step 4). **Also binding:** `docs/superpowers/plans/2026-12-16-01-handoff.md` (Plan 4 items), GitHub issues #23 (OAuth), #24 (Funnel), #25 (systemd deploy), #26 (throttling, revision budget, logs).
 
 **Branch:** one branch per issue (ruling R7), each PR'd in order: `23-oauth` (Tasks 3–6), `24-funnel` (Task 2, Task 8 tailscale part), `25-deploy` (Tasks 1, 8), `26-throttle` (Task 7). Task 9 is the go-live, run by Antonio. Tasks 1 and 2 come first, because every later task uses the config and the build.
 

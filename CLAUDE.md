@@ -1,6 +1,6 @@
 # Cartoline
 
-Private travel guide web app: trips (starting with Dublin) stored in SQLite, shared plan revisions with undo, separate checks and notes. Spec: [docs/superpowers/specs/2026-12-16-viaggi-app-design.md](docs/superpowers/specs/2026-12-16-viaggi-app-design.md).
+Private travel guide web app: trips (starting with Dublin) stored in SQLite, shared plan revisions with undo, separate checks and notes. Spec: [docs/superpowers/specs/2026-12-16-cartoline-app-design.md](docs/superpowers/specs/2026-12-16-cartoline-app-design.md).
 
 ## Stack
 
