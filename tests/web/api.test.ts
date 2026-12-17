@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError } from "../../src/web/lib/api.js";
+import { api, ApiError, loadErrorKind } from "../../src/web/lib/api.js";
 
 function mockFetch(status: number, body?: unknown) {
   const f = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
@@ -70,5 +70,17 @@ describe("api client", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("loadErrorKind", () => {
+  it("is missing for a 404", () => {
+    expect(loadErrorKind(new ApiError(404, "x"))).toBe("missing");
+  });
+  it("is network for a timeout, a server error or a plain Error", () => {
+    expect(loadErrorKind(new ApiError(0, "Il server non risponde, riprova"))).toBe("network");
+    expect(loadErrorKind(new ApiError(502, "Errore di rete, riprova"))).toBe("network");
+    expect(loadErrorKind(new Error("x"))).toBe("network");
+    expect(loadErrorKind(new TypeError("Failed to fetch"))).toBe("network");
   });
 });

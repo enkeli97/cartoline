@@ -2,15 +2,17 @@
   import { renderRichText } from "../lib/richtext.js";
   import { tick } from "svelte";
   import type { GuideEntry } from "../../shared/trip.js";
-  import { categories, groupGuide, validFilter } from "../lib/guide.js";
+  import { categories, groupGuide, showFilters, validFilter } from "../lib/guide.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import ImgFrame from "../components/ImgFrame.svelte";
+  import FilterChips from "../components/FilterChips.svelte";
 
   let { guide }: { guide: GuideEntry[] } = $props();
   const all = $derived(groupGuide(guide, "food"));
   const cats = $derived(categories(all));
   let picked = $state("Tutti");
-  const filter = $derived(validFilter(picked, cats));
+  // With the chips hidden nothing can be filtered, so a stale pick never hides entries.
+  const filter = $derived(showFilters(cats) ? validFilter(picked, cats) : "Tutti");
   const items = $derived(filter === "Tutti" ? all : all.filter((f) => f.category === filter));
   let root: HTMLElement | undefined = $state();
 
@@ -22,17 +24,13 @@
 
 <div bind:this={root}>
   <div class="section-head">
-    <div class="section-kicker">Gastronomia locale</div>
+    <div class="section-kicker">Guida</div>
     <h2>Cibo tipico &amp; dove mangiarlo</h2>
   </div>
   {#if all.length === 0}
     <p class="empty-note">Nessun contenuto di cucina per questo viaggio.</p>
   {:else}
-    <div class="filter-row">
-      {#each cats as c (c)}
-        <button type="button" class="filter-btn" class:active={filter === c} onclick={() => (picked = c)}>{c}</button>
-      {/each}
-    </div>
+    <FilterChips {cats} value={filter} onpick={(c) => (picked = c)} label="Filtra il cibo per categoria" />
     <div class="card-grid">
       {#each items as f (f.id)}
         <article class="editorial-card">

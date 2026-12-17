@@ -19,8 +19,8 @@
   const exists = (l: Link) => days.some((d) => d.id === l.view && d.stops.some((s) => s.id === l.id));
 </script>
 
-<div class="section-head">
-  <div class="section-kicker">Capitoli essenziali</div>
+<div class="section-head phone-sr">
+  <div class="section-kicker">Guida</div>
   <h2>Storia</h2>
   <p>Un filo storico legato ai luoghi che visitiamo: tocca un tag per saltare alla tappa.</p>
 </div>
@@ -43,13 +43,19 @@
   </div>
 {/if}
 {#if glossary.length}
-  <div class="section-head" style="margin-top:8px;">
+  <div class="section-head glossary-head">
     <div class="section-kicker">Parole da conoscere</div>
     <h2>Mini-glossario</h2>
   </div>
-  <div class="card-grid three">
+  <div class="card-grid">
     {#each glossary as g (g.id)}
       <article class="editorial-card"><div class="editorial-body"><h3>{g.title}</h3><p>{@html renderRichText(g.body)}</p></div></article>
     {/each}
   </div>
 {/if}
+
+<style>
+  /* Running text: the timeline keeps a readable width on wide screens. */
+  .timeline { max-width: 880px; }
+  .glossary-head { margin-top: 8px; }
+</style>
