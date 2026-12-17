@@ -1,5 +1,7 @@
 # Viaggi — private travel guide & diary: design
 
+> **Renamed (#71).** The app is now called Cartoline. Read `VIAGGI_*` as `CARTOLINE_*`, the `viaggi` user, unit, nftables table and Tailscale tag as `cartoline`, and `/opt/viaggi`, `/etc/viaggi`, `/media/hdd-data/viaggi`, `viaggi.db`, `viaggi-admin` with `cartoline` in place of `viaggi`. The rest of this document is kept as written.
+
 Date: 2026-12-16 · Status: approved by Antonio (2026-12-16). No trip scheduled, so the delivery order in section 12 stands.
 
 ## 1. Intent
