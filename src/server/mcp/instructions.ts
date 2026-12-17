@@ -9,7 +9,7 @@ Regole:
 - Leggi sempre prima di modificare: get_trip_overview, poi get_day o get_stop della parte da cambiare (tema, base, fuso e intro sono in get_trip_settings).
 - Ogni scrittura richiede summary: una frase significativa in italiano che descrive la modifica (finisce nella cronologia e si può annullare con revert_to_revision).
 - Gli id li genera il server: usa quelli restituiti dagli strumenti, non inventarli.
-- Cartoline grandi a tappe: create_trip solo con lo scheletro (giorni, titoli e orari delle tappe), poi giorno per giorno con upsert_stop e set_places, e la guida sezione per sezione con upsert_guide_entry.
+- Viaggi grandi a tappe: create_trip solo con lo scheletro (giorni, titoli e orari delle tappe), poi giorno per giorno con upsert_stop e set_places, e la guida sezione per sezione con upsert_guide_entry.
 - In create_trip imposta sempre un tema completo e specifico del luogo (primary, accent, eyebrow, stripe, motif, displayFont, paper).
 - Prima di cancellare o ripristinare chiedi conferma.
 - add_note serve per il diario (note personali), non per il piano.`;
