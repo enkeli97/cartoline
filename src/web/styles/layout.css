@@ -32,6 +32,18 @@ body.no-scroll { overflow: hidden; }
 /* Toast sits above the tab bar. */
 .trip-shell .toast { bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px); }
 
+/* Trip load error: centred in the page; on the phone the actions fill the width, one per line. */
+.trip-error {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  padding-top: calc(22px + var(--safe-top));
+}
+.trip-error > .state-box { width: 100%; }
+@media (max-width: 767px) {
+  .trip-error .state-actions { flex-direction: column; }
+}
+
 /* Tablet: same navigation, wider content column. */
 @media (min-width: 768px) {
   .trip-shell .trip-content {
@@ -73,6 +85,10 @@ body.no-scroll { overflow: hidden; }
   /* Compact header bleeds to the column edges; running text keeps a readable width. */
   .trip-shell .trip-content > .trip-header { margin: 0 calc(var(--content-px) * -1) 24px; }
   .trip-shell .trip-content > :not(.trip-header) { max-width: 1180px; }
+  /* Running-text pages (Info, Diario, Modifiche) keep a readable line length. */
+  .trip-shell .trip-content > .readable { max-width: 880px; }
+  /* "Sezione non trovata" stays a compact box, aligned with the content. */
+  .trip-shell .trip-content > .state-box { max-width: 560px; margin: 24px 0; }
 
   .trip-aside {
     position: sticky;

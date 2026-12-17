@@ -75,6 +75,7 @@
     }
     .section-head p {
       margin: 0;
+      max-width: 70ch;
       color: var(--muted);
       font-size: 0.92rem;
     }
@@ -162,42 +163,20 @@
     .img-frame.has-img .img-placeholder { opacity: 0; }
     .img-placeholder-icon { opacity: 0.55; }
 
-    /* Filters */
-    .filter-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-      margin-bottom: 16px;
-    }
-    .filter-btn {
-      min-height: 36px;
-      padding: 0 13px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--muted);
-      font-family: var(--font-sans);
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .filter-btn.active {
-      background: var(--c-primary-deep);
-      border-color: var(--c-primary-deep);
-      color: #fff;
-    }
-
-    /* Editorial Grids */
+    /* Guide grids: 1 column on the phone, 2 on the tablet, 3 on the desktop, 4 on wide screens. */
     .card-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 14px;
     }
-    @media (min-width: 680px) {
-      .card-grid { grid-template-columns: repeat(2, 1fr); }
+    @media (min-width: 768px) {
+      .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    @media (min-width: 980px) {
-      .card-grid.three { grid-template-columns: repeat(3, 1fr); }
+    @media (min-width: 1024px) {
+      .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    }
+    @media (min-width: 1360px) {
+      .card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
 
     .editorial-card {
@@ -516,97 +495,6 @@
       max-width: 640px;
     }
 
-/* Home: trip selector */
-.home-head {
-  padding: calc(28px + var(--safe-top)) var(--safe-right) 4px var(--safe-left);
-}
-.home-head-inner, .list-head { max-width: 1108px; margin: 0 auto; padding-left: 14px; padding-right: 14px; }
-.home-kicker {
-  font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em;
-  color: var(--muted);
-}
-.home-head h1, .list-head h1 {
-  margin: 2px 0 0; font-family: var(--font-display); font-size: clamp(1.9rem, 6vw, 2.6rem); line-height: 1.1;
-  color: var(--ink); letter-spacing: -0.01em;
-}
-.list-head { padding-top: calc(28px + var(--safe-top)); padding-bottom: 8px; }
-main.home .card-grid > * { min-width: 0; }
-/* Home column: narrower than the trip pages and centred, so wide screens do not stretch one card across 1100 px. */
-.home-head-inner, main.home { max-width: 960px; margin-left: auto; margin-right: auto; }
-main.home { padding-top: 16px; padding-bottom: calc(56px + var(--safe-bottom)); }
-
-.trip-section { margin-top: 26px; }
-.trip-section-title {
-  margin: 0 0 10px; font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--brick); font-weight: 600;
-}
-
-/* Featured trip: ongoing or next, in its own colours. */
-.featured-card {
-  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 4px;
-  padding: 26px 20px 20px; border-radius: 18px; text-decoration: none; color: #F8F5EE;
-  background: linear-gradient(140deg, color-mix(in srgb, var(--c-primary-deep) 72%, #000) 0%, var(--c-primary-deep) 55%, color-mix(in srgb, var(--c-primary-deep) 55%, var(--c-primary)) 130%);
-  box-shadow: 0 14px 34px -18px color-mix(in srgb, var(--c-primary-deep) 80%, transparent);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
-}
-.featured-card:hover { transform: translateY(-2px); }
-.featured-card:focus-visible { outline: 3px solid var(--c-primary-deep); outline-offset: 3px; }
-.featured-stripe { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--stripe); }
-.featured-watermark {
-  position: absolute; right: -30px; bottom: -40px; width: 200px; height: 200px; opacity: 0.12;
-  color: var(--c-accent-bright); pointer-events: none;
-}
-.featured-badge {
-  align-self: flex-start; margin-bottom: 8px; padding: 4px 10px; border-radius: 999px;
-  background: var(--c-accent); color: var(--c-on-accent);
-  font-family: var(--font-mono); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.02em;
-}
-.featured-card.ongoing .featured-badge::before {
-  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
-  background: currentColor; vertical-align: 1px; animation: pulseDot 1.6s ease-in-out infinite;
-}
-@keyframes pulseDot { 50% { opacity: 0.35; } }
-.featured-card h2 {
-  margin: 0; font-family: var(--font-display); font-size: clamp(1.9rem, 7vw, 2.6rem); line-height: 1.08;
-  font-weight: 700; position: relative; overflow-wrap: anywhere;
-}
-.featured-dest { overflow-wrap: anywhere; font-size: 1rem; color: rgba(248, 245, 238, 0.88); position: relative; }
-.featured-dates { font-family: var(--font-mono); font-size: 0.8rem; color: var(--c-accent-bright); position: relative; }
-@media (min-width: 680px) {
-  .featured-card { padding: 34px 32px 28px; min-height: 260px; justify-content: flex-end; }
-  .featured-watermark { width: 300px; height: 300px; right: -20px; bottom: -60px; }
-}
-.featured-cta {
-  margin-top: 14px; align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; gap: 6px;
-  padding: 0 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.28);
-  font-weight: 600; font-size: 0.9rem; position: relative;
-}
-
-/* Trip cards: each one in its own trip's theme. */
-.trip-card {
-  position: relative; overflow: hidden; display: flex; align-items: flex-start; gap: 14px;
-  min-height: 96px; padding: 20px 16px 16px; text-decoration: none; color: var(--ink);
-  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-}
-.trip-card:hover { transform: translateY(-2px); border-color: var(--c-primary); box-shadow: 0 10px 24px -16px var(--c-primary-deep); }
-.trip-card:focus-visible { outline: 3px solid var(--c-primary-deep); outline-offset: 2px; }
-.trip-card-stripe { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--stripe); }
-.trip-card-watermark {
-  position: absolute; right: -18px; bottom: -26px; width: 120px; height: 120px; color: var(--c-primary);
-  opacity: 0.07; pointer-events: none;
-}
-.trip-card-icon {
-  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center;
-  justify-content: center; background: var(--c-primary-deep); color: var(--c-accent-bright);
-}
-.trip-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; overflow-wrap: anywhere; }
-.trip-card h3 {
-  margin: 0; font-family: var(--font-display); font-size: 1.3rem; line-height: 1.15; color: var(--c-primary-deep);
-}
-.trip-card .trip-dest { color: var(--muted); font-size: 0.92rem; }
-.trip-card .trip-dates { margin-top: 6px; font-family: var(--font-mono); font-size: 0.76rem; color: var(--c-accent-ink); }
-
 /* Loading, error and empty states */
 .state-box {
   max-width: 520px; margin: 24px auto; padding: 28px 22px; text-align: center; background: var(--card);
@@ -622,7 +510,6 @@ main.home { padding-top: 16px; padding-bottom: calc(56px + var(--safe-bottom)); 
   background: linear-gradient(100deg, var(--card-alt) 30%, var(--card) 50%, var(--card-alt) 70%) 0 0 / 300% 100%;
   animation: shimmer 1.3s linear infinite;
 }
-.skeleton-featured { height: 210px; margin-bottom: 26px; }
 .state-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .skeleton-card { height: 96px; }
 @keyframes shimmer { to { background-position: -150% 0; } }
@@ -640,7 +527,6 @@ main.home { padding-top: 16px; padding-bottom: calc(56px + var(--safe-bottom)); 
 }
 .piano-b { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 0.83rem; }
 .piano-b strong { color: var(--brick); }
-.filter-btn { min-height: 44px; }
 .jump-tag { min-height: 44px; }
 .back-link { color: inherit; text-decoration: none; }
 
@@ -675,15 +561,6 @@ main.home { padding-top: 16px; padding-bottom: calc(56px + var(--safe-bottom)); 
 .notes-add { display: flex; flex-direction: column; gap: 8px; }
 .notes-add textarea { min-height: 80px; resize: vertical; }
 .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; }
-.diary-day { margin-bottom: 22px; }
-.diary-day h3 { margin: 0 0 8px; font-family: var(--font-display); color: var(--c-primary-deep); }
-.diary-entry { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 8px; }
-.diary-entry h4 { margin: 0 0 4px; font-family: var(--font-display); font-size: 1rem; }
-.diary-pending { color: var(--muted); font-family: var(--font-mono); font-size: 0.7rem; }
-.history-item { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; }
-.history-item .history-main { flex: 1; min-width: 0; }
-.history-item .history-summary { font-weight: 600; overflow-wrap: anywhere; }
-.history-item .history-meta { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
 
 /* Visible keyboard focus everywhere (mouse/touch clicks stay clean). */
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
@@ -692,5 +569,5 @@ main.home { padding-top: 16px; padding-bottom: calc(56px + var(--safe-bottom)); 
 }
 .modal-sheet:focus, .lightbox:focus, .confirm-box:focus, .subtab-bar:focus { outline: none; }
 button, a, input, label, select { -webkit-tap-highlight-color: transparent; }
-.filter-btn, .subtab-btn, .btn-ghost, .btn-primary, .btn-danger, .modal-nav-btn { touch-action: manipulation; }
-.filter-btn:active, .subtab-btn:active, .btn-ghost:active, .btn-primary:active { transform: scale(0.97); }
+.subtab-btn, .btn-ghost, .btn-primary, .btn-danger, .modal-nav-btn { touch-action: manipulation; }
+.subtab-btn:active, .btn-ghost:active, .btn-primary:active { transform: scale(0.97); }

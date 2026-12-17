@@ -2,7 +2,7 @@
   import { onMount, setContext, tick, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { TripDoc } from "../../shared/trip.js";
-  import { api } from "../lib/api.js";
+  import { api, ApiError, loadErrorKind } from "../lib/api.js";
   import { progress } from "../lib/format.js";
   import { applyCheck, createCheckQueue } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
@@ -28,7 +28,8 @@
   let { tripId, section }: { tripId: string; section: string } = $props();
 
   let trip = $state(null as TripDoc | null);
-  let error = $state("");
+  // A trip that does not exist (404) is "missing" and offers no retry; anything else is "network".
+  let loadError = $state(null as { kind: "missing" | "network"; message: string } | null);
   let users = $state([] as UserInfo[]);
   // Bumped after every successful refresh so the history list reloads.
   let version = $state(0);
@@ -63,11 +64,26 @@
   }
 
   async function load() {
-    error = "";
+    loadError = null;
     try {
       trip = await api.trip(tripId);
     } catch (e) {
-      error = e instanceof Error ? e.message : "Errore di rete, riprova";
+      console.error("trip load failed", e);
+      const kind = loadErrorKind(e);
+      // A 4xx carries a meaningful Italian message from the server; a timeout, a 5xx (or the dev
+      // proxy with the API down) and fetch()'s own English TypeError get one plain hint.
+      const client = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      const message = client ? e.message : "Controlla la connessione e riprova.";
+      loadError = { kind, message };
+    }
+  }
+
+  /** Unknown section (e.g. a deleted day): desktop opens the first day, the phone opens the Giorni sheet. */
+  function toDays() {
+    if (desktop.current) {
+      if (days[0]) go(days[0].id);
+    } else {
+      sheet = "giorni";
     }
   }
 
@@ -193,16 +209,24 @@
 
 <svelte:document onvisibilitychange={refreshToday} />
 
-<div class="trip-shell" class:has-aside={desktop.current && !!asideContent && !!trip && !error}>
-  {#if error}
+<div class="trip-shell" class:has-aside={desktop.current && !!asideContent && !!trip && !loadError}>
+  {#if loadError}
     <main class="trip-error">
       <div class="state-box" role="alert">
-        <h2>Viaggio non disponibile</h2>
-        <p>{error}</p>
-        <div class="state-actions">
-          <button type="button" class="btn-primary" onclick={load}>Riprova</button>
-          <button type="button" class="btn-ghost" onclick={home}>← Tutti i viaggi</button>
-        </div>
+        {#if loadError.kind === "missing"}
+          <h2>Viaggio non trovato</h2>
+          <p>Questo viaggio non esiste più o il link è sbagliato.</p>
+          <div class="state-actions">
+            <button type="button" class="btn-primary" onclick={home}>← Tutti i viaggi</button>
+          </div>
+        {:else}
+          <h2>Non riesco a caricare il viaggio</h2>
+          <p>{loadError.message}</p>
+          <div class="state-actions">
+            <button type="button" class="btn-primary" onclick={load}>Riprova</button>
+            <button type="button" class="btn-ghost" onclick={home}>← Tutti i viaggi</button>
+          </div>
+        {/if}
       </div>
     </main>
   {:else if !trip}
@@ -249,7 +273,9 @@
         <div class="state-box">
           <h2>Sezione non trovata</h2>
           <p>Questa pagina del viaggio non esiste, forse il giorno è stato spostato o eliminato.</p>
-          <button type="button" class="btn-primary" onclick={() => go("info")}>Vai a Info &amp; prenotazioni</button>
+          {#if days.length > 0}
+            <button type="button" class="btn-primary" onclick={toDays}>Vai ai giorni</button>
+          {/if}
         </div>
       {/if}
     </main>

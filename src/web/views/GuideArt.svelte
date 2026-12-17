@@ -18,14 +18,14 @@
 
 <div bind:this={root}>
   <div class="section-head">
-    <div class="section-kicker">Pinacoteca &amp; musei</div>
+    <div class="section-kicker">Guida</div>
     <h2>Arte &amp; Musei: gli imperdibili</h2>
     <p>Tocca un'immagine per ingrandirla.</p>
   </div>
   {#if items.length === 0}
     <p class="empty-note">Nessuna opera in guida per questo viaggio.</p>
   {:else}
-    <div class="card-grid three">
+    <div class="card-grid">
       {#each items as a (a.id)}
         {@const artist = typeof a.extra.artist === "string" ? a.extra.artist : ""}
         <article class="editorial-card">

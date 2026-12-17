@@ -10,6 +10,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * How a failed load should be presented: a 404 means the thing does not exist
+ * (no point retrying); anything else (timeout, server error, no network) may pass.
+ */
+export function loadErrorKind(e: unknown): "missing" | "network" {
+  return e instanceof ApiError && e.status === 404 ? "missing" : "network";
+}
+
 export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
 export type RevisionInfo = { id: number; createdAt: string; actor: string; summary: string };
 export type StopPatch = {
