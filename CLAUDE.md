@@ -13,7 +13,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - `npm run build:all` builds the web app (vite, into `dist/web`) and the server (tsc, into `dist/node`).
 - `npm start` runs the compiled server; it needs `npm run build:all` first.
 - `npm run db:backup -- --db <path> --out <file>` writes an online backup of the database (never overwrites).
-- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `viaggi-admin.sh` on the server; `deploy.sh` (and `--rollback`) from the Mac.
+- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `sudo viaggi-admin` on the server (root-owned copy installed by `setup-server.sh`); `deploy.sh` (and `--rollback`) from the Mac.
 
 ## Rules
 

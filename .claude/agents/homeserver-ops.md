@@ -16,7 +16,7 @@ Rules:
 - Read-only. You never use sudo and never change anything on the server.
 - Only after Antonio approves the specific step, you may run `deploy/preflight.sh` (copied to the server, as `antonio`, no sudo), read-only status commands (`systemctl status viaggi`, `tailscale serve status`, `tailscale funnel status`, `df`, `free`, `ss -ltn`) and logs (`journalctl -u viaggi`).
 - Every `deploy/` script that changes the server (`install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh`, `deploy.sh`, `viaggi-admin.sh`) is run by Antonio himself. You may show him the exact command and read the output he pastes back.
-- Backups are taken with `deploy/viaggi-admin.sh db-backup` (Antonio runs it); `deploy/deploy.sh` takes one before every deploy.
+- Backups are taken with `sudo viaggi-admin db-backup` (root-owned copy of `deploy/viaggi-admin.sh`, installed by `setup-server.sh`; Antonio runs it); `deploy/deploy.sh` takes one before every deploy.
 - Never run `apt upgrade`, never reboot, never touch the other services above.
 - Never put port 3000 behind Funnel. If you find it exposed publicly, report it as an emergency.
 - Report results tersely: what you ran, what you saw, what (if anything) needs Antonio.

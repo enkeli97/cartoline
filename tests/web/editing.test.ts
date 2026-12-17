@@ -5,6 +5,10 @@ import {
   actorLabel,
   deleteMessage,
   editDirty,
+  emptyDraft,
+  draftFrom,
+  needsLeaveConfirm,
+  leaveDecision,
   diaryDays,
   formatWhen,
   isRestorable,
@@ -142,5 +146,48 @@ describe("editDirty", () => {
     expect(editDirty(stop, "d1", { ...form, title: "Other" })).toBe(true);
     expect(editDirty(stop, "d1", { ...form, label: "sera" })).toBe(true);
     expect(editDirty(stop, "d1", { ...form, day: "d2" })).toBe(true);
+  });
+  it("is true when a time is cleared", () => {
+    expect(editDirty(stop, "d1", { ...form, end: "" })).toBe(true);
+  });
+});
+
+describe("stop detail draft", () => {
+  const stop = { title: "Trinity", startTime: "10:00", endTime: null, timeLabel: "Mattina" };
+  it("fills the form from the stop and keeps the note", () => {
+    expect(draftFrom(stop, "d1", "appunto")).toEqual({
+      editing: true,
+      title: "Trinity",
+      start: "10:00",
+      end: "",
+      label: "Mattina",
+      day: "d1",
+      note: "appunto",
+      editError: "",
+      deleteError: "",
+      noteError: "",
+    });
+    expect(emptyDraft().editing).toBe(false);
+  });
+  it("asks before leaving only with an open, changed form", () => {
+    const d = draftFrom(stop, "d1");
+    expect(needsLeaveConfirm(stop, "d1", d)).toBe(false);
+    expect(needsLeaveConfirm(stop, "d1", { ...d, title: "Trinity College" })).toBe(true);
+    expect(needsLeaveConfirm(stop, "d1", { ...d, day: "d2" })).toBe(true);
+    // Not editing: closing is immediate whatever the fields hold.
+    expect(needsLeaveConfirm(stop, "d1", { ...d, editing: false, title: "X" })).toBe(false);
+    // The stop is gone (deleted elsewhere): nothing to protect.
+    expect(needsLeaveConfirm(undefined, "d1", { ...d, title: "X" })).toBe(false);
+  });
+});
+
+describe("leaveDecision", () => {
+  it("waits while a write is in flight, even with unsaved edits", () => {
+    expect(leaveDecision(true, false)).toBe("wait");
+    expect(leaveDecision(true, true)).toBe("wait");
+  });
+  it("asks with unsaved edits and goes at once otherwise", () => {
+    expect(leaveDecision(false, true)).toBe("confirm");
+    expect(leaveDecision(false, false)).toBe("go");
   });
 });

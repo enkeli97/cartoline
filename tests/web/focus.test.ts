@@ -128,4 +128,34 @@ describe("dialogFocus action", () => {
     b.destroy(); // opener (the card) is gone and no fallback given
     expect(document.activeElement?.tagName).toBe("MAIN");
   });
+
+  it("returns focus to returnTo first, or leaves it alone when returnTo gives false", () => {
+    const dlg = setup();
+    document.body.insertAdjacentHTML("beforeend", `<button id="mapclose">chiudi</button>`);
+    const opener = document.getElementById("outside")!;
+    opener.focus();
+    const a = dialogFocus(dlg, { returnTo: () => document.getElementById("mapclose") });
+    a.destroy();
+    expect(document.activeElement?.id).toBe("mapclose");
+
+    opener.focus();
+    const b = dialogFocus(dlg, { initial: "#a", returnTo: () => false });
+    b.destroy();
+    expect(document.activeElement?.id).toBe("a");
+
+    // returnTo with nothing to offer: the opener as usual.
+    opener.focus();
+    const c = dialogFocus(dlg, { returnTo: () => null });
+    c.destroy();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("does not trap Tab for a non-modal panel", () => {
+    const dlg = setup();
+    const panel = dialogFocus(dlg, { trap: false });
+    expect(document.activeElement?.id).toBe("dlg");
+    document.getElementById("c")!.focus();
+    expect(press().defaultPrevented).toBe(false);
+    panel.destroy();
+  });
 });

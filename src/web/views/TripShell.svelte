@@ -197,7 +197,8 @@
     );
   }
 
-  function onMainClick(e: MouseEvent) {
+  // Delegated on the whole shell, not just <main>: the desktop stop panel lives in the aside.
+  function onImageClick(e: MouseEvent) {
     const img = (e.target as HTMLElement).closest<HTMLImageElement>(".img-frame img.loaded");
     // Stop card images open the stop detail instead; zoom lives in the detail.
     if (img && !img.closest(".stop-card")) lightbox = { src: img.src, caption: img.getAttribute("data-cap") || img.alt };
@@ -209,7 +210,8 @@
 
 <svelte:document onvisibilitychange={refreshToday} />
 
-<div class="trip-shell" class:has-aside={desktop.current && !!asideContent && !!trip && !loadError}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="trip-shell" onclick={onImageClick} class:has-aside={desktop.current && !!asideContent && !!trip && !loadError}>
   {#if loadError}
     <main class="trip-error">
       <div class="state-box" role="alert">
@@ -246,8 +248,7 @@
       </div>
     {/if}
 
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <main class="trip-content" onclick={onMainClick}>
+    <main class="trip-content">
       {#if desktop.current}<TripHeader {trip} {today} diary={section === "diary"} />{/if}
       {#if section === "today"}
         <p class="visually-hidden" role="status">Apertura del giorno di oggi…</p>

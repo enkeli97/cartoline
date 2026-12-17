@@ -6,13 +6,14 @@
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
   import { safeHttpUrl } from "../lib/format.js";
   import { api } from "../lib/api.js";
-  import { sameOrder, withStopOrder, type UserInfo } from "../lib/editing.js";
+  import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, sameOrder, withStopOrder, type UserInfo } from "../lib/editing.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dayMapMode, markerAction, type MapMode } from "../lib/day-map.js";
   import DayMap from "../components/DayMap.svelte";
   import StopCard from "../components/StopCard.svelte";
   import Icon from "../components/Icon.svelte";
-  import StopSheet from "./StopSheet.svelte";
+  import ConfirmDialog from "../components/ConfirmDialog.svelte";
+  import StopDetail from "./StopDetail.svelte";
 
   let {
     tripId,
@@ -68,7 +69,16 @@
   }
 
   let root: HTMLElement | undefined = $state();
-  let openIndex = $state(null as number | null);
+  // The open stop, by id so a refresh or a reorder keeps it. Its draft (edit fields, note) lives
+  // here too: the detail is a panel in the aside on desktop and a sheet on the phone, and a resize
+  // across 1024 px swaps one for the other without losing either.
+  let openId = $state(null as string | null);
+  const openIndex = $derived(openId ? day.stops.findIndex((s) => s.id === openId) : -1);
+  let draft = $state(emptyDraft());
+  // A write of the open stop is in flight; the stop cannot change until it is done.
+  let busy = $state(false);
+  // Where a close or a move to another stop wanted to go while the form had unsaved changes.
+  let leaving = $state(null as { to: string | null } | null);
   let pulseId = $state(null as string | null);
   let pulseTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(pulseTimer));
@@ -120,9 +130,58 @@
     if (id) pulseStop(id, "start");
   });
 
+  /** Shows another stop (or none). With unsaved edits it asks first; a clean form goes at once. */
+  function requestOpen(to: string | null) {
+    if (to === openId) return;
+    const next = leaveDecision(busy, unsavedEdits());
+    if (next === "wait") return;
+    if (next === "confirm") leaving = { to };
+    else showStop(to);
+  }
+  function unsavedEdits(): boolean {
+    return needsLeaveConfirm(day.stops[openIndex], day.id, draft);
+  }
+
+  // Leaving the day (sidebar, sheets, Back, another trip) asks too: App holds the guard.
+  const registerLeaveGuard = getContext<((check: () => boolean) => () => void) | undefined>("viaggi:leave-guard");
+  $effect(() => registerLeaveGuard?.(unsavedEdits));
+  function showStop(to: string | null) {
+    draft = emptyDraft();
+    openId = to;
+    if (to) lastShown = to;
+  }
+  async function confirmLeave() {
+    const to = leaving?.to ?? null;
+    // Close the confirmation first, so its focus return lands before the detail's.
+    leaving = null;
+    await tick();
+    showStop(to);
+  }
   function openById(stopId: string) {
-    const i = day.stops.findIndex((s) => s.id === stopId);
-    if (i >= 0) openIndex = i;
+    if (day.stops.some((s) => s.id === stopId)) requestOpen(stopId);
+  }
+
+  // A stop deleted or moved elsewhere (here or by a refresh) closes its detail.
+  $effect(() => {
+    if (openId && openIndex < 0) showStop(null);
+  });
+
+  /**
+   * Focus when the detail goes away: nowhere if the width now asks for the other presentation
+   * (it takes over on resize with the same stop), the full map's close button if the phone map is
+   * still expanded (a marker opened it), else the stop's card.
+   * Runs in a teardown, where Svelte state reads give the values from before the change, so it
+   * reads the live media query and the DOM instead.
+   */
+  let lastShown = "";
+  function detailReturn(from: "panel" | "sheet"): HTMLElement | null | false {
+    const now = window.matchMedia("(min-width: 1024px)").matches ? "panel" : "sheet";
+    if (now !== from) return false;
+    const mapClose = root?.querySelector<HTMLElement>(".day-map-wrap.full .map-close");
+    if (mapClose) return mapClose;
+    if (!lastShown) return null;
+    const sel = `[data-stop-id="${CSS.escape(lastShown)}"]`;
+    return root?.querySelector<HTMLElement>(`${sel} .stop-open`) ?? root?.querySelector<HTMLElement>(sel) ?? null;
   }
 
   // The map beside the list (panel) points at the card; on the phone a marker opens the detail.
@@ -140,8 +199,31 @@
   const gmaps = $derived(safeHttpUrl(day.gmapsUrl));
 </script>
 
+{#snippet stopDetail(presentation: "panel" | "sheet")}
+  <StopDetail
+    {tripId}
+    {days}
+    {day}
+    {notes}
+    {users}
+    {onchanged}
+    {presentation}
+    index={openIndex}
+    bind:draft
+    onnav={(i) => requestOpen(day.stops[i]?.id ?? null)}
+    onclose={() => requestOpen(null)}
+    returnFocus={detailReturn}
+    {busy}
+    onbusy={(b) => (busy = b)}
+    isCurrent={(id) => openId === id}
+  />
+{/snippet}
+
 {#snippet asideMap()}
-  <DayMap day={mapDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />
+  <div class="aside-stack">
+    <DayMap day={mapDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />
+    {#if desktop.current && openIndex >= 0}{@render stopDetail("panel")}{/if}
+  </div>
 {/snippet}
 
 <div class="day-view" class:split={wide.current && !desktop.current} bind:this={root}>
@@ -184,7 +266,7 @@
         index={i}
         done={doneIds.has(stop.id)}
         pulse={pulseId === stop.id}
-        onopen={() => (openIndex = i)}
+        onopen={() => requestOpen(stop.id)}
         ontoggle={(d) => ontoggle(stop.id, d)}
         onhover={(on) => (hoverId = on ? stop.id : hoverId === stop.id ? null : hoverId)}
       />
@@ -197,8 +279,9 @@
   {#if wide.current && !desktop.current}
     <div class="day-map-col">{@render asideMap()}</div>
   {/if}
-  {#if openIndex !== null && day.stops[openIndex]}
-    <StopSheet {tripId} {days} {day} {notes} {users} {onchanged} index={openIndex} onnav={(i) => (openIndex = i)} onclose={() => (openIndex = null)} />
+  {#if !desktop.current && openIndex >= 0}{@render stopDetail("sheet")}{/if}
+  {#if leaving}
+    <ConfirmDialog message={LEAVE_MESSAGE} confirmLabel={LEAVE_CONFIRM} onconfirm={confirmLeave} oncancel={() => (leaving = null)} />
   {/if}
 </div>
 
@@ -289,6 +372,8 @@
     gap: 24px;
     align-items: start;
   }
+  /* Desktop aside: the stop panel lies over the map, which stays mounted underneath. */
+  .aside-stack { position: relative; height: 100%; }
   .day-map-col {
     height: min(70dvh, 560px);
     border: 1px solid var(--border);
