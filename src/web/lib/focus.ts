@@ -47,28 +47,43 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /**
- * Svelte action for modal dialogs: moves focus into `node` on open (to
- * `initial` if given, else the dialog itself), traps Tab while it is the
- * topmost dialog and gives focus back to the opener on close (or to
- * `fallback`, or to <main>, when the opener has left the page).
+ * Svelte action for dialogs and panels: moves focus into `node` on open (to
+ * `initial` if given, else the node itself), traps Tab while it is the topmost
+ * trapping dialog (`trap`, default true; a non-modal panel passes false) and
+ * gives focus back on close. Where focus goes back: `returnTo` first (`false`
+ * means leave focus alone, e.g. the same content reopens in another
+ * presentation), then the opener, then `fallback`, then <main>.
  */
 export function dialogFocus(
   node: HTMLElement,
-  opts: { initial?: string; fallback?: () => HTMLElement | null | undefined } = {},
+  opts: {
+    initial?: string;
+    fallback?: () => HTMLElement | null | undefined;
+    returnTo?: () => HTMLElement | null | false;
+    trap?: boolean;
+  } = {},
 ): { destroy: () => void } {
   const opener = document.activeElement as HTMLElement | null;
+  const trap = opts.trap ?? true;
   if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "-1");
-  if (stack.length === 0) document.addEventListener("keydown", onKeydown);
-  stack.push(node);
+  if (trap) {
+    if (stack.length === 0) document.addEventListener("keydown", onKeydown);
+    stack.push(node);
+  }
   const target = (opts.initial && node.querySelector<HTMLElement>(opts.initial)) || node;
   target.focus({ preventScroll: true });
   return {
     destroy() {
-      const i = stack.indexOf(node);
-      if (i >= 0) stack.splice(i, 1);
-      if (stack.length === 0) document.removeEventListener("keydown", onKeydown);
+      if (trap) {
+        const i = stack.indexOf(node);
+        if (i >= 0) stack.splice(i, 1);
+        if (stack.length === 0) document.removeEventListener("keydown", onKeydown);
+      }
+      const chosen = opts.returnTo?.();
+      if (chosen === false) return;
       // The opener may be gone (e.g. the stop was deleted): try the fallback, then <main>.
       const back =
+        (chosen?.isConnected ? chosen : null) ??
         (opener?.isConnected && opener !== document.body ? opener : null) ??
         opts.fallback?.() ??
         document.querySelector<HTMLElement>("main");
