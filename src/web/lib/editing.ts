@@ -51,6 +51,33 @@ export function editDirty(
   );
 }
 
+/**
+ * State of the stop detail that must survive the switch between desktop panel and phone sheet:
+ * the edit form (field names match `editDirty`) and the note being written.
+ */
+export type StopDraft = { editing: boolean; title: string; start: string; end: string; label: string; day: string; note: string };
+
+export function emptyDraft(): StopDraft {
+  return { editing: false, title: "", start: "", end: "", label: "", day: "", note: "" };
+}
+
+/** The edit form filled from the stop, as "Modifica" opens it. */
+export function draftFrom(stop: Pick<Stop, "title" | "startTime" | "endTime" | "timeLabel">, dayId: string, note = ""): StopDraft {
+  return { editing: true, title: stop.title, start: stop.startTime ?? "", end: stop.endTime ?? "", label: stop.timeLabel ?? "", day: dayId, note };
+}
+
+/** Closing the detail (or leaving this stop) needs a confirmation: the edit form is open and changed. */
+export function needsLeaveConfirm(
+  stop: Pick<Stop, "title" | "startTime" | "endTime" | "timeLabel"> | undefined,
+  dayId: string,
+  draft: StopDraft,
+): boolean {
+  return !!stop && draft.editing && editDirty(stop, dayId, draft);
+}
+
+export const LEAVE_MESSAGE = "Uscire senza salvare le modifiche?";
+export const LEAVE_CONFIRM = "Esci senza salvare";
+
 export const restoreMessage = (summary: string) => `Annullare la modifica «${summary}»? Il piano tornerà com'era prima.`;
 
 /** Title stays the trip title; a done trip's diary section gets a secondary "Diario di viaggio" line. */
