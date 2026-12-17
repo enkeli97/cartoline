@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Read-only checks on home-server before (and after) installing Viaggi.
-# No sudo, no writes, never prints the content of /etc/viaggi/env.
+# Read-only checks on home-server before (and after) installing Cartoline.
+# No sudo, no writes, never prints the content of /etc/cartoline/env.
 # Safe for the homeserver-ops agent, but only after Antonio approves.
 set -euo pipefail
 
@@ -11,8 +11,8 @@ Uso: deploy/preflight.sh [--help]
 Controlli di sola lettura su home-server (nessun sudo, nessuna modifica).
 Stampa OK / WARN / FAIL per: sistema, CPU (niente AVX), RAM e disco,
 /media/hdd-data, Node e npm, strumenti di build, Tailscale (serve e funnel),
-porte 3000/3001/443/8443, utente viaggi, permessi di /opt/viaggi,
-/etc/viaggi/env e del database, stato di base degli altri servizi.
+porte 3000/3001/443/8443, utente cartoline, permessi di /opt/cartoline,
+/etc/cartoline/env e del database, stato di base degli altri servizi.
 Esce con 1 se c'è almeno un FAIL.
 EOF
 }
@@ -38,16 +38,16 @@ warn() { printf 'WARN  %s\n' "$*"; }
 fail() { printf 'FAIL  %s\n' "$*"; FAILS=$((FAILS + 1)); }
 section() { printf '\n== %s\n' "$*"; }
 
-# Octal mode and owner of a path, e.g. "700 viaggi:viaggi".
+# Octal mode and owner of a path, e.g. "700 cartoline:cartoline".
 mode_of() { stat -c '%a %U:%G' "$1" 2>/dev/null || echo "?"; }
 
 # Services we only look at, to compare before and after go-live. Never changed by any script.
-BASELINE_SERVICES=(viaggi plexmediaserver pihole-FTL lighttpd smbd vsftpd 'qbittorrent-nox*')
+BASELINE_SERVICES=(cartoline plexmediaserver pihole-FTL lighttpd smbd vsftpd 'qbittorrent-nox*')
 # Ports of the Java app, listed read-only for the same before/after comparison.
 BASELINE_PORTS=(9665 9666 33473)
 # FTP server config, read (never changed) to see whether it exposes the data dir.
 VSFTPD_CONF=/etc/vsftpd.conf
-DATA=/media/hdd-data/viaggi
+DATA=/media/hdd-data/cartoline
 
 # True if share path $1 is the data dir or one of its parents.
 covers_data() {
@@ -94,7 +94,7 @@ case "$fstype" in
 esac
 if getent group hdd-data >/dev/null; then
   ok "gruppo hdd-data: $(getent group hdd-data | cut -d: -f4)"
-  if [[ " $(id -nG viaggi 2>/dev/null || true) " == *" hdd-data "* ]]; then ok "viaggi è nel gruppo hdd-data"; else warn "viaggi non è nel gruppo hdd-data (deploy/setup-server.sh)"; fi
+  if [[ " $(id -nG cartoline 2>/dev/null || true) " == *" hdd-data "* ]]; then ok "cartoline è nel gruppo hdd-data"; else warn "cartoline non è nel gruppo hdd-data (deploy/setup-server.sh)"; fi
 else
   fail "gruppo hdd-data assente (serve per l'HDD)"
 fi
@@ -137,7 +137,7 @@ if command -v node >/dev/null; then
   v=$(node -v)
   major=${v#v}; major=${major%%.*}
   if [[ "$major" -ge 24 ]]; then ok "node $v ($(command -v node))"; else warn "node $v: serve la 24 (deploy/install-node.sh)"; fi
-  if [[ "$(command -v node)" != "/usr/bin/node" ]]; then warn "node non è /usr/bin/node: viaggi.service usa /usr/bin/node"; fi
+  if [[ "$(command -v node)" != "/usr/bin/node" ]]; then warn "node non è /usr/bin/node: cartoline.service usa /usr/bin/node"; fi
   if command -v npm >/dev/null; then ok "npm $(npm -v)"; else warn "npm assente"; fi
 else
   warn "node assente: installalo con deploy/install-node.sh"
@@ -151,7 +151,7 @@ if command -v tailscale >/dev/null; then
   ok "tailscale $(tailscale version | head -n1)"
   status_json=$(tailscale status --self --json 2>/dev/null || true)
   dns=$(sed -n 's/.*"DNSName": *"\([^"]*\)".*/\1/p' <<<"$status_json" | head -n1)
-  if [[ -n "$dns" ]]; then ok "nome DNS: ${dns%.} (VIAGGI_PUBLIC_URL = https://${dns%.})"; else warn "nome DNS non letto da tailscale status --self"; fi
+  if [[ -n "$dns" ]]; then ok "nome DNS: ${dns%.} (CARTOLINE_PUBLIC_URL = https://${dns%.})"; else warn "nome DNS non letto da tailscale status --self"; fi
   for kind in serve funnel; do
     if out=$(tailscale "$kind" status 2>&1); then
       if [[ -z "$out" || "$out" == *"No serve config"* ]]; then
@@ -171,16 +171,16 @@ fi
 
 section "Porte"
 # How collisions are detected: ss lists kernel listeners. 3000/3001 must be free or held
-# while viaggi is active (then they are ours). Tailscale serve/funnel do not show up in ss;
+# while cartoline is active (then they are ours). Tailscale serve/funnel do not show up in ss;
 # a kernel listener on *:443 or *:8443 would be shadowed on the tailnet IP once serve starts.
-viaggi_active=$(systemctl is-active viaggi 2>/dev/null || true)
+cartoline_active=$(systemctl is-active cartoline 2>/dev/null || true)
 listeners=$(ss -ltnH 2>/dev/null || true)
 for port in 3000 3001 443 8443; do
   lines=$(printf '%s\n' "$listeners" | awk -v p=":$port" '$4 ~ p"$"' || true)
   if [[ -z "$lines" ]]; then
     ok "porta $port libera"
-  elif [[ "$port" == 3000 || "$port" == 3001 ]] && [[ "$viaggi_active" == "active" ]]; then
-    ok "porta $port in ascolto, viaggi attivo (nostra)"
+  elif [[ "$port" == 3000 || "$port" == 3001 ]] && [[ "$cartoline_active" == "active" ]]; then
+    ok "porta $port in ascolto, cartoline attivo (nostra)"
   elif [[ "$port" == 3000 || "$port" == 3001 ]]; then
     fail "porta $port occupata da un altro processo:"; printf '%s\n' "$lines" | sed 's/^/      /'
   else
@@ -195,12 +195,12 @@ for port in "${BASELINE_PORTS[@]}"; do
 done
 
 section "Utente e cartelle"
-if id viaggi >/dev/null 2>&1; then ok "utente viaggi: $(id viaggi)"; else warn "utente viaggi assente (deploy/setup-server.sh)"; fi
-for p in /opt/viaggi /opt/viaggi/releases /media/hdd-data/viaggi /etc/viaggi /etc/viaggi/env /etc/systemd/system/viaggi.service; do
+if id cartoline >/dev/null 2>&1; then ok "utente cartoline: $(id cartoline)"; else warn "utente cartoline assente (deploy/setup-server.sh)"; fi
+for p in /opt/cartoline /opt/cartoline/releases /media/hdd-data/cartoline /etc/cartoline /etc/cartoline/env /etc/systemd/system/cartoline.service; do
   if [[ -e "$p" ]]; then ok "$p $(mode_of "$p")"; else warn "$p assente"; fi
 done
-if [[ -L /opt/viaggi/current ]]; then ok "/opt/viaggi/current -> $(readlink /opt/viaggi/current)"; else warn "/opt/viaggi/current assente (nessun deploy ancora)"; fi
-db=/media/hdd-data/viaggi/viaggi.db
+if [[ -L /opt/cartoline/current ]]; then ok "/opt/cartoline/current -> $(readlink /opt/cartoline/current)"; else warn "/opt/cartoline/current assente (nessun deploy ancora)"; fi
+db=/media/hdd-data/cartoline/cartoline.db
 if [[ "$fstype" == exfat ]]; then
   # exFAT (#66): owner and modes come from the mount options (uid 0, gid hdd-data).
   if [[ -e "$db" ]]; then
@@ -212,16 +212,16 @@ if [[ "$fstype" == exfat ]]; then
   else
     warn "$db assente (nessun avvio ancora)"
   fi
-elif [[ -r /media/hdd-data/viaggi ]]; then
-  # POSIX file system: the data dir is 700 viaggi.
+elif [[ -r /media/hdd-data/cartoline ]]; then
+  # POSIX file system: the data dir is 700 cartoline.
   if [[ -e "$db" ]]; then
     m=$(mode_of "$db")
-    if [[ "$m" == "600 viaggi:viaggi" ]]; then ok "$db $m"; else fail "$db $m (atteso 600 viaggi:viaggi)"; fi
+    if [[ "$m" == "600 cartoline:cartoline" ]]; then ok "$db $m"; else fail "$db $m (atteso 600 cartoline:cartoline)"; fi
   else
     warn "$db assente"
   fi
 else
-  ok "/media/hdd-data/viaggi non leggibile da $(id -un) (atteso: 700 viaggi)"
+  ok "/media/hdd-data/cartoline non leggibile da $(id -un) (atteso: 700 cartoline)"
 fi
 
 section "Servizi (solo stato, per confronto dopo il go-live)"

@@ -39,7 +39,7 @@ describe("no request logging", () => {
     expect(calls).toEqual([
       "console.error(`Errore di configurazione: ${err.message}`);",
       "if (deleted > 0) console.log(`Storico sfoltito: ${trips} viaggi, ${deleted} revisioni`);",
-      "console.log(`Viaggi in ascolto su http://127.0.0.1:${config.port}`);",
+      "console.log(`Cartoline in ascolto su http://127.0.0.1:${config.port}`);",
       "console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);",
       "if (config.publicUrl) console.log(`Indirizzo pubblico: ${config.publicUrl}`);",
     ]);
@@ -68,7 +68,7 @@ describe("runtime: nothing secret reaches the console", () => {
   let db: Db;
   const out: string[] = [];
   beforeEach(async () => {
-    dir = mkdtempSync(join(tmpdir(), "viaggi-nolog-"));
+    dir = mkdtempSync(join(tmpdir(), "cartoline-nolog-"));
     const dbPath = join(dir, "t.db");
     runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
     db = openDb(dbPath);

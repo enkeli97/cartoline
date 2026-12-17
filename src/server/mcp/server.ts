@@ -26,7 +26,7 @@ const BUDGET_EXCEEDED = "Questo viaggio ha troppe revisioni: chiedi ad Antonio d
 
 /** One server per request (stateless); every write is attributed to `llm:<actor.userId>`. */
 export function createMcpServer(db: Db, actor: McpActor, opts: McpServerOptions = {}): McpServer {
-  const server = new McpServer({ name: "viaggi", version: "1.0.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "cartoline", version: "1.0.0" }, { instructions: INSTRUCTIONS });
   const key = opts.throttleKey ?? `dev:${actor.userId}`;
   const guardWrite = (tripId?: string): void => {
     // Budget first: a refused write must not use a throttle slot.

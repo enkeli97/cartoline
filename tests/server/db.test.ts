@@ -15,7 +15,7 @@ const files: string[] = [];
 const open: Db[] = [];
 
 function tempPath(): string {
-  const p = join(tmpdir(), `viaggi-${randomUUID()}.db`);
+  const p = join(tmpdir(), `cartoline-${randomUUID()}.db`);
   files.push(p);
   return p;
 }

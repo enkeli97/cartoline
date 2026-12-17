@@ -12,7 +12,7 @@ import { createMcpServer } from "./server.js";
 import { WriteThrottle } from "./throttle.js";
 import { logError, type McpActor } from "./tools/common.js";
 
-export type McpEnv = { NODE_ENV?: string; VIAGGI_MCP_DEV_USER?: string };
+export type McpEnv = { NODE_ENV?: string; CARTOLINE_MCP_DEV_USER?: string };
 export type McpAppOptions = {
   /** Loaded configuration: the single source of truth in production (env, public host and origin). */
   config?: Pick<Config, "nodeEnv" | "publicUrl" | "publicHost" | "mcpDevUser" | "redirectUris">;
@@ -52,17 +52,17 @@ function originAllowed(origin: string, allowed: Set<string> | null, loopbackOk: 
 }
 
 /**
- * Until OAuth (Plan 4) the only identity is a dev user from VIAGGI_MCP_DEV_USER, honoured
+ * Until OAuth (Plan 4) the only identity is a dev user from CARTOLINE_MCP_DEV_USER, honoured
  * outside production, only for loopback hosts (never through Funnel) and only if the user exists.
  */
 function resolveActor(db: Db, env: McpEnv, url: URL, headers: Headers): McpActor | null {
-  if (env.NODE_ENV === "production" || !env.VIAGGI_MCP_DEV_USER) return null;
+  if (env.NODE_ENV === "production" || !env.CARTOLINE_MCP_DEV_USER) return null;
   // A loopback Host/URL is not proof of a local caller (absolute-form request targets, missing Host).
   // The real guard is: non-production + no x-forwarded-for + no tailscale-funnel-request.
   // Anything that came through tailscaled (Funnel or serve) carries these headers: never a dev actor.
   if (headers.has("x-forwarded-for") || headers.has("tailscale-funnel-request")) return null;
   if (!LOOPBACK.has(url.hostname.toLowerCase())) return null;
-  const user = listUsers(db).find((u) => u.id === env.VIAGGI_MCP_DEV_USER);
+  const user = listUsers(db).find((u) => u.id === env.CARTOLINE_MCP_DEV_USER);
   return user ? { userId: user.id } : null;
 }
 
@@ -78,7 +78,7 @@ export function createMcpApp(db: Db, opts: McpAppOptions = {}): Hono<McpAppEnv> 
   const now = opts.now ?? (() => new Date());
   const env = (): McpEnv =>
     cfg
-      ? { NODE_ENV: cfg.nodeEnv, VIAGGI_MCP_DEV_USER: cfg.mcpDevUser }
+      ? { NODE_ENV: cfg.nodeEnv, CARTOLINE_MCP_DEV_USER: cfg.mcpDevUser }
       : opts.env ?? {};
   // Loopback hosts (any port) always pass: local health checks use them even in production.
   const hosts = new Set(

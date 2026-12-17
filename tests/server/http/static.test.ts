@@ -7,11 +7,11 @@ import { upsertUser } from "../../../src/server/users.js";
 import { createWebApp } from "../../../src/server/http/app.js";
 
 function setup() {
-  const parent = mkdtempSync(join(tmpdir(), "viaggi-static-"));
+  const parent = mkdtempSync(join(tmpdir(), "cartoline-static-"));
   writeFileSync(join(parent, "secret.txt"), "TOP-SECRET");
   const dir = join(parent, "web");
   mkdirSync(dir);
-  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Viaggi</title>");
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Cartoline</title>");
   mkdirSync(join(dir, "assets"));
   writeFileSync(join(dir, "assets", "app.js"), "console.log(1)");
   const db = openDb(":memory:");
@@ -25,7 +25,7 @@ describe("static serving", () => {
     for (const p of ["/", "/qualcosa", "/trip/x"]) {
       const res = await app.request(p);
       expect(res.status).toBe(200);
-      expect(await res.text()).toContain("<title>Viaggi</title>");
+      expect(await res.text()).toContain("<title>Cartoline</title>");
     }
   });
   it("serves real files", async () => {

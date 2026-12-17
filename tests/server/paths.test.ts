@@ -13,7 +13,7 @@ afterEach(() => {
 
 describe("projectRoot", () => {
   it("finds the same root from src/ and from a compiled dist/node tree", () => {
-    dir = mkdtempSync(join(tmpdir(), "viaggi-paths-"));
+    dir = mkdtempSync(join(tmpdir(), "cartoline-paths-"));
     writeFileSync(join(dir, "package.json"), "{}");
     const src = join(dir, "src/server/db");
     const built = join(dir, "dist/node/src/server/db");
@@ -26,7 +26,7 @@ describe("projectRoot", () => {
   });
 
   it("throws when no package.json exists above", () => {
-    dir = mkdtempSync(join(tmpdir(), "viaggi-paths-"));
+    dir = mkdtempSync(join(tmpdir(), "cartoline-paths-"));
     expect(() => projectRoot(pathToFileURL(join(dir!, "x.js")).href)).toThrow("package.json non trovato");
   });
 

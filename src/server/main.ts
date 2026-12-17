@@ -48,9 +48,9 @@ function start(): void {
 
   const app = createWebApp(db, { staticDir, config });
   serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
-  console.log(`Viaggi in ascolto su http://127.0.0.1:${config.port}`);
+  console.log(`Cartoline in ascolto su http://127.0.0.1:${config.port}`);
 
-  // Public surface (Funnel): /mcp with bearer tokens, plus /oauth/* and /.well-known/* when VIAGGI_PUBLIC_URL is set.
+  // Public surface (Funnel): /mcp with bearer tokens, plus /oauth/* and /.well-known/* when CARTOLINE_PUBLIC_URL is set.
   const mcp = createMcpApp(db, { config });
   serve({ fetch: mcp.fetch, hostname: "127.0.0.1", port: config.mcpPort });
   console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on home-server inside a release dir (/opt/viaggi/releases/<sha>), after
+# Runs on home-server inside a release dir (/opt/cartoline/releases/<sha>), after
 # `npm ci --omit=dev`, before the release goes live. Read-only, no sudo.
 set -euo pipefail
 
@@ -51,7 +51,7 @@ echo "OK    better-sqlite3 carica, SQLite $sqlite"
 
 # The DB uses WAL (shared memory and locks) on the HDD, which may be exFAT: try it there,
 # with a second connection reading what the first wrote. Runs as antonio (group hdd-data).
-DATA=/media/hdd-data/viaggi
+DATA=/media/hdd-data/cartoline
 if [[ -w "$DATA" ]]; then
   # Random name in a group-writable dir; removed with its -wal/-shm on any exit.
   probe=$(mktemp -p "$DATA" .verify-wal-XXXXXX.db)

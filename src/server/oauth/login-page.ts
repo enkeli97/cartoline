@@ -25,11 +25,11 @@ button{margin-top:24px;width:100%;padding:14px;font-size:1rem;border:0;border-ra
 .err{color:#a40000;font-weight:600}`;
 
 const shell = (body: string) =>
-  `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accedi a Viaggi</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
+  `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accedi a Cartoline</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
 
 export function renderLoginPage(o: { requestId: string; redirectHost: string; error?: string }): string {
   return shell(
-    `<h1>Accedi a Viaggi</h1><p>Claude (${esc(o.redirectHost)}) chiede di leggere e modificare i tuoi viaggi.</p><p>Continua solo se hai appena aggiunto Viaggi in Claude da questo dispositivo.</p>` +
+    `<h1>Accedi a Cartoline</h1><p>Claude (${esc(o.redirectHost)}) chiede di leggere e modificare i tuoi viaggi.</p><p>Continua solo se hai appena aggiunto Cartoline in Claude da questo dispositivo.</p>` +
       (o.error ? `<p class="err">${esc(o.error)}</p>` : "") +
       `<form method="post" action="/oauth/authorize"><input type="hidden" name="request_id" value="${esc(o.requestId)}">` +
       `<label for="u">Nome utente</label><input id="u" name="username" autocomplete="username" autocapitalize="none" required maxlength="64">` +
@@ -39,5 +39,5 @@ export function renderLoginPage(o: { requestId: string; redirectHost: string; er
 }
 
 export function renderErrorPage(message: string): string {
-  return shell(`<h1>Viaggi</h1><p class="err">${esc(message)}</p>`);
+  return shell(`<h1>Cartoline</h1><p class="err">${esc(message)}</p>`);
 }

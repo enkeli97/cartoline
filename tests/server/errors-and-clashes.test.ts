@@ -14,7 +14,7 @@ import type { Stop, TripPlan } from "../../src/shared/trip.js";
 const files: string[] = [];
 const open: Db[] = [];
 function fresh(): Db {
-  const p = join(tmpdir(), `viaggi-${randomUUID()}.db`);
+  const p = join(tmpdir(), `cartoline-${randomUUID()}.db`);
   files.push(p);
   const db = openDb(p);
   open.push(db);

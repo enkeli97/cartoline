@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Mac-side deploy of Viaggi to home-server. Builds and tests here, ships a release
+# Mac-side deploy of Cartoline to home-server. Builds and tests here, ships a release
 # directory with rsync, installs production dependencies and verifies the runtime on
-# the server, backs up the DB, switches /opt/viaggi/current and restarts viaggi.
+# the server, backs up the DB, switches /opt/cartoline/current and restarts cartoline.
 # No git pull, no build, no drizzle-kit on the server: migrations run at startup.
 # Dry run by default; --apply executes. Antonio types his sudo password in the ssh -t step.
 set -euo pipefail
 
 REMOTE=antonio@home-server
-BASE=/opt/viaggi
-BACKUPS=/media/hdd-data/viaggi/backups
+BASE=/opt/cartoline
+BACKUPS=/media/hdd-data/cartoline/backups
 KEEP=3
 
 usage() {
@@ -19,19 +19,19 @@ Uso: deploy/deploy.sh [--apply] [--force] [--url https://home-server.<tailnet>.t
 Dal Mac, con l'albero git pulito:
   1. npm test, npm run typecheck, rm -rf dist, npm run build:all;
   2. prepara la release (dist/, drizzle/, legacy/, package.json, package-lock.json,
-     deploy/verify-runtime.sh, deploy/viaggi-admin.sh) e la copia con rsync in
-     /opt/viaggi/releases/<sha>;
+     deploy/verify-runtime.sh, deploy/cartoline-admin.sh) e la copia con rsync in
+     /opt/cartoline/releases/<sha>;
   3. sul server: npm ci --omit=dev --ignore-scripts, npm rebuild better-sqlite3
      e deploy/verify-runtime.sh;
   4. ssh -t (chiede la password di sudo): backup del database (tiene gli ultimi
-     10 pre-deploy), current -> nuova release, sudo systemctl restart viaggi;
+     10 pre-deploy), current -> nuova release, sudo systemctl restart cartoline;
   5. controlla https://<host>:8443/health, poi sull'indirizzo pubblico che / e
      /api/trips diano 404 e /.well-known/oauth-authorization-server dia 200;
      tiene le ultime 3 release.
 Si rifiuta di sovrascrivere la release attiva (stesso commit) senza --force.
---rollback riporta current alla release precedente, riavvia viaggi e mostra il
+--rollback riporta current alla release precedente, riavvia cartoline e mostra il
 backup del database fatto prima del deploy che viene annullato.
---url (oppure VIAGGI_PUBLIC_URL) serve con --apply per il controllo finale.
+--url (oppure CARTOLINE_PUBLIC_URL) serve con --apply per il controllo finale.
 Senza --apply mostra soltanto i comandi ([dry-run]).
 EOF
 }
@@ -39,7 +39,7 @@ EOF
 APPLY=0
 FORCE=0
 ROLLBACK=0
-URL=${VIAGGI_PUBLIC_URL:-}
+URL=${CARTOLINE_PUBLIC_URL:-}
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --apply) APPLY=1 ;;
@@ -78,7 +78,7 @@ fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 if [[ -z "$URL" ]]; then
-  guard "manca --url (VIAGGI_PUBLIC_URL)"
+  guard "manca --url (CARTOLINE_PUBLIC_URL)"
   URL='https://home-server.<tailnet>.ts.net'
 elif [[ ! "$URL" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]; then
   echo "Errore: --url deve essere https://<host>.<tailnet>.ts.net, senza percorso né / finale." >&2
@@ -108,7 +108,7 @@ health() {
     fi
     sleep 2
   done
-  echo "Errore: il servizio non risponde né su $HEALTH né sul server. Log: ssh $REMOTE journalctl -u viaggi -n 50" >&2
+  echo "Errore: il servizio non risponde né su $HEALTH né sul server. Log: ssh $REMOTE journalctl -u cartoline -n 50" >&2
   echo "Per tornare indietro: deploy/deploy.sh --rollback --apply" >&2
   exit 1
 }
@@ -141,7 +141,7 @@ public_surface() {
 
 if [[ "$ROLLBACK" -eq 1 ]]; then
   echo "Rollback: current torna alla release in $BASE/previous (le migrazioni sono additive, il DB resta com'è)."
-  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart viaggi; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\" 2>/dev/null || true"
+  run ssh -t "$REMOTE" "set -e; prev=\$(readlink $BASE/previous); cur=\$(readlink $BASE/current); test -d \"\$prev\"; ln -sfn \"\$prev\" $BASE/current; ln -sfn \"\$cur\" $BASE/previous; echo \"current -> \$prev\"; sudo systemctl restart cartoline; echo \"Backup fatto prima del deploy di \$(basename \"\$cur\"):\"; find $BACKUPS -maxdepth 1 -name \"pre-deploy-*-\$(basename \"\$cur\").db\" 2>/dev/null || true"
   health
   exit 0
 fi
@@ -177,17 +177,17 @@ fi
 run mkdir -p "$STAGE/release/dist" "$STAGE/release/deploy"
 run cp -R dist/web dist/node "$STAGE/release/dist/"
 run cp -R drizzle legacy package.json package-lock.json "$STAGE/release/"
-run cp deploy/verify-runtime.sh deploy/viaggi-admin.sh "$STAGE/release/deploy/"
+run cp deploy/verify-runtime.sh deploy/cartoline-admin.sh "$STAGE/release/deploy/"
 
 run rsync -a --delete --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
 # Install scripts are off for every package; only better-sqlite3 is rebuilt (prebuilt binary).
-# go-w on the server: the release must not be writable by anyone but antonio (viaggi only
+# go-w on the server: the release must not be writable by anyone but antonio (cartoline only
 # reads it). Done there because the Mac's openrsync ignores rsync's --chmod.
-run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh; cmp -s deploy/viaggi-admin.sh /usr/local/sbin/viaggi-admin || echo 'Attenzione: /usr/local/sbin/viaggi-admin è diverso da quello della release: rilancia deploy/setup-server.sh --apply'"
+run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh; cmp -s deploy/cartoline-admin.sh /usr/local/sbin/cartoline-admin || echo 'Attenzione: /usr/local/sbin/cartoline-admin è diverso da quello della release: rilancia deploy/setup-server.sh --apply'"
 
 # Backup (old code, old schema) before current moves, then switch and restart.
-# viaggi-admin is the root-owned copy installed by setup-server.sh, never the release's own.
-run ssh -t "$REMOTE" "set -e; sudo /usr/local/sbin/viaggi-admin db-backup --pre-deploy $SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart viaggi"
+# cartoline-admin is the root-owned copy installed by setup-server.sh, never the release's own.
+run ssh -t "$REMOTE" "set -e; sudo /usr/local/sbin/cartoline-admin db-backup --pre-deploy $SHA; prev=\$(readlink $BASE/current || true); ln -sfn $REL $BASE/current; if [ -n \"\$prev\" ] && [ \"\$prev\" != $REL ]; then ln -sfn \"\$prev\" $BASE/previous; fi; touch $REL; sudo systemctl restart cartoline"
 
 health
 public_surface

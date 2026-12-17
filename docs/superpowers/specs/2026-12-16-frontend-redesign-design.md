@@ -1,10 +1,10 @@
-# Viaggi — frontend redesign (desktop and phone)
+# Cartoline — frontend redesign (desktop and phone)
 
 Date: 2026-12-16. Owner: Antonio. Status: approved by Antonio (design and mockup), to be planned.
 
 ## Intent
 
-Antonio and Francesca use Viaggi on the phone while travelling and on a computer while preparing a trip. Today the web app is the phone layout stretched: on a computer everything sits in a ~660 px column in the middle of the screen, navigation appears twice (top links and a row of pills), the map and the stops are stacked so you never see both, and the guide shows two cards per row in a small space. Almost all styling lives in one 1330-line file (`src/web/styles/base.css`) written for the phone, which is why widening it does not work.
+Antonio and Francesca use Cartoline on the phone while travelling and on a computer while preparing a trip. Today the web app is the phone layout stretched: on a computer everything sits in a ~660 px column in the middle of the screen, navigation appears twice (top links and a row of pills), the map and the stops are stacked so you never see both, and the guide shows two cards per row in a small space. Almost all styling lives in one 1330-line file (`src/web/styles/base.css`) written for the phone, which is why widening it does not work.
 
 The goal is a frontend that is structured properly and works and looks good on both a computer and a phone, each with its own layout rather than one stretched from the other.
 

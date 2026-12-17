@@ -14,7 +14,7 @@ import { setPassword } from "../../../src/server/oauth/password.js";
 import { registerOAuthRoutes } from "../../../src/server/oauth/routes.js";
 import { upsertUser } from "../../../src/server/users.js";
 
-const PUB = "https://viaggi.example.ts.net";
+const PUB = "https://cartoline.example.ts.net";
 const RES = `${PUB}/mcp`;
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 const REDIRECT2 = "https://claude.com/api/mcp/auth_callback";
@@ -31,7 +31,7 @@ let t: number;
 let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-flow-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-flow-"));
   db = openDb(join(dir, "t.db"));
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "a@x" });
   upsertUser(db, { id: "francesca", name: "Francesca", tailscaleLogin: "f@x" });
@@ -130,7 +130,7 @@ describe("full flow", () => {
     expect(tr.status).toBe(200);
     expect(tr.headers.get("cache-control")).toBe("no-store");
     const tok = (await tr.json()) as Record<string, unknown>;
-    expect(tok).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "viaggi" });
+    expect(tok).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "cartoline" });
     const rr = await token({ grant_type: "refresh_token", client_id: clientId, refresh_token: tok.refresh_token as string });
     expect(rr.status).toBe(200);
     const next = (await rr.json()) as Record<string, string>;
@@ -509,7 +509,7 @@ describe("login page", () => {
     const clientId = await newClient();
     const r = await app.request(authQuery(clientId));
     const html = await r.text();
-    expect(html).toContain("Accedi a Viaggi");
+    expect(html).toContain("Accedi a Cartoline");
     expect(html).toContain("Claude (claude.ai) chiede di leggere e modificare i tuoi viaggi.");
     expect(html).toContain("Nome utente");
     expect(html).toContain("Password");
@@ -517,7 +517,7 @@ describe("login page", () => {
     expect(r.headers.get("content-security-policy")).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com; frame-ancestors 'none'",
     );
-    expect(html).toContain("Continua solo se hai appena aggiunto Viaggi in Claude da questo dispositivo.");
+    expect(html).toContain("Continua solo se hai appena aggiunto Cartoline in Claude da questo dispositivo.");
     expect(r.headers.get("referrer-policy")).toBe("same-origin");
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("x-frame-options")).toBe("DENY");

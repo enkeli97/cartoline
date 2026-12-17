@@ -173,7 +173,7 @@ export function registerAuthorizeRoutes(
             redirectUri: req.redirectUri,
             codeChallenge: req.codeChallenge,
             resource: req.resource,
-            scope: "viaggi",
+            scope: "cartoline",
           },
           now(),
         );

@@ -1,6 +1,6 @@
-# Viaggi
+# Cartoline
 
-Private travel guide web app: trips (starting with Dublin) stored in SQLite, shared plan revisions with undo, separate checks and notes. Spec: [docs/superpowers/specs/2026-12-16-viaggi-app-design.md](docs/superpowers/specs/2026-12-16-viaggi-app-design.md).
+Private travel guide web app: trips (starting with Dublin) stored in SQLite, shared plan revisions with undo, separate checks and notes. Spec: [docs/superpowers/specs/2026-12-16-cartoline-app-design.md](docs/superpowers/specs/2026-12-16-cartoline-app-design.md).
 
 ## Stack
 
@@ -13,7 +13,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - `npm run build:all` builds the web app (vite, into `dist/web`) and the server (tsc, into `dist/node`).
 - `npm start` runs the compiled server; it needs `npm run build:all` first.
 - `npm run db:backup -- --db <path> --out <file>` writes an online backup of the database (never overwrites).
-- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `sudo viaggi-admin` on the server (root-owned copy installed by `setup-server.sh`); `deploy.sh` (and `--rollback`) from the Mac.
+- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `sudo cartoline-admin` on the server (root-owned copy installed by `setup-server.sh`); `deploy.sh` (and `--rollback`) from the Mac.
 
 ## Rules
 
@@ -26,7 +26,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 
 ## Work on GitHub
 
-Repo `enkeli97/Webapp-viaggi` (private). Every `gh` call uses the personal account: `GH_TOKEN=$(gh auth token -u enkeli97)`. The work account is never used here.
+Repo `enkeli97/cartoline` (private). Every `gh` call uses the personal account: `GH_TOKEN=$(gh auth token -u enkeli97)`. The work account is never used here.
 
 - **Milestones.** One per plan (`Plan N · …`). The description, in Italian, has three parts: **Obiettivo** (what Antonio and Francesca can do at the end), **Ambito** (what is in and out), **Gate** (measurable close conditions).
 - **Issues.** One per plan task, plus one per deferred item that is worth tracking. The title is in Italian after an English conventional-commit prefix (`feat(web): vista giorno con mappa fissa`, `fix(mcp): …`, `chore(deploy): …`), as in the CRM repo. The body is in Italian, with these sections: `## Contesto` (today's state, with files), `## Obiettivo`, `## Cosa fare` (numbered, by area), `## Criteri di accettazione` (checklist), `## Fuori ambito` (with links to the issues that cover it), `## Riferimenti` (plan and task, spec section, commits, PR). A finished issue also gets `## Esito`. Labels: `web`, `mcp`, `server`, `deploy`, `security`, `tech-debt`.

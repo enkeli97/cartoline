@@ -13,7 +13,7 @@ const files: string[] = [];
 const open: Db[] = [];
 
 function fresh(): Db {
-  const p = join(tmpdir(), `viaggi-${randomUUID()}.db`);
+  const p = join(tmpdir(), `cartoline-${randomUUID()}.db`);
   files.push(p);
   const db = openDb(p);
   open.push(db);
@@ -54,14 +54,14 @@ describe("http auth", () => {
   });
 
   it("dev user works outside production", async () => {
-    const app = createWebApp(fresh(), { env: { VIAGGI_DEV_USER: "antonio" } });
+    const app = createWebApp(fresh(), { env: { CARTOLINE_DEV_USER: "antonio" } });
     const res = await app.request("/api/me");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id: "antonio", name: "Antonio" });
   });
 
   it("dev user refused with x-forwarded-for", async () => {
-    const app = createWebApp(fresh(), { env: { VIAGGI_DEV_USER: "antonio" } });
+    const app = createWebApp(fresh(), { env: { CARTOLINE_DEV_USER: "antonio" } });
     expect((await app.request("/api/me", { headers: { "X-Forwarded-For": "1.2.3.4" } })).status).toBe(401);
   });
 
@@ -73,7 +73,7 @@ describe("http auth", () => {
   });
 
   it("dev user ignored in production", async () => {
-    const app = createWebApp(fresh(), { env: { NODE_ENV: "production", VIAGGI_DEV_USER: "antonio" } });
+    const app = createWebApp(fresh(), { env: { NODE_ENV: "production", CARTOLINE_DEV_USER: "antonio" } });
     const res = await app.request("/api/me");
     expect(res.status).toBe(401);
   });

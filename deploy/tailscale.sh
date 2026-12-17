@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes Viaggi with Tailscale on home-server:
+# Publishes Cartoline with Tailscale on home-server:
 #   :8443 (tailnet only, serve)  -> 127.0.0.1:3000 web app
 #   :443  (public, funnel)       -> 127.0.0.1:3001 MCP + OAuth
 # The web app is never published with funnel. Other serve/funnel ports are left alone.
@@ -58,19 +58,19 @@ check_serve() {
   sudo tailscale serve status --json | node "$SCRIPT_DIR/tailscale-check.mjs" "$1"
 }
 
-# 127.0.0.1:3000/3001 must be free or held while viaggi is active.
+# 127.0.0.1:3000/3001 must be free or held while cartoline is active.
 check_local_ports() {
   local listeners lines
   listeners=$(ss -ltnH)
   for port in 3000 3001; do
     lines=$(printf '%s\n' "$listeners" | awk -v p=":$port" '$4 ~ p"$"')
-    if [[ -n "$lines" && "$(systemctl is-active viaggi || true)" != active ]]; then
-      echo "Errore: la porta $port è occupata ma viaggi non è attivo:" >&2
+    if [[ -n "$lines" && "$(systemctl is-active cartoline || true)" != active ]]; then
+      echo "Errore: la porta $port è occupata ma cartoline non è attivo:" >&2
       printf '%s\n' "$lines" >&2
       exit 1
     fi
   done
-  echo "ok: 3000/3001 liberi o di viaggi"
+  echo "ok: 3000/3001 liberi o di cartoline"
 }
 
 case "$ACTION" in

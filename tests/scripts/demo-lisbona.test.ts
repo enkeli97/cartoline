@@ -9,7 +9,7 @@ import { upsertUser } from "../../src/server/users.js";
 import { demoDbPath, lisbonPlan, runDemoLisbona } from "../../scripts/demo-lisbona.js";
 
 let dir: string;
-beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "viaggi-lisbona-"))));
+beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "cartoline-lisbona-"))));
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("Lisbon demo trip", () => {
@@ -51,8 +51,8 @@ describe("Lisbon demo trip", () => {
 
   it("needs an explicit --db and never runs in production", () => {
     expect(demoDbPath({ db: "/tmp/x.db" }, {})).toBe("/tmp/x.db");
-    // VIAGGI_DB is deliberately ignored: the fixture must never land in the real DB by accident.
-    expect(() => demoDbPath({}, { VIAGGI_DB: "/srv/viaggi.db" })).toThrow(/--db/);
+    // CARTOLINE_DB is deliberately ignored: the fixture must never land in the real DB by accident.
+    expect(() => demoDbPath({}, { CARTOLINE_DB: "/srv/cartoline.db" })).toThrow(/--db/);
     expect(() => demoDbPath({ db: "/tmp/x.db" }, { NODE_ENV: "production" })).toThrow(/produzione/);
   });
 });

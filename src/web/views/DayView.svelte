@@ -97,7 +97,7 @@
   // Stop under the pointer or with focus inside: its marker is highlighted.
   let hoverId = $state(null as string | null);
 
-  const setAside = getContext<((s: Snippet | null) => void) | undefined>("viaggi:aside");
+  const setAside = getContext<((s: Snippet | null) => void) | undefined>("cartoline:aside");
   $effect(() => {
     if (!setAside || !desktop.current) return;
     setAside(asideMap);

@@ -18,7 +18,7 @@ const exit = ((code: number) => {
 }) as (code: number) => never;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-setpw-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-setpw-"));
   dbPath = join(dir, "t.db");
   const db = openDb(dbPath);
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "a@x" });

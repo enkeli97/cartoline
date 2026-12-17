@@ -19,9 +19,9 @@ function cli(): void {
   const { values } = parseArgs({
     options: { user: { type: "string" }, login: { type: "string" }, db: { type: "string" } },
   });
-  const dbPath = values.db ?? process.env.VIAGGI_DB;
+  const dbPath = values.db ?? process.env.CARTOLINE_DB;
   if (!dbPath || !values.user || !values.login) {
-    console.error("Uso: npm run user:set-login -- --user <id> --login <login> [--db <percorso>] (oppure VIAGGI_DB)");
+    console.error("Uso: npm run user:set-login -- --user <id> --login <login> [--db <percorso>] (oppure CARTOLINE_DB)");
     process.exit(1);
   }
   try {

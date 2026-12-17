@@ -1,4 +1,6 @@
-# Viaggi — private travel guide & diary: design
+# Cartoline — private travel guide & diary: design
+
+> **Renamed (#71).** The app is now called Cartoline. Read `VIAGGI_*` as `CARTOLINE_*`, the `viaggi` user, unit, nftables table and Tailscale tag as `cartoline`, and `/opt/viaggi`, `/etc/viaggi`, `/media/hdd-data/viaggi`, `viaggi.db`, `viaggi-admin` with `cartoline` in place of `viaggi`. The rest of this document is kept as written.
 
 Date: 2026-12-16 · Status: approved by Antonio (2026-12-16). No trip scheduled, so the delivery order in section 12 stands.
 
@@ -175,10 +177,10 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 
 ## 11. Repository and VS Code workspace
 
-Single repository `appViaggi` (git, `main` branch), private remote on GitHub.
+Single repository `cartoline` (git, `main` branch), private remote on GitHub.
 
 ```
-appViaggi/
+cartoline/
   CLAUDE.md               project rules for Claude Code (stack, commands, conventions, never expose :3000 publicly)
   .mcp.json               local dev MCP server (http://localhost:3001/mcp) so Claude Code can call the tools while building
   .claude/settings.json   allowed commands (npm test, npm run typecheck, git status/diff)
@@ -188,8 +190,8 @@ appViaggi/
   src/server/             db (Drizzle schema, migrations), api, mcp, oauth, revisions
   src/web/                Svelte PWA
   scripts/                import-dublino/, user-set-password.ts, user-set-login.ts, oauth-revoke.ts, db-backup.ts
-  deploy/                 viaggi.service, env.example, preflight.sh, install-node.sh, setup-server.sh,
-                          tailscale.sh, deploy.sh, verify-runtime.sh, viaggi-admin.sh, tailscale-acl.example.hujson
+  deploy/                 cartoline.service, env.example, preflight.sh, install-node.sh, setup-server.sh,
+                          tailscale.sh, deploy.sh, verify-runtime.sh, cartoline-admin.sh, tailscale-acl.example.hujson
   tests/
 ```
 

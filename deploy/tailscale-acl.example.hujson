@@ -17,33 +17,33 @@
 // 5. DNS: se nella console (DNS > Nameservers) la tailnet usa Pi-hole su home-server,
 //    togliendo la regola "tutti verso tutto" Francesca perde il DNS e quindi internet
 //    quando è collegata. Controlla le impostazioni DNS prima di salvare. Se Pi-hole è
-//    il DNS della tailnet, aggiungi "tag:viaggi:53" alla destinazione della regola di
+//    il DNS della tailnet, aggiungi "tag:cartoline:53" alla destinazione della regola di
 //    Francesca (solo la porta DNS, nient'altro del server); altrimenti non serve.
 // 6. Usa "Preview rules" con Francesca come sorgente e salva solo se i "tests"
 //    qui sotto passano (la console li esegue a ogni salvataggio).
 // Sostituisci gli indirizzi email con i login reali.
 {
   "tagOwners": {
-    "tag:viaggi": ["antonio@example.com"],
+    "tag:cartoline": ["antonio@example.com"],
   },
 
   "acls": [
     // Antonio: accesso completo come oggi.
     {"action": "accept", "src": ["antonio@example.com"], "dst": ["*:*"]},
-    // Francesca: solo la web app di Viaggi (tailscale serve su 8443).
-    {"action": "accept", "src": ["francesca@example.com"], "dst": ["tag:viaggi:8443"]},
+    // Francesca: solo la web app di Cartoline (tailscale serve su 8443).
+    {"action": "accept", "src": ["francesca@example.com"], "dst": ["tag:cartoline:8443"]},
   ],
 
   "nodeAttrs": [
     // Funnel solo per home-server; deploy/tailscale.sh pubblica soltanto la 443.
-    {"target": ["tag:viaggi"], "attr": ["funnel"]},
+    {"target": ["tag:cartoline"], "attr": ["funnel"]},
   ],
 
   "tests": [
     {
       "src": "francesca@example.com",
-      "accept": ["tag:viaggi:8443"],
-      "deny": ["tag:viaggi:22", "tag:viaggi:445", "tag:viaggi:32400", "tag:viaggi:3000", "tag:viaggi:3001"],
+      "accept": ["tag:cartoline:8443"],
+      "deny": ["tag:cartoline:22", "tag:cartoline:445", "tag:cartoline:32400", "tag:cartoline:3000", "tag:cartoline:3001"],
     },
   ],
 }

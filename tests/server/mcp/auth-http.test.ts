@@ -14,7 +14,7 @@ import { runImport } from "../../../scripts/import-dublino/main.js";
 const PUB = "https://home-server.tail1234.ts.net";
 const RES = `${PUB}/mcp`;
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
-const CHALLENGE_HEADER = `Bearer resource_metadata="${PUB}/.well-known/oauth-protected-resource/mcp", scope="viaggi"`;
+const CHALLENGE_HEADER = `Bearer resource_metadata="${PUB}/.well-known/oauth-protected-resource/mcp", scope="cartoline"`;
 const INVALID_HEADER = `${CHALLENGE_HEADER}, error="invalid_token"`;
 const HEADERS = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
 const CFG: Config = {
@@ -35,7 +35,7 @@ let clientId: string;
 let grantSeq = 0;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-mcp-auth-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-mcp-auth-"));
   const dbPath = join(dir, "t.db");
   runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
   db = openDb(dbPath);
@@ -52,7 +52,7 @@ afterEach(() => {
 
 const app = () => createMcpApp(db, { config: CFG, now: () => new Date(t) });
 const token = (userId = "francesca", resource = RES) =>
-  createGrant(db, { clientId, userId, resource, scope: "viaggi", id: `g${++grantSeq}` }, new Date(t)).accessToken;
+  createGrant(db, { clientId, userId, resource, scope: "cartoline", id: `g${++grantSeq}` }, new Date(t)).accessToken;
 
 let nextId = 1;
 const rpcBody = (method: string, params: unknown = {}) => JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params });
@@ -286,10 +286,10 @@ describe("oauth routes on the public listener", () => {
 
 describe("web listener (3000)", () => {
   it("/oauth/* and /.well-known/* are 404 on the web app", async () => {
-    const staticDir = mkdtempSync(join(tmpdir(), "viaggi-web-"));
+    const staticDir = mkdtempSync(join(tmpdir(), "cartoline-web-"));
     try {
       const { writeFileSync } = await import("node:fs");
-      writeFileSync(join(staticDir, "index.html"), "<!doctype html><title>Viaggi</title>");
+      writeFileSync(join(staticDir, "index.html"), "<!doctype html><title>Cartoline</title>");
       const web = createWebApp(db, { staticDir, env: { NODE_ENV: "production" } });
       for (const path of [
         "/oauth/authorize",
