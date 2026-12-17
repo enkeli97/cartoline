@@ -18,7 +18,7 @@ export function runRevoke(opts: { dbPath: string; user: string; client?: string 
   }
 }
 
-const USAGE = "Uso: npm run oauth:revoke -- --user <id> [--client <id>] [--db <percorso>] (oppure VIAGGI_DB)";
+const USAGE = "Uso: npm run oauth:revoke -- --user <id> [--client <id>] [--db <percorso>] (oppure CARTOLINE_DB)";
 
 /** CLI entry; `argv` and `exit` are injectable for tests. */
 export function cli(argv: string[] = process.argv.slice(2), exit: (code: number) => never = process.exit): void {
@@ -29,7 +29,7 @@ export function cli(argv: string[] = process.argv.slice(2), exit: (code: number)
     console.error(USAGE);
     return exit(1);
   }
-  const dbPath = values.db ?? process.env.VIAGGI_DB;
+  const dbPath = values.db ?? process.env.CARTOLINE_DB;
   if (!dbPath || !values.user) {
     console.error(USAGE);
     return exit(1);

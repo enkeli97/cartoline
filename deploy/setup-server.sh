@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# One-time (idempotent) setup of home-server for Viaggi: service user, directories,
+# One-time (idempotent) setup of home-server for Cartoline: service user, directories,
 # env file, systemd unit. Dry run by default; --apply shows the plan, asks, then
-# re-runs itself through sudo. Writes only under /opt/viaggi, /etc/viaggi,
-# /etc/systemd/system/viaggi.service, /usr/local/sbin/viaggi-admin and
-# /media/hdd-data/viaggi, and adds viaggi to group hdd-data. Does not start the service.
+# re-runs itself through sudo. Writes only under /opt/cartoline, /etc/cartoline,
+# /etc/systemd/system/cartoline.service, /usr/local/sbin/cartoline-admin and
+# /media/hdd-data/cartoline, and adds cartoline to group hdd-data. Does not start the service.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OWNER=antonio
-DATA_DIR=/media/hdd-data/viaggi
+DATA_DIR=/media/hdd-data/cartoline
 DATA_GROUP=hdd-data
-ADMIN_BIN=/usr/local/sbin/viaggi-admin
-ENV_FILE=/etc/viaggi/env
-UNIT_FILE=/etc/systemd/system/viaggi.service
+ADMIN_BIN=/usr/local/sbin/cartoline-admin
+ENV_FILE=/etc/cartoline/env
+UNIT_FILE=/etc/systemd/system/cartoline.service
 URL_PLACEHOLDER='https://home-server.<tailnet>.ts.net'
 
 usage() {
@@ -20,18 +20,18 @@ usage() {
 Uso: deploy/setup-server.sh [--apply] --public-url https://home-server.<tailnet>.ts.net
 
 Prepara home-server (si può rieseguire senza danni):
-  - utente di sistema viaggi (senza shell né home);
-  - utente viaggi nel gruppo hdd-data (accesso all'HDD);
-  - /media/hdd-data/viaggi e backups/: su ext4/xfs/btrfs di viaggi con permessi 700;
+  - utente di sistema cartoline (senza shell né home);
+  - utente cartoline nel gruppo hdd-data (accesso all'HDD);
+  - /media/hdd-data/cartoline e backups/: su ext4/xfs/btrfs di cartoline con permessi 700;
     su exFAT i permessi li decidono le opzioni di montaggio (gruppo hdd-data);
-  - /opt/viaggi e /opt/viaggi/releases (antonio, 755);
-  - /etc/viaggi/env da deploy/env.example (root:viaggi, 640), solo se manca;
-  - /usr/local/sbin/viaggi-admin (root, 755): la copia che root esegue;
-  - /etc/systemd/system/viaggi.service, daemon-reload, enable (non lo avvia).
+  - /opt/cartoline e /opt/cartoline/releases (antonio, 755);
+  - /etc/cartoline/env da deploy/env.example (root:cartoline, 640), solo se manca;
+  - /usr/local/sbin/cartoline-admin (root, 755): la copia che root esegue;
+  - /etc/systemd/system/cartoline.service, daemon-reload, enable (non lo avvia).
 Senza --apply mostra soltanto i comandi ([dry-run]).
 Con --apply mostra il piano, chiede conferma e si riavvia con sudo.
 Copia prima la cartella deploy/ sul server, per esempio:
-  rsync -a deploy/ antonio@home-server:viaggi-deploy/
+  rsync -a deploy/ antonio@home-server:cartoline-deploy/
 EOF
 }
 
@@ -99,45 +99,45 @@ case "$fstype" in
   *) POSIX=1; guard "/media/hdd-data è '${fstype:-?}': servono ext4, xfs, btrfs o exfat" ;;
 esac
 getent group "$DATA_GROUP" >/dev/null 2>&1 || guard "manca il gruppo $DATA_GROUP (opzioni di montaggio di /media/hdd-data)"
-for f in viaggi.service env.example viaggi-admin.sh; do
+for f in cartoline.service env.example cartoline-admin.sh; do
   [[ -f "$SCRIPT_DIR/$f" ]] || { echo "Errore: manca $SCRIPT_DIR/$f" >&2; exit 1; }
 done
 
 plan() {
-  if id viaggi >/dev/null 2>&1; then
-    echo "ok: utente viaggi già presente"
+  if id cartoline >/dev/null 2>&1; then
+    echo "ok: utente cartoline già presente"
   else
-    run useradd --system --user-group --no-create-home --shell /usr/sbin/nologin viaggi
+    run useradd --system --user-group --no-create-home --shell /usr/sbin/nologin cartoline
   fi
-  run usermod -aG "$DATA_GROUP" viaggi
+  run usermod -aG "$DATA_GROUP" cartoline
   if [[ "$POSIX" -eq 1 ]]; then
-    run install -d -o viaggi -g viaggi -m 700 "$DATA_DIR" "$DATA_DIR/backups"
+    run install -d -o cartoline -g cartoline -m 700 "$DATA_DIR" "$DATA_DIR/backups"
   else
     # exFAT: chown/chmod are not possible; owner and modes come from the mount options.
     run mkdir -p "$DATA_DIR" "$DATA_DIR/backups"
   fi
-  run install -d -o "$OWNER" -g "$OWNER" -m 755 /opt/viaggi /opt/viaggi/releases
-  run install -d -o root -g viaggi -m 750 /etc/viaggi
+  run install -d -o "$OWNER" -g "$OWNER" -m 755 /opt/cartoline /opt/cartoline/releases
+  run install -d -o root -g cartoline -m 750 /etc/cartoline
   if [[ "$(id -u)" -eq 0 && -e "$ENV_FILE" ]]; then
     echo "ok: $ENV_FILE già presente, non modificato"
-    grep -qxF "VIAGGI_PUBLIC_URL=$PUBLIC_URL" "$ENV_FILE" || echo "Attenzione: in $ENV_FILE VIAGGI_PUBLIC_URL è diverso da $PUBLIC_URL"
+    grep -qxF "CARTOLINE_PUBLIC_URL=$PUBLIC_URL" "$ENV_FILE" || echo "Attenzione: in $ENV_FILE CARTOLINE_PUBLIC_URL è diverso da $PUBLIC_URL"
   else
-    echo "(se manca) $ENV_FILE da env.example con VIAGGI_PUBLIC_URL=$PUBLIC_URL"
+    echo "(se manca) $ENV_FILE da env.example con CARTOLINE_PUBLIC_URL=$PUBLIC_URL"
     if [[ "$APPLY" -eq 1 && "$(id -u)" -eq 0 ]]; then
       tmp=$(mktemp)
       trap 'rm -f "$tmp"' EXIT
-      awk -v url="$PUBLIC_URL" '/^VIAGGI_PUBLIC_URL=/ { print "VIAGGI_PUBLIC_URL=" url; next } { print }' "$SCRIPT_DIR/env.example" >"$tmp"
-      run install -o root -g viaggi -m 640 "$tmp" "$ENV_FILE"
+      awk -v url="$PUBLIC_URL" '/^CARTOLINE_PUBLIC_URL=/ { print "CARTOLINE_PUBLIC_URL=" url; next } { print }' "$SCRIPT_DIR/env.example" >"$tmp"
+      run install -o root -g cartoline -m 640 "$tmp" "$ENV_FILE"
     else
-      run install -o root -g viaggi -m 640 "<env.example con l'URL>" "$ENV_FILE"
+      run install -o root -g cartoline -m 640 "<env.example con l'URL>" "$ENV_FILE"
     fi
   fi
-  # Root runs viaggi-admin (also from deploy.sh): a root-owned copy, never the one in a
+  # Root runs cartoline-admin (also from deploy.sh): a root-owned copy, never the one in a
   # release directory, which antonio can write. Re-run this script after changing it.
-  run install -o root -g root -m 755 "$SCRIPT_DIR/viaggi-admin.sh" "$ADMIN_BIN"
-  run install -o root -g root -m 644 "$SCRIPT_DIR/viaggi.service" "$UNIT_FILE"
+  run install -o root -g root -m 755 "$SCRIPT_DIR/cartoline-admin.sh" "$ADMIN_BIN"
+  run install -o root -g root -m 644 "$SCRIPT_DIR/cartoline.service" "$UNIT_FILE"
   run systemctl daemon-reload
-  run systemctl enable viaggi
+  run systemctl enable cartoline
 }
 
 if [[ "$APPLY" -eq 1 && "$(id -u)" -ne 0 ]]; then

@@ -1,44 +1,44 @@
-# Viaggi: web app on 127.0.0.1:3000 (tailnet via tailscale serve :8443) and
+# Cartoline: web app on 127.0.0.1:3000 (tailnet via tailscale serve :8443) and
 # MCP + OAuth on 127.0.0.1:3001 (public via tailscale funnel :443).
-# Installed to /etc/systemd/system/viaggi.service by deploy/setup-server.sh.
+# Installed to /etc/systemd/system/cartoline.service by deploy/setup-server.sh.
 [Unit]
-Description=Viaggi (guida di viaggio, web app + MCP)
+Description=Cartoline (guida di viaggio, web app + MCP)
 Wants=network-online.target
 After=network-online.target tailscaled.service
-RequiresMountsFor=/media/hdd-data/viaggi
+RequiresMountsFor=/media/hdd-data/cartoline
 # Enabled before the first deploy: do nothing until a release is live.
-ConditionPathExists=/opt/viaggi/current/dist/node/src/server/main.js
+ConditionPathExists=/opt/cartoline/current/dist/node/src/server/main.js
 StartLimitIntervalSec=300
 StartLimitBurst=5
 
 [Service]
 Type=simple
-User=viaggi
-Group=viaggi
+User=cartoline
+Group=cartoline
 Environment=NODE_ENV=production
-EnvironmentFile=/etc/viaggi/env
-WorkingDirectory=/opt/viaggi/current
+EnvironmentFile=/etc/cartoline/env
+WorkingDirectory=/opt/cartoline/current
 # NODE_ENV is forced on the command line: EnvironmentFile= could otherwise override it.
 ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node dist/node/src/server/main.js
 Restart=on-failure
 RestartSec=5
-# Files outside the HDD are created readable by viaggi only. On the exFAT HDD the
+# Files outside the HDD are created readable by cartoline only. On the exFAT HDD the
 # mount options decide (gid hdd-data, fmask/dmask 0002): UMask has no effect there.
 UMask=0077
-# Access to /media/hdd-data/viaggi (exFAT, group hdd-data).
+# Access to /media/hdd-data/cartoline (exFAT, group hdd-data).
 SupplementaryGroups=hdd-data
 
 # Sandboxing: the code is read-only, only the data dir is writable,
 # and the process talks only to loopback (tailscaled proxies to it).
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/media/hdd-data/viaggi
+ReadWritePaths=/media/hdd-data/cartoline
 # Only the data dir of the HDD is visible (the rest of /media is hidden), and nothing
 # in it can be executed: exFAT gives every file x bits (fmask 0002). The automount is
-# mounted first (RequiresMountsFor). Check at go-live: systemd-analyze security viaggi.
+# mounted first (RequiresMountsFor). Check at go-live: systemd-analyze security cartoline.
 TemporaryFileSystem=/media:ro
-BindPaths=/media/hdd-data/viaggi
-NoExecPaths=/media/hdd-data/viaggi
+BindPaths=/media/hdd-data/cartoline
+NoExecPaths=/media/hdd-data/cartoline
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

@@ -1,4 +1,4 @@
-# Viaggi
+# Cartoline
 
 Guida e diario di viaggio privato per due persone, Antonio e Francesca. Raccoglie in un posto solo tutti i viaggi, futuri, in corso e passati, con programma giorno per giorno, mappa, guida del luogo e note. Si consulta dal telefono come web app e si modifica anche parlando con Claude dal telefono, tramite un server MCP.
 
@@ -60,9 +60,9 @@ Serve Node.js 24.
 
 ```bash
 npm ci
-npm run import:dublino -- --db ./viaggi.db     # crea il database con Dublino e i due utenti
+npm run import:dublino -- --db ./cartoline.db     # crea il database con Dublino e i due utenti
 npm run build                                  # compila la web app in dist/web
-VIAGGI_DB=./viaggi.db VIAGGI_DEV_USER=antonio VIAGGI_MCP_DEV_USER=antonio npm start
+CARTOLINE_DB=./cartoline.db CARTOLINE_DEV_USER=antonio CARTOLINE_MCP_DEV_USER=antonio npm start
 ```
 
 L'app è su http://127.0.0.1:3000 e il server MCP su http://127.0.0.1:3001/mcp.
@@ -73,17 +73,17 @@ Per lavorare sull'interfaccia con il ricaricamento automatico: `npm run dev:serv
 
 | Variabile | Uso |
 |---|---|
-| `VIAGGI_DB` | percorso del file SQLite (obbligatoria) |
+| `CARTOLINE_DB` | percorso del file SQLite (obbligatoria) |
 | `PORT` | porta della web app, default 3000 |
 | `MCP_PORT` | porta del server MCP, default 3001 |
 | `API_PORT` | porta del server a cui Vite inoltra `/api` in sviluppo, default 3000 |
-| `VIAGGI_DEV_USER` | utente usato dalla web app senza Tailscale, solo fuori produzione |
-| `VIAGGI_MCP_DEV_USER` | utente del server MCP senza login, solo fuori produzione e solo per richieste da 127.0.0.1 |
-| `VIAGGI_PUBLIC_URL` | indirizzo pubblico del server MCP (`https://...`, senza percorso né `/` finale); obbligatoria in produzione, opzionale altrove |
-| `VIAGGI_OAUTH_REDIRECTS` | indirizzi di ritorno OAuth consentiti, separati da virgola; default `https://claude.ai/api/mcp/auth_callback`; in produzione solo https con nome di dominio |
+| `CARTOLINE_DEV_USER` | utente usato dalla web app senza Tailscale, solo fuori produzione |
+| `CARTOLINE_MCP_DEV_USER` | utente del server MCP senza login, solo fuori produzione e solo per richieste da 127.0.0.1 |
+| `CARTOLINE_PUBLIC_URL` | indirizzo pubblico del server MCP (`https://...`, senza percorso né `/` finale); obbligatoria in produzione, opzionale altrove |
+| `CARTOLINE_OAUTH_REDIRECTS` | indirizzi di ritorno OAuth consentiti, separati da virgola; default `https://claude.ai/api/mcp/auth_callback`; in produzione solo https con nome di dominio |
 | `NODE_ENV` | `production` sul server di casa: disattiva entrambi gli utenti di prova. Accetta solo `production`, `development` o `test`: qualsiasi altro valore impedisce l'avvio |
 
-In produzione `VIAGGI_DEV_USER` e `VIAGGI_MCP_DEV_USER` non si impostano mai.
+In produzione `CARTOLINE_DEV_USER` e `CARTOLINE_MCP_DEV_USER` non si impostano mai.
 
 ### Claude Code sul Mac
 

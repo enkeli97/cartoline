@@ -17,7 +17,7 @@ const SCRIPTS = [
   "loopback-guard.sh",
   "deploy.sh",
   "verify-runtime.sh",
-  "viaggi-admin.sh",
+  "cartoline-admin.sh",
 ];
 const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "loopback-guard.sh", "deploy.sh"];
 const STUBS = ["sudo", "systemctl", "tailscale", "useradd", "usermod", "apt-get", "ssh", "rsync", "npm", "curl", "install", "ln", "chown", "chmod", "nft", "rm"];
@@ -86,30 +86,30 @@ describe("tailscale publishing", () => {
 });
 
 describe("systemd unit and env file", () => {
-  const unit = () => read("viaggi.service");
+  const unit = () => read("cartoline.service");
   const directives = () =>
     unit()
       .split("\n")
       .filter((l) => /^\w+=/.test(l))
       .map((l) => l.trim());
 
-  it("unit runs as viaggi with NODE_ENV from env file, UMask 0077, no DEV_USER", () => {
+  it("unit runs as cartoline with NODE_ENV from env file, UMask 0077, no DEV_USER", () => {
     const d = directives();
-    expect(d).toContain("User=viaggi");
-    expect(d).toContain("Group=viaggi");
-    expect(d).toContain("EnvironmentFile=/etc/viaggi/env");
+    expect(d).toContain("User=cartoline");
+    expect(d).toContain("Group=cartoline");
+    expect(d).toContain("EnvironmentFile=/etc/cartoline/env");
     // Pinned in the unit too: an unset NODE_ENV means development in loadConfig.
     expect(d).toContain("Environment=NODE_ENV=production");
     expect(d).toContain("UMask=0077");
-    expect(d).toContain("WorkingDirectory=/opt/viaggi/current");
+    expect(d).toContain("WorkingDirectory=/opt/cartoline/current");
     expect(d).toContain("NoNewPrivileges=yes");
     expect(d).toContain("ProtectSystem=strict");
-    expect(d).toContain("ReadWritePaths=/media/hdd-data/viaggi");
-    expect(d).toContain("RequiresMountsFor=/media/hdd-data/viaggi");
+    expect(d).toContain("ReadWritePaths=/media/hdd-data/cartoline");
+    expect(d).toContain("RequiresMountsFor=/media/hdd-data/cartoline");
     // The HDD is exFAT with gid hdd-data: the group is the only way in (#66).
     expect(d).toContain("SupplementaryGroups=hdd-data");
     expect(d).toContain("Restart=on-failure");
-    expect(d).toContain("ConditionPathExists=/opt/viaggi/current/dist/node/src/server/main.js");
+    expect(d).toContain("ConditionPathExists=/opt/cartoline/current/dist/node/src/server/main.js");
     for (const x of [
       "IPAddressDeny=any",
       "IPAddressAllow=localhost",
@@ -144,11 +144,11 @@ describe("systemd unit and env file", () => {
     const env = read("env.example");
     const vars = env.split("\n").filter((l) => /^[A-Z_]+=/.test(l));
     expect(vars).toContain("NODE_ENV=production");
-    expect(vars).toContain("VIAGGI_DB=/media/hdd-data/viaggi/viaggi.db");
+    expect(vars).toContain("CARTOLINE_DB=/media/hdd-data/cartoline/cartoline.db");
     expect(vars).toContain("PORT=3000");
     expect(vars).toContain("MCP_PORT=3001");
-    expect(vars).toContain("VIAGGI_OAUTH_REDIRECTS=https://claude.ai/api/mcp/auth_callback");
-    expect(vars.some((v) => /^VIAGGI_PUBLIC_URL=https:\/\/home-server\./.test(v))).toBe(true);
+    expect(vars).toContain("CARTOLINE_OAUTH_REDIRECTS=https://claude.ai/api/mcp/auth_callback");
+    expect(vars.some((v) => /^CARTOLINE_PUBLIC_URL=https:\/\/home-server\./.test(v))).toBe(true);
     expect(codeLines(env).join("\n")).not.toMatch(/DEV_USER/);
   });
 });
@@ -158,7 +158,7 @@ describe("scripts", () => {
   let log: string;
 
   beforeAll(() => {
-    stubDir = mkdtempSync(join(tmpdir(), "viaggi-stubs-"));
+    stubDir = mkdtempSync(join(tmpdir(), "cartoline-stubs-"));
     mkdirSync(join(stubDir, "bin"));
     log = join(stubDir, "calls.log");
     for (const name of STUBS) {
@@ -204,26 +204,26 @@ describe("scripts", () => {
     expect(r.stdout).toMatch(/\[dry-run\]/);
   });
 
-  it("viaggi-admin.sh checks its arguments, refuses other hosts and calls nothing there", () => {
-    const none = runStubbed("viaggi-admin.sh", []);
+  it("cartoline-admin.sh checks its arguments, refuses other hosts and calls nothing there", () => {
+    const none = runStubbed("cartoline-admin.sh", []);
     expect(none.status).toBe(2);
     expect(none.stderr).toMatch(/Uso:/);
-    expect(runStubbed("viaggi-admin.sh", ["rm-everything"]).status).toBe(2);
-    expect(runStubbed("viaggi-admin.sh", ["set-password", "--user", "antonio", "--stdin"]).status).toBe(2);
-    expect(runStubbed("viaggi-admin.sh", ["oauth-revoke", "--db", "/tmp/x.db"]).status).toBe(2);
+    expect(runStubbed("cartoline-admin.sh", ["rm-everything"]).status).toBe(2);
+    expect(runStubbed("cartoline-admin.sh", ["set-password", "--user", "antonio", "--stdin"]).status).toBe(2);
+    expect(runStubbed("cartoline-admin.sh", ["oauth-revoke", "--db", "/tmp/x.db"]).status).toBe(2);
     // This test never runs on home-server, so a valid command must stop at the host guard.
-    const off = runStubbed("viaggi-admin.sh", ["db-backup"]);
+    const off = runStubbed("cartoline-admin.sh", ["db-backup"]);
     expect(off.status).toBe(1);
     expect(off.stderr).toMatch(/home-server/);
     for (const r of [none, off]) expect(r.calls).toBe("");
   });
 
-  it("pre-deploy rotation runs as viaggi, never passes odd names to rm and keeps the newest 10", () => {
-    const fn = /^rotate_pre_deploy\(\) \{[\s\S]*?^\}$/m.exec(read("viaggi-admin.sh"))?.[0];
+  it("pre-deploy rotation runs as cartoline, never passes odd names to rm and keeps the newest 10", () => {
+    const fn = /^rotate_pre_deploy\(\) \{[\s\S]*?^\}$/m.exec(read("cartoline-admin.sh"))?.[0];
     expect(fn).toBeDefined();
-    expect(fn).not.toMatch(/^\s*rm\b/m); // every rm goes through sudo -u viaggi
+    expect(fn).not.toMatch(/^\s*rm\b/m); // every rm goes through sudo -u cartoline
 
-    const root = mkdtempSync(join(tmpdir(), "viaggi-rot-"));
+    const root = mkdtempSync(join(tmpdir(), "cartoline-rot-"));
     try {
       const dir = join(root, "backups");
       const bin = join(root, "bin");
@@ -260,8 +260,8 @@ describe("scripts", () => {
       expect(left.sort()).toEqual([...valid.slice(2), ...odd].sort());
       const rmArgs = readFileSync(rmLog, "utf8").split("\0").filter(Boolean);
       expect(rmArgs).toEqual(["-f", "--", join(dir, valid[1]!), "-f", "--", join(dir, valid[0]!)]);
-      // find and rm both ran through sudo -u viaggi.
-      expect(readFileSync(sudoLog, "utf8").trim().split("\n")).toEqual(["viaggi", "viaggi", "viaggi"]);
+      // find and rm both ran through sudo -u cartoline.
+      expect(readFileSync(sudoLog, "utf8").trim().split("\n")).toEqual(["cartoline", "cartoline", "cartoline"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -306,20 +306,20 @@ describe("scripts", () => {
     for (const m of code.matchAll(/^.*tailscale (serve|funnel) status.*$/gm)) expect(m[0]).toMatch(/sudo tailscale/);
   });
 
-  it("loopback-guard.sh touches only table inet viaggi and never flushes the ruleset", () => {
+  it("loopback-guard.sh touches only table inet cartoline and never flushes the ruleset", () => {
     const s = read("loopback-guard.sh");
     expect(s).not.toMatch(/flush\s+ruleset/);
     expect(s).not.toMatch(/\bruleset\b/);
     const tables = [...codeLines(s).join("\n").matchAll(/\btable\s+`?(\w+\s+\w+)/g)].map((m) => m[1]!);
     expect(tables.length).toBeGreaterThan(0);
-    for (const t of tables) expect(t).toBe("inet viaggi");
+    for (const t of tables) expect(t).toBe("inet cartoline");
     expect(s).toContain('oifname "lo" tcp dport { 3000, 3001 } meta skuid != 0 reject');
   });
 
   it("no script references plex|pihole|lighttpd|smb|vsftpd|qbittorrent except preflight's read-only baseline", () => {
     const re = /plex|pihole|lighttpd|smb|vsftpd|qbittorrent/i;
     for (const name of SCRIPTS.filter((s) => s !== "preflight.sh")) expect(read(name)).not.toMatch(re);
-    for (const f of ["viaggi.service", "env.example"]) expect(read(f)).not.toMatch(re);
+    for (const f of ["cartoline.service", "env.example"]) expect(read(f)).not.toMatch(re);
     const lines = read("preflight.sh")
       .split("\n")
       .filter((l) => re.test(l) && !/^\s*#/.test(l));
@@ -331,10 +331,10 @@ describe("scripts", () => {
     expect(read("preflight.sh")).toMatch(/systemctl is-active/);
   });
 
-  it("systemctl only ever changes the viaggi unit", () => {
+  it("systemctl only ever changes the cartoline unit", () => {
     for (const name of SCRIPTS) {
       for (const m of codeLines(read(name)).join("\n").matchAll(/systemctl\s+(stop|start|restart|reload|disable|enable|mask|kill)\b([^\n;&|"]*)/g))
-        expect(`${name}: ${m[0]}`).toMatch(/systemctl \w+ viaggi(\.service)?\s*$/);
+        expect(`${name}: ${m[0]}`).toMatch(/systemctl \w+ cartoline(\.service)?\s*$/);
     }
   });
 
@@ -348,7 +348,7 @@ describe("scripts", () => {
 
   it("deploy.sh ships package.json, drizzle and dist side by side and backs up before switching", () => {
     const s = read("deploy.sh");
-    for (const part of ["package.json", "package-lock.json", "drizzle", "dist", "legacy", "verify-runtime.sh", "viaggi-admin.sh"]) expect(s).toContain(part);
+    for (const part of ["package.json", "package-lock.json", "drizzle", "dist", "legacy", "verify-runtime.sh", "cartoline-admin.sh"]) expect(s).toContain(part);
     expect(s).toContain("npm ci --omit=dev --ignore-scripts");
     expect(s).toContain("npm rebuild better-sqlite3");
     expect(s).toContain("--force");
@@ -356,21 +356,21 @@ describe("scripts", () => {
     expect(codeLines(s).join("\n")).not.toMatch(/drizzle-kit|git pull/);
     // The switch step backs up first, then moves current, then restarts.
     // Root runs the root-owned copy installed by setup-server.sh, never the release's own (#66).
-    expect(codeLines(s).join("\n")).not.toMatch(/sudo bash \$REL\/deploy\/viaggi-admin/);
-    const step = codeLines(s).find((l) => l.includes("sudo /usr/local/sbin/viaggi-admin db-backup"))!;
+    expect(codeLines(s).join("\n")).not.toMatch(/sudo bash \$REL\/deploy\/cartoline-admin/);
+    const step = codeLines(s).find((l) => l.includes("sudo /usr/local/sbin/cartoline-admin db-backup"))!;
     expect(step).toBeDefined();
-    const backup = step.indexOf("viaggi-admin db-backup");
+    const backup = step.indexOf("cartoline-admin db-backup");
     const link = step.indexOf("ln -sfn");
-    const restart = step.indexOf("systemctl restart viaggi");
+    const restart = step.indexOf("systemctl restart cartoline");
     expect(link).toBeGreaterThan(backup);
     expect(restart).toBeGreaterThan(link);
   });
 
-  it("setup-server.sh installs viaggi-admin root-owned and never chowns or chmods on exFAT", () => {
+  it("setup-server.sh installs cartoline-admin root-owned and never chowns or chmods on exFAT", () => {
     const s = read("setup-server.sh");
-    expect(s).toMatch(/run install -o root -g root -m 755 "\$SCRIPT_DIR\/viaggi-admin\.sh" "\$ADMIN_BIN"/);
-    expect(s).toContain("ADMIN_BIN=/usr/local/sbin/viaggi-admin");
-    expect(s).toMatch(/run usermod -aG "\$DATA_GROUP" viaggi/);
+    expect(s).toMatch(/run install -o root -g root -m 755 "\$SCRIPT_DIR\/cartoline-admin\.sh" "\$ADMIN_BIN"/);
+    expect(s).toContain("ADMIN_BIN=/usr/local/sbin/cartoline-admin");
+    expect(s).toMatch(/run usermod -aG "\$DATA_GROUP" cartoline/);
     const exfat = /else\n\s*# exFAT[\s\S]*?\n\s*fi\n/.exec(s)?.[0];
     expect(exfat).toBeDefined();
     expect(exfat).toContain("run mkdir -p");
@@ -378,10 +378,10 @@ describe("scripts", () => {
   });
 
   it("exFAT hardening and checks from the #66 review are in place", () => {
-    const d = read("viaggi.service").split("\n").map((l) => l.trim());
+    const d = read("cartoline.service").split("\n").map((l) => l.trim());
     expect(d).toContain("TemporaryFileSystem=/media:ro");
-    expect(d).toContain("BindPaths=/media/hdd-data/viaggi");
-    expect(d).toContain("NoExecPaths=/media/hdd-data/viaggi");
+    expect(d).toContain("BindPaths=/media/hdd-data/cartoline");
+    expect(d).toContain("NoExecPaths=/media/hdd-data/cartoline");
     const deploy = codeLines(read("deploy.sh")).join("\n");
     // Release modes are fixed on the server (the Mac's openrsync ignores --chmod).
     expect(deploy).toContain("chmod -R go-w,go+rX .");
@@ -400,14 +400,14 @@ describe("scripts", () => {
     const vr = read("verify-runtime.sh");
     expect(vr).toContain('probe=$(mktemp -p "$DATA" .verify-wal-XXXXXX.db)');
     expect(vr).toMatch(/trap 'rm -f -- "\$probe" "\$probe-wal" "\$probe-shm"' EXIT/);
-    // Root runs only the root-owned viaggi-admin.
-    const admin = codeLines(read("viaggi-admin.sh")).join("\n");
+    // Root runs only the root-owned cartoline-admin.
+    const admin = codeLines(read("cartoline-admin.sh")).join("\n");
     expect(admin).toContain('exec sudo "$ADMIN_BIN"');
     expect(admin).not.toMatch(/sudo bash "\$0"/);
   });
 
   it("the file system check ignores the autofs entry of an automounted HDD", () => {
-    const dir = mkdtempSync(join(tmpdir(), "viaggi-findmnt-"));
+    const dir = mkdtempSync(join(tmpdir(), "cartoline-findmnt-"));
     try {
       writeFileSync(join(dir, "findmnt"), "#!/bin/sh\nprintf 'autofs\\nexfat\\n'\n");
       chmodSync(join(dir, "findmnt"), 0o755);

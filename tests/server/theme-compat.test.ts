@@ -12,7 +12,7 @@ import { TripPlan } from "../../src/shared/trip.js";
 let dir: string;
 let db: Db;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-theme-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-theme-"));
   db = openDb(join(dir, "t.db"));
 });
 afterEach(() => {

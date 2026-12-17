@@ -16,7 +16,7 @@ import { projectPath } from "../../src/server/paths.js";
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-idx-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-idx-"));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 

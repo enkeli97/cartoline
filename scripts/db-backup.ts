@@ -22,9 +22,9 @@ export async function cli(
   exit: (code: number) => never = process.exit,
 ): Promise<void> {
   const { values } = parseArgs({ args: argv, options: { db: { type: "string" }, out: { type: "string" } } });
-  const dbPath = values.db ?? process.env.VIAGGI_DB;
+  const dbPath = values.db ?? process.env.CARTOLINE_DB;
   if (!dbPath || !values.out) {
-    console.error("Uso: npm run db:backup -- --out <file> [--db <percorso>] (oppure VIAGGI_DB)");
+    console.error("Uso: npm run db:backup -- --out <file> [--db <percorso>] (oppure CARTOLINE_DB)");
     return exit(1);
   }
   try {

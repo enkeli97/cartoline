@@ -35,12 +35,12 @@
   let lightbox = $state(null as { src: string; caption: string } | null);
   let focusStop = $state(null as string | null);
 
-  setContext("viaggi:motif", () => trip?.theme.motif);
+  setContext("cartoline:motif", () => trip?.theme.motif);
 
   // Desktop third column. A view that has something for it (the day view: map, later the stop
   // panel) hands over a snippet; the shell renders it in <aside> and switches to the 3-column grid.
   let asideContent = $state(null as Snippet | null);
-  setContext("viaggi:aside", (s: Snippet | null) => (asideContent = s));
+  setContext("cartoline:aside", (s: Snippet | null) => (asideContent = s));
 
   let meId = $state("");
   const checkQueue = createCheckQueue();
@@ -86,9 +86,9 @@
     };
   });
   $effect(() => {
-    document.title = trip ? trip.title : "Viaggi";
+    document.title = trip ? trip.title : "Cartoline";
     return () => {
-      document.title = "Viaggi";
+      document.title = "Cartoline";
     };
   });
 

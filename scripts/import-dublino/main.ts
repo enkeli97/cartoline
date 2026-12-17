@@ -31,9 +31,9 @@ function cli(): void {
   const { values } = parseArgs({
     options: { db: { type: "string" }, html: { type: "string" } },
   });
-  const dbPath = values.db ?? process.env.VIAGGI_DB;
+  const dbPath = values.db ?? process.env.CARTOLINE_DB;
   if (!dbPath) {
-    console.error("Errore: indica il database con --db <percorso> oppure con la variabile VIAGGI_DB.");
+    console.error("Errore: indica il database con --db <percorso> oppure con la variabile CARTOLINE_DB.");
     process.exit(1);
   }
   const { tripId, created } = runImport({ dbPath, htmlPath: values.html ?? DEFAULT_HTML });

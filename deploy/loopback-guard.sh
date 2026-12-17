@@ -2,16 +2,16 @@
 # OPT-IN guard against local header spoofing: other local processes (any non-root
 # user) could connect to 127.0.0.1:3000/3001 and send forged Tailscale-* or
 # X-Forwarded-For headers. This adds one nftables rule, in its own table
-# `inet viaggi`, that rejects loopback connections to 3000/3001 from any uid but
+# `inet cartoline`, that rejects loopback connections to 3000/3001 from any uid but
 # root (tailscaled runs as root: deploy/preflight.sh reports its uid).
 # It never touches or flushes any other table.
-# The rule is reloaded at every start of viaggi through a systemd drop-in
+# The rule is reloaded at every start of cartoline through a systemd drop-in
 # (ExecStartPre=+<nft> -f, with the path found by command -v), so it survives
 # reboots. Dry run by default.
 set -euo pipefail
 
-NFT_FILE=/etc/viaggi/loopback-guard.nft
-DROPIN_DIR=/etc/systemd/system/viaggi.service.d
+NFT_FILE=/etc/cartoline/loopback-guard.nft
+DROPIN_DIR=/etc/systemd/system/cartoline.service.d
 DROPIN=$DROPIN_DIR/loopback-guard.conf
 
 usage() {
@@ -20,9 +20,9 @@ Uso: deploy/loopback-guard.sh [--apply] [--remove]
 
 Facoltativo. Blocca le connessioni locali a 127.0.0.1:3000 e :3001 da qualunque
 utente tranne root (tailscaled), così altri programmi del server non possono
-fingersi Tailscale. Crea solo la tabella nftables `inet viaggi` (le altre
-tabelle non vengono toccate), il file /etc/viaggi/loopback-guard.nft e un
-drop-in di viaggi.service che ricarica la regola a ogni avvio.
+fingersi Tailscale. Crea solo la tabella nftables `inet cartoline` (le altre
+tabelle non vengono toccate), il file /etc/cartoline/loopback-guard.nft e un
+drop-in di cartoline.service che ricarica la regola a ogni avvio.
   (nessuna opzione)  mostra i comandi ([dry-run])
   --apply            applica (chiede conferma, poi usa sudo)
   --remove --apply   toglie tabella, file e drop-in
@@ -75,10 +75,10 @@ if [[ -z "$NFT_BIN" ]]; then
 fi
 
 # Declaring the table first makes the delete safe when it does not exist yet;
-# the whole file is applied atomically and only ever names table inet viaggi.
-RULES='table inet viaggi
-delete table inet viaggi
-table inet viaggi {
+# the whole file is applied atomically and only ever names table inet cartoline.
+RULES='table inet cartoline
+delete table inet cartoline
+table inet cartoline {
   chain output {
     type filter hook output priority 0; policy accept;
     oifname "lo" tcp dport { 3000, 3001 } meta skuid != 0 reject
@@ -99,10 +99,10 @@ write_file() { # path mode content
 
 plan() {
   if [[ "$REMOVE" -eq 1 ]]; then
-    if [[ "$APPLY" -eq 1 && "$(id -u)" -eq 0 ]] && ! nft list table inet viaggi >/dev/null 2>&1; then
-      echo "ok: tabella inet viaggi assente"
+    if [[ "$APPLY" -eq 1 && "$(id -u)" -eq 0 ]] && ! nft list table inet cartoline >/dev/null 2>&1; then
+      echo "ok: tabella inet cartoline assente"
     else
-      run nft delete table inet viaggi
+      run nft delete table inet cartoline
     fi
     run rm -f "$DROPIN" "$NFT_FILE"
     run systemctl daemon-reload
@@ -112,7 +112,7 @@ plan() {
     run install -d -o root -g root -m 755 "$DROPIN_DIR"
     write_file "$DROPIN" 644 "$DROPIN_TEXT"
     run systemctl daemon-reload
-    run nft list table inet viaggi
+    run nft list table inet cartoline
   fi
 }
 

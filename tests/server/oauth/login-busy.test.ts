@@ -15,7 +15,7 @@ vi.mock("../../../src/server/oauth/password.js", async (orig) => ({
   verifyPassword: verify,
 }));
 
-const PUB = "https://viaggi.example.ts.net";
+const PUB = "https://cartoline.example.ts.net";
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 const CHALLENGE = "a".repeat(43);
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
@@ -30,7 +30,7 @@ beforeEach(async () => {
   verify.mockReset();
   verify.mockResolvedValue(false);
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  dir = mkdtempSync(join(tmpdir(), "viaggi-busy-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-busy-"));
   db = openDb(join(dir, "t.db"));
   upsertUser(db, { id: "antonio", name: "A", tailscaleLogin: "a@x" });
   db.insert(userCredentials).values({ userId: "antonio", passwordHash: "stored", updatedAt: "x" }).run();

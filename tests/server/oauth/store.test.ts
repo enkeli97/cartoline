@@ -24,7 +24,7 @@ import { upsertUser } from "../../../src/server/users.js";
 import { cli, runRevoke } from "../../../scripts/oauth-revoke.js";
 
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
-const RES = "https://viaggi.example/mcp";
+const RES = "https://cartoline.example/mcp";
 const T0 = new Date("2026-12-16T10:00:00.000Z");
 const at = (base: Date, s: number) => new Date(base.getTime() + s * 1000);
 const DAY = 86400;
@@ -36,7 +36,7 @@ let dir: string;
 let dbPath: string;
 let db: Db;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-oauth-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-oauth-"));
   dbPath = join(dir, "t.db");
   db = openDb(dbPath);
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "a@x" });
@@ -55,7 +55,7 @@ const client = (name = "Claude", now = T0) =>
 function flow(clientId: string, userId = "antonio", now = T0) {
   const code = issueCode(
     db,
-    { clientId, userId, redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" },
+    { clientId, userId, redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" },
     now,
   );
   const redeemed = redeemCode(db, { code, clientId, redirectUri: REDIRECT, codeVerifier: VERIFIER, resource: RES }, now);
@@ -79,7 +79,7 @@ describe("code to grant", () => {
   it("full flow gives a valid access token", () => {
     const { pair, redeemed, code } = flow(client());
     expect(pair.expiresIn).toBe(3600);
-    expect(pair.scope).toBe("viaggi");
+    expect(pair.scope).toBe("cartoline");
     expect(redeemed.grantId).toBe(grantIdForCode(sha(code)));
     expect(auth(pair.accessToken, at(T0, 10))).toEqual({ userId: "antonio", grantId: redeemed.grantId });
   });
@@ -101,7 +101,7 @@ describe("code to grant", () => {
   it("wrong verifier, client, redirect or expiry fail with invalid_grant", () => {
     const c = client();
     const issue = () =>
-      issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+      issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, T0);
     const base = { clientId: c, redirectUri: REDIRECT, codeVerifier: VERIFIER };
     expect(errCode(() => redeemCode(db, { ...base, code: issue(), codeVerifier: "w".repeat(43) }, T0))).toBe("invalid_grant");
     expect(errCode(() => redeemCode(db, { ...base, code: issue(), clientId: "other" }, T0))).toBe("invalid_grant");
@@ -242,7 +242,7 @@ describe("fix round 1", () => {
 
   it("exchangeCode redeems and creates the derived grant atomically", () => {
     const c = client();
-    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, T0);
     const p = { code, clientId: c, redirectUri: REDIRECT, codeVerifier: VERIFIER, resource: RES };
     const pair = exchangeCode(db, p, T0);
     const id = grantIdForCode(sha(code));
@@ -254,7 +254,7 @@ describe("fix round 1", () => {
 
   it("exchangeCode failure creates no grant", () => {
     const c = client();
-    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, T0);
     expect(errCode(() => exchangeCode(db, { code, clientId: c, redirectUri: REDIRECT, codeVerifier: "w".repeat(43), resource: RES }, T0))).toBe("invalid_grant");
     expect(db.select().from(schema.oauthGrants).all()).toHaveLength(0);
   });
@@ -268,13 +268,13 @@ describe("fix round 1", () => {
 
   it("validates PKCE verifier shape and challenge shape", () => {
     const c = client();
-    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    const code = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, T0);
     for (const v of ["short", "v".repeat(129), "v".repeat(42) + "!"]) {
       expect(errCode(() => redeemCode(db, { code, clientId: c, redirectUri: REDIRECT, codeVerifier: v }, T0))).toBe("invalid_grant");
     }
     for (const ch of ["short", "!".repeat(43), CHALLENGE + "A"]) {
       expect(
-        errCode(() => issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: ch, resource: RES, scope: "viaggi" }, T0)),
+        errCode(() => issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: ch, resource: RES, scope: "cartoline" }, T0)),
       ).toBe("invalid_request");
     }
   });
@@ -298,7 +298,7 @@ describe("fix round 1", () => {
     const c = client();
     const c2 = client("B");
     const mk = (cl: string, u: string) =>
-      issueCode(db, { clientId: cl, userId: u, redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+      issueCode(db, { clientId: cl, userId: u, redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, T0);
     mk(c, "antonio");
     mk(c2, "antonio");
     mk(c, "francesca");
@@ -360,7 +360,7 @@ describe("clients", () => {
   it("a client with a recent code is not evicted", () => {
     const ids: string[] = [];
     for (let i = 0; i < 20; i++) ids.push(client(`c${i}`, at(T0, i)));
-    issueCode(db, { clientId: ids[0]!, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, at(T0, 650));
+    issueCode(db, { clientId: ids[0]!, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, at(T0, 650));
     client("new", at(T0, 700));
     expect(getClient(db, ids[0]!)).not.toBeNull();
     expect(getClient(db, ids[1]!)).toBeNull();
@@ -370,7 +370,7 @@ describe("clients", () => {
     const ids: string[] = [];
     for (let i = 0; i < 20; i++) ids.push(client(`c${i}`, at(T0, i)));
     // an expired-idle client with an old code row (issued > 10 min ago)
-    issueCode(db, { clientId: ids[0]!, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, at(T0, 1));
+    issueCode(db, { clientId: ids[0]!, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, at(T0, 1));
     expect(db.select().from(schema.oauthCodes).all()).toHaveLength(1);
     client("new", at(T0, 2000));
     expect(getClient(db, ids[0]!)).toBeNull();
@@ -406,7 +406,7 @@ describe("purgeExpired", () => {
     const live = flow(c).pair;
     const old = flow(client("old"), "francesca").pair;
     // an expired, unused code
-    const dead = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "viaggi" }, T0);
+    const dead = issueCode(db, { clientId: c, userId: "antonio", redirectUri: REDIRECT, codeChallenge: CHALLENGE, resource: RES, scope: "cartoline" }, T0);
     revokeUserGrants(db, "francesca", undefined, at(T0, 10));
     purgeExpired(db, at(T0, 400)); // revoked < 1 day ago: kept, but dead code goes
     expect(db.select().from(schema.oauthCodes).all().some((r) => r.codeHash === sha(dead))).toBe(false);

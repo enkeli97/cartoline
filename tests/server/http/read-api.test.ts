@@ -13,7 +13,7 @@ let dir: string;
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-read-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-read-"));
   const dbPath = join(dir, "t.db");
   runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
   db = openDb(dbPath);

@@ -12,7 +12,7 @@ export type Ctx = { db: Db; client: Client; close: () => Promise<void> };
 
 /** Temp DB with the Dublin import (and users antonio, francesca), plus a connected MCP client. */
 export async function setup(userId = "antonio", opts?: McpServerOptions): Promise<Ctx> {
-  const dir = mkdtempSync(join(tmpdir(), "viaggi-mcp-"));
+  const dir = mkdtempSync(join(tmpdir(), "cartoline-mcp-"));
   const dbPath = join(dir, "t.db");
   runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
   const db = openDb(dbPath);

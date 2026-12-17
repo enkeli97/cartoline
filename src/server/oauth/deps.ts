@@ -10,6 +10,6 @@ export type OAuthDeps = {
 export const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 export function publicUrlOf(deps: OAuthDeps): string {
-  if (!deps.config.publicUrl) throw new Error("VIAGGI_PUBLIC_URL è obbligatoria per gli endpoint OAuth.");
+  if (!deps.config.publicUrl) throw new Error("CARTOLINE_PUBLIC_URL è obbligatoria per gli endpoint OAuth.");
   return deps.config.publicUrl;
 }

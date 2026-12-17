@@ -1,5 +1,5 @@
 {
-  "name": "viaggi",
+  "name": "cartoline",
   "version": "1.0.0",
   "directories": {
     "doc": "docs"
@@ -24,13 +24,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/enkeli97/Webapp-viaggi.git"
+    "url": "git+https://github.com/enkeli97/cartoline.git"
   },
   "type": "module",
   "bugs": {
-    "url": "https://github.com/enkeli97/Webapp-viaggi/issues"
+    "url": "https://github.com/enkeli97/cartoline/issues"
   },
-  "homepage": "https://github.com/enkeli97/Webapp-viaggi#readme",
+  "homepage": "https://github.com/enkeli97/cartoline#readme",
   "private": true,
   "engines": {
     "node": ">=24"

@@ -19,7 +19,7 @@ export type WebAppOptions = {
 
 export function createWebApp(db: Db, opts: WebAppOptions = {}): Hono<AppEnv> {
   const env = (): AuthEnv =>
-    opts.config ? { NODE_ENV: opts.config.nodeEnv, VIAGGI_DEV_USER: opts.config.devUser } : opts.env ?? {};
+    opts.config ? { NODE_ENV: opts.config.nodeEnv, CARTOLINE_DEV_USER: opts.config.devUser } : opts.env ?? {};
   const app = new Hono<AppEnv>();
 
   app.get("/health", (c) => c.json({ ok: true }));

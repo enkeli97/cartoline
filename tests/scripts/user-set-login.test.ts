@@ -9,7 +9,7 @@ import { runSetLogin } from "../../scripts/user-set-login.js";
 let dir: string;
 let dbPath: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-login-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-login-"));
   dbPath = join(dir, "t.db");
   const db = openDb(dbPath);
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "old@x" });

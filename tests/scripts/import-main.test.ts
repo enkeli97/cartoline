@@ -13,7 +13,7 @@ let dir: string;
 let dbPath: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-import-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-import-"));
   dbPath = join(dir, "t.db");
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

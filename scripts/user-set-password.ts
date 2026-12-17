@@ -62,7 +62,7 @@ export async function runSetPassword(opts: { dbPath: string; user: string; passw
   }
 }
 
-const USAGE = "Uso: npm run user:set-password -- --user <id> [--db <percorso>] [--stdin] (oppure VIAGGI_DB)";
+const USAGE = "Uso: npm run user:set-password -- --user <id> [--db <percorso>] [--stdin] (oppure CARTOLINE_DB)";
 
 /** CLI entry; `argv`, `exit` and `stdin` are injectable for tests. */
 export async function cli(
@@ -80,7 +80,7 @@ export async function cli(
     console.error(USAGE);
     return exit(1);
   }
-  const dbPath = values.db ?? process.env.VIAGGI_DB;
+  const dbPath = values.db ?? process.env.CARTOLINE_DB;
   if (!dbPath || !values.user) {
     console.error(USAGE);
     return exit(1);

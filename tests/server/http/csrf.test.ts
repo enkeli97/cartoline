@@ -20,7 +20,7 @@ let db: Db;
 let app: ReturnType<typeof createWebApp>;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-csrf-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-csrf-"));
   const dbPath = join(dir, "t.db");
   runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
   db = openDb(dbPath);

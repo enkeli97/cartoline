@@ -143,7 +143,7 @@ export function runDemoLisbona(opts: { dbPath: string }): { tripId: string; crea
 
 /**
  * The database to write the fixture into. Only an explicit `--db` counts:
- * VIAGGI_DB is ignored on purpose so the fake trip never lands in the real DB,
+ * CARTOLINE_DB is ignored on purpose so the fake trip never lands in the real DB,
  * and production is refused outright.
  */
 export function demoDbPath(values: { db?: string }, env: NodeJS.ProcessEnv): string {
@@ -151,7 +151,7 @@ export function demoDbPath(values: { db?: string }, env: NodeJS.ProcessEnv): str
     throw new Error("Il viaggio di prova non si crea in produzione (NODE_ENV=production).");
   }
   if (!values.db) {
-    throw new Error("Indica un database di prova con --db <percorso> (VIAGGI_DB viene ignorata di proposito).");
+    throw new Error("Indica un database di prova con --db <percorso> (CARTOLINE_DB viene ignorata di proposito).");
   }
   return values.db;
 }

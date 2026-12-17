@@ -7,7 +7,7 @@ import { closeDb, openDb } from "../../src/server/db/index.js";
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-bk-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-bk-"));
 });
 afterEach(() => {
   vi.restoreAllMocks();

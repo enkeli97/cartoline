@@ -11,7 +11,7 @@ import { revisionCount } from "./helpers.js";
 let dir: string;
 let db: Db;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-mcp-http-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-mcp-http-"));
   const dbPath = join(dir, "t.db");
   runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
   db = openDb(dbPath);
@@ -21,7 +21,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const DEV = { NODE_ENV: "development", VIAGGI_MCP_DEV_USER: "antonio" };
+const DEV = { NODE_ENV: "development", CARTOLINE_MCP_DEV_USER: "antonio" };
 const HEADERS = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
 
 let nextId = 1;
@@ -51,7 +51,7 @@ describe("mcp http", () => {
     expect(init.status).toBe(200);
     expect(init.headers.get("mcp-session-id")).toBeNull();
     const initBody = await init.json();
-    expect(initBody.result.serverInfo.name).toBe("viaggi");
+    expect(initBody.result.serverInfo.name).toBe("cartoline");
     expect(initBody.result.instructions).toContain("summary");
 
     const list = await rpc(app, "tools/list");
@@ -84,7 +84,7 @@ describe("mcp http", () => {
 
   it("production without auth is rejected", async () => {
     const n = revisionCount(db);
-    const app = createMcpApp(db, { env: { NODE_ENV: "production", VIAGGI_MCP_DEV_USER: "antonio" } });
+    const app = createMcpApp(db, { env: { NODE_ENV: "production", CARTOLINE_MCP_DEV_USER: "antonio" } });
     const res = await rpc(app, "tools/call", {
       name: "update_trip", arguments: { summary: "Non deve passare", tripId: "dublino-2026", title: "Hack" },
     });
@@ -95,7 +95,7 @@ describe("mcp http", () => {
   });
 
   it("no dev user, or an unknown one, is rejected", async () => {
-    for (const env of [{ NODE_ENV: "development" }, { NODE_ENV: "development", VIAGGI_MCP_DEV_USER: "mallory" }]) {
+    for (const env of [{ NODE_ENV: "development" }, { NODE_ENV: "development", CARTOLINE_MCP_DEV_USER: "mallory" }]) {
       const res = await rpc(createMcpApp(db, { env }), "tools/list");
       expect(res.status).toBe(401);
     }

@@ -30,7 +30,7 @@ function trip(id: string, status: "idea" | "planned" | "ongoing" | "done", endDa
 const revIds = (id: string) => listRevisions(db, id).map((r) => r.id).sort((a, b) => a - b);
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-prune-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-prune-"));
   db = openDb(join(dir, "t.db"));
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "antonio@example.com" });
 });

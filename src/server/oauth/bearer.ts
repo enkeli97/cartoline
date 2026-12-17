@@ -32,11 +32,11 @@ const json = (status: number, error: string, headers: Record<string, string> = {
  * IP; once an IP is over the limit, a failed check answers 429 instead of 401.
  */
 export function bearerAuth(deps: BearerDeps): MiddlewareHandler<BearerEnv> {
-  if (!deps.config.publicUrl) throw new Error("VIAGGI_PUBLIC_URL è obbligatoria per l'accesso con token.");
+  if (!deps.config.publicUrl) throw new Error("CARTOLINE_PUBLIC_URL è obbligatoria per l'accesso con token.");
   const pub = deps.config.publicUrl;
   const resource = `${pub}/mcp`;
   const now = deps.now ?? (() => new Date());
-  const challenge = `Bearer resource_metadata="${pub}/.well-known/oauth-protected-resource/mcp", scope="viaggi"`;
+  const challenge = `Bearer resource_metadata="${pub}/.well-known/oauth-protected-resource/mcp", scope="cartoline"`;
   const clock = () => now().getTime();
   const failures = new RateLimiter({ limit: FAIL_LIMIT, windowMs: FAIL_WINDOW, now: clock });
   // One log line per IP and window while it is throttled.

@@ -18,7 +18,7 @@ let dir: string;
 let dbPath: string;
 let db: Db;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "viaggi-pw-"));
+  dir = mkdtempSync(join(tmpdir(), "cartoline-pw-"));
   dbPath = join(dir, "t.db");
   db = openDb(dbPath);
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "a@x" });
