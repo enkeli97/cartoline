@@ -6,7 +6,7 @@
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
   import { safeHttpUrl } from "../lib/format.js";
   import { api } from "../lib/api.js";
-  import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, needsLeaveConfirm, sameOrder, withStopOrder, type UserInfo } from "../lib/editing.js";
+  import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, sameOrder, withStopOrder, type UserInfo } from "../lib/editing.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dayMapMode, markerAction, type MapMode } from "../lib/day-map.js";
   import DayMap from "../components/DayMap.svelte";
@@ -75,6 +75,8 @@
   let openId = $state(null as string | null);
   const openIndex = $derived(openId ? day.stops.findIndex((s) => s.id === openId) : -1);
   let draft = $state(emptyDraft());
+  // A write of the open stop is in flight; the stop cannot change until it is done.
+  let busy = $state(false);
   // Where a close or a move to another stop wanted to go while the form had unsaved changes.
   let leaving = $state(null as { to: string | null } | null);
   let pulseId = $state(null as string | null);
@@ -131,12 +133,18 @@
   /** Shows another stop (or none). With unsaved edits it asks first; a clean form goes at once. */
   function requestOpen(to: string | null) {
     if (to === openId) return;
-    if (needsLeaveConfirm(day.stops[openIndex], day.id, draft)) {
-      leaving = { to };
-      return;
-    }
-    showStop(to);
+    const next = leaveDecision(busy, unsavedEdits());
+    if (next === "wait") return;
+    if (next === "confirm") leaving = { to };
+    else showStop(to);
   }
+  function unsavedEdits(): boolean {
+    return needsLeaveConfirm(day.stops[openIndex], day.id, draft);
+  }
+
+  // Leaving the day (sidebar, sheets, Back, another trip) asks too: App holds the guard.
+  const registerLeaveGuard = getContext<((check: () => boolean) => () => void) | undefined>("viaggi:leave-guard");
+  $effect(() => registerLeaveGuard?.(unsavedEdits));
   function showStop(to: string | null) {
     draft = emptyDraft();
     openId = to;
@@ -205,6 +213,9 @@
     onnav={(i) => requestOpen(day.stops[i]?.id ?? null)}
     onclose={() => requestOpen(null)}
     returnFocus={detailReturn}
+    {busy}
+    onbusy={(b) => (busy = b)}
+    isCurrent={(id) => openId === id}
   />
 {/snippet}
 

@@ -40,6 +40,9 @@
     onclose,
     onchanged,
     returnFocus,
+    busy,
+    onbusy,
+    isCurrent,
   }: {
     tripId: string;
     days: Day[];
@@ -57,6 +60,11 @@
     onchanged: () => Promise<void>;
     /** Where focus goes when this presentation goes away; false leaves it (the other one takes over). */
     returnFocus: (from: "panel" | "sheet") => HTMLElement | null | false;
+    /** A write is in flight. Kept in DayView so it survives the panel/sheet swap. */
+    busy: boolean;
+    onbusy: (busy: boolean) => void;
+    /** Whether this stop is still the open one; checked after every await before touching the UI. */
+    isCurrent: (stopId: string) => boolean;
   } = $props();
 
   const stop = $derived(day.stops[index]!);
@@ -66,38 +74,36 @@
   const time = $derived(formatStopTime(stop));
   const titleId = `stop-detail-title-${Math.random().toString(36).slice(2, 8)}`;
 
-  let busy = $state(false);
-  let editError = $state("");
-  let deleteError = $state("");
-  let noteError = $state("");
   let confirmDelete = $state(false);
   let body: HTMLElement | undefined = $state();
   let box: HTMLElement | undefined = $state();
 
   function startEdit() {
     draft = draftFrom(stop, day.id, draft.note);
-    editError = "";
-    deleteError = "";
   }
   function cancelEdit() {
     draft.editing = false;
-    editError = "";
-    deleteError = "";
+    draft.editError = "";
+    draft.deleteError = "";
   }
 
-  /** Runs a write; on failure shows the message through `setError` and logs it. */
-  async function run(fn: () => Promise<void>, setError: (m: string) => void): Promise<boolean> {
-    busy = true;
-    setError("");
+  /**
+   * Runs a write for one stop. True only if it succeeded and that stop is still the open one:
+   * the user may have moved on (or the stop vanished) while it was in flight, and then the result
+   * must not touch the draft of whatever is open now. On failure the message goes to `field`.
+   */
+  async function run(stopId: string, fn: () => Promise<void>, field: "editError" | "deleteError" | "noteError"): Promise<boolean> {
+    onbusy(true);
+    draft[field] = "";
     try {
       await fn();
-      return true;
+      return isCurrent(stopId);
     } catch (e) {
       console.error("stop detail write failed", e);
-      setError(e instanceof Error ? e.message : "Errore di rete, riprova");
+      if (isCurrent(stopId)) draft[field] = e instanceof Error ? e.message : "Errore di rete, riprova";
       return false;
     } finally {
-      busy = false;
+      onbusy(false);
     }
   }
 
@@ -105,12 +111,12 @@
     const patch: StopPatch = {};
     const title = draft.title.trim();
     if (!title) {
-      editError = "Il titolo non può essere vuoto";
+      draft.editError = "Il titolo non può essere vuoto";
       return;
     }
     const timeError = checkStopTimes(draft.start, draft.end);
     if (timeError) {
-      editError = timeError;
+      draft.editError = timeError;
       return;
     }
     if (title !== stop.title) patch.title = title;
@@ -124,7 +130,7 @@
       return;
     }
     const stopId = stop.id;
-    const ok = await run(async () => {
+    const ok = await run(stopId, async () => {
       try {
         if (Object.keys(patch).length > 0) await api.editStop(tripId, stopId, patch);
         if (moving) await api.setDayStops(tripId, target, moveToDayIds(days, target, stopId));
@@ -132,7 +138,7 @@
         // A partial success (edit saved, move failed) must still show up.
         await onchanged();
       }
-    }, (m) => (editError = m));
+    }, "editError");
     if (ok) {
       draft.editing = false;
       // The stop left this day: nothing to show here any more.
@@ -142,10 +148,10 @@
 
   async function remove() {
     const stopId = stop.id;
-    const ok = await run(async () => {
+    const ok = await run(stopId, async () => {
       await api.deleteStop(tripId, stopId);
       await onchanged();
-    }, (m) => (deleteError = m));
+    }, "deleteError");
     confirmDelete = false;
     if (ok) {
       draft.editing = false;
@@ -157,10 +163,10 @@
     const text = draft.note.trim();
     if (!text) return;
     const stopId = stop.id;
-    const ok = await run(async () => {
+    const ok = await run(stopId, async () => {
       await api.addNote(tripId, stopId, text);
       await onchanged();
-    }, (m) => (noteError = m));
+    }, "noteError");
     if (ok) draft.note = "";
   }
 
@@ -176,10 +182,10 @@
       if (sheet && box && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
     });
   });
-  // Errors belong to the stop they were shown for.
+  // A delete confirmation belongs to the stop it was asked for (errors live in the draft, which
+  // DayView resets when the stop changes).
   $effect(() => {
     void stop.id;
-    editError = deleteError = noteError = "";
     confirmDelete = false;
   });
   // The modal sheet holds the page still; the panel leaves the list scrollable beside it.
@@ -251,7 +257,7 @@
             {#each days as d (d.id)}<option value={d.id}>{d.id === day.id ? `${d.title} (attuale)` : d.title}</option>{/each}
           </select>
         </label>
-        {#if editError}<p class="form-error" role="alert">{editError}</p>{/if}
+        {#if draft.editError}<p class="form-error" role="alert">{draft.editError}</p>{/if}
         <div class="form-actions">
           <button type="submit" class="btn-primary" disabled={busy}>{busy ? "Salvataggio…" : "Salva"}</button>
           <button type="button" class="btn-ghost" disabled={busy} onclick={cancelEdit}>Annulla</button>
@@ -259,7 +265,7 @@
       </form>
       <div class="sd-danger">
         <button type="button" class="btn-danger" disabled={busy} onclick={() => (confirmDelete = true)}>Elimina tappa</button>
-        {#if deleteError}<p class="form-error" role="alert">{deleteError}</p>{/if}
+        {#if draft.deleteError}<p class="form-error" role="alert">{draft.deleteError}</p>{/if}
       </div>
     {:else}
       {#if stop.places.length === 0}
@@ -293,7 +299,7 @@
     <div class="sd-foot">
       <form class="notes-add" onsubmit={(e) => { e.preventDefault(); addNote(); }}>
         <textarea bind:value={draft.note} maxlength="2000" rows={sheet ? 1 : 2} placeholder="Aggiungi una nota per questa tappa…" aria-label="Nuova nota"></textarea>
-        {#if noteError}<p class="form-error" role="alert">{noteError}</p>{/if}
+        {#if draft.noteError}<p class="form-error" role="alert">{draft.noteError}</p>{/if}
         <div class="sd-foot-actions">
           <button type="submit" class="btn-primary" disabled={busy || !draft.note.trim()}>Aggiungi nota</button>
           <button type="button" class="btn-ghost sd-edit" onclick={startEdit}><Icon name="edit" size={18} />Modifica</button>

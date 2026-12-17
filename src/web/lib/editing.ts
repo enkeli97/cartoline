@@ -55,15 +55,46 @@ export function editDirty(
  * State of the stop detail that must survive the switch between desktop panel and phone sheet:
  * the edit form (field names match `editDirty`) and the note being written.
  */
-export type StopDraft = { editing: boolean; title: string; start: string; end: string; label: string; day: string; note: string };
+export type StopDraft = {
+  editing: boolean;
+  title: string;
+  start: string;
+  end: string;
+  label: string;
+  day: string;
+  note: string;
+  /** Errors shown next to the edit form, the delete button and the note form. */
+  editError: string;
+  deleteError: string;
+  noteError: string;
+};
 
 export function emptyDraft(): StopDraft {
-  return { editing: false, title: "", start: "", end: "", label: "", day: "", note: "" };
+  return { editing: false, title: "", start: "", end: "", label: "", day: "", note: "", editError: "", deleteError: "", noteError: "" };
 }
 
-/** The edit form filled from the stop, as "Modifica" opens it. */
+/** The edit form filled from the stop, as "Modifica" opens it (the note being written stays). */
 export function draftFrom(stop: Pick<Stop, "title" | "startTime" | "endTime" | "timeLabel">, dayId: string, note = ""): StopDraft {
-  return { editing: true, title: stop.title, start: stop.startTime ?? "", end: stop.endTime ?? "", label: stop.timeLabel ?? "", day: dayId, note };
+  return {
+    ...emptyDraft(),
+    editing: true,
+    title: stop.title,
+    start: stop.startTime ?? "",
+    end: stop.endTime ?? "",
+    label: stop.timeLabel ?? "",
+    day: dayId,
+    note,
+  };
+}
+
+/**
+ * What a request to leave the open stop (close, another stop, another page) does: wait while a
+ * write is in flight (its result belongs to this stop), confirm when the edit form has unsaved
+ * changes, otherwise go at once.
+ */
+export function leaveDecision(busy: boolean, unsaved: boolean): "wait" | "confirm" | "go" {
+  if (busy) return "wait";
+  return unsaved ? "confirm" : "go";
 }
 
 /** Closing the detail (or leaving this stop) needs a confirmation: the edit form is open and changed. */
