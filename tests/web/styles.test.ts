@@ -1,14 +1,18 @@
 import { globSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { unusedClasses } from "./used-classes.js";
 
-const STYLES = "src/web/styles";
-const markup = globSync("src/web/**/*.{svelte,ts}")
-  .map((f) => readFileSync(f, "utf8").replace(/<style>[\s\S]*<\/style>/, ""))
-  .join("\n");
+const sources = globSync("src/web/**/*.{svelte,ts}").map((f) => readFileSync(f, "utf8"));
 
 it.each(["base.css", "layout.css"])("%s has no class that the app does not use", (file) => {
-  const css = readFileSync(`${STYLES}/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const classes = [...new Set([...css.matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]!))];
-  expect(classes.length).toBeGreaterThan(0);
-  expect(classes.filter((c) => !new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(markup))).toEqual([]);
+  expect(unusedClasses(readFileSync(`src/web/styles/${file}`, "utf8"), sources)).toEqual([]);
+});
+
+it("a class counts as used only where a class is set", () => {
+  const css = ".a .b, .c { } .d-x { } .e { } .f { } .g { } .active { } .primary { } .styled { }";
+  const svelte = `<script>const active = true; // primary
+    el.classList.toggle("f", on); const html = \`<i class="g \${cls}">\`;</script>
+    <p class="a {active ? "b" : ""}" class:c={active}><i class="d-{type}"></i><Icon class={active ? "e" : ""} /></p>
+    <style>.styled { color: var(--primary); }</style>`;
+  expect(unusedClasses(css, [svelte])).toEqual(["active", "primary", "styled"]);
 });
