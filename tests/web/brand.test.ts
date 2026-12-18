@@ -9,6 +9,6 @@ export function logoGroup(file: string): string {
 }
 const SOURCE = "src/web/public/brand/logo.svg";
 
-it.each(["src/web/components/BrandMark.svelte"])("%s draws the same logo as logo.svg", (file) => {
+it.each(["src/web/components/BrandMark.svelte", "src/server/oauth/login-page.ts"])("%s draws the same logo as logo.svg", (file) => {
   expect(logoGroup(file)).toBe(logoGroup(SOURCE));
 });
