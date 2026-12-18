@@ -1,6 +1,9 @@
 import type { OutboxEntry } from "./outbox.js";
 
-/** Where the offline copy and the queue live. An interface so the logic is tested without a browser. */
+/**
+ * Where the offline copy and the queue live. An interface so the logic is tested without a browser.
+ * For `Sync` the cache methods never reject (see `browserStorage`).
+ */
 export interface OfflineStorage {
   getCache<T>(key: string): Promise<T | undefined>;
   putCache(key: string, value: unknown): Promise<void>;
@@ -9,8 +12,14 @@ export interface OfflineStorage {
   deleteCache(key: string): Promise<void>;
   entries(): Promise<OutboxEntry[]>;
   putEntry(entry: OutboxEntry): Promise<void>;
-  /** Removes the entry (or puts `next` in its place), unless another write replaced `rev` meanwhile. */
+  /** Removes the entry (or puts `next` in its place, its key may differ), unless another write replaced `rev` meanwhile. */
   settleEntry(key: string, rev: string, next: OutboxEntry | null): Promise<void>;
+}
+
+function settleIn(outbox: Map<string, OutboxEntry>, key: string, rev: string, next: OutboxEntry | null): void {
+  if (outbox.get(key)?.rev !== rev) return;
+  if (next?.key !== key) outbox.delete(key);
+  if (next) outbox.set(next.key, next);
 }
 
 export class MemoryStorage implements OfflineStorage {
@@ -36,9 +45,7 @@ export class MemoryStorage implements OfflineStorage {
     this.#outbox.set(entry.key, entry);
   }
   async settleEntry(key: string, rev: string, next: OutboxEntry | null) {
-    if (this.#outbox.get(key)?.rev !== rev) return;
-    if (next) this.#outbox.set(key, next);
-    else this.#outbox.delete(key);
+    settleIn(this.#outbox, key, rev, next);
   }
 }
 
@@ -53,6 +60,7 @@ function openDatabase(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error("offline storage blocked by another tab"));
   });
 }
 
@@ -103,42 +111,111 @@ export class IdbStorage implements OfflineStorage {
       const req = s.get(key) as IDBRequest<OutboxEntry | undefined>;
       req.onsuccess = () => {
         if (req.result?.rev !== rev) return;
+        if (next?.key !== key) s.delete(key);
         if (next) s.put(next);
-        else s.delete(key);
       };
     });
   }
 }
 
+type Disk = OfflineStorage & { reconnect(): void };
+
 /**
- * IndexedDB, tried twice; if it does not work at all (blocked, disk full) the session goes on in
- * memory, so the app never breaks online. What was already stored stays there for the next start.
+ * IndexedDB, with every operation limited in time and tried twice. The two halves fail apart:
+ * - the cache never throws: what cannot be written is kept for this session, what cannot be read is
+ *   not there;
+ * - the queue goes on in memory with the entries it held, and `onVolatile` tells that they will not
+ *   survive closing the app. What is still on the disk is sent at the next start.
  */
-export function browserStorage(): OfflineStorage {
-  const idb = new IdbStorage();
-  let memory: MemoryStorage | null = null;
-  async function run<T>(op: (s: OfflineStorage) => Promise<T>): Promise<T> {
-    if (memory) return op(memory);
+export function browserStorage({ idb = new IdbStorage(), onVolatile, timeoutMs = 3000 }: { idb?: Disk; onVolatile: () => void; timeoutMs?: number }): OfflineStorage {
+  function inTime<T>(work: Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("offline storage does not answer")), timeoutMs);
+      work.then(resolve, reject).finally(() => clearTimeout(timer));
+    });
+  }
+  async function onDisk<T>(op: (s: OfflineStorage) => Promise<T>): Promise<T> {
     try {
-      return await op(idb);
+      return await inTime(op(idb));
     } catch (e) {
       console.error("offline storage failed, trying again", e);
       idb.reconnect();
     }
-    try {
-      return await op(idb);
-    } catch (e) {
-      console.error("offline storage not available, using memory", e);
-      return op((memory ??= new MemoryStorage()));
-    }
+    return inTime(op(idb));
   }
+
+  const unsaved = new Map<string, unknown>();
+
+  let memory: MemoryStorage | null = null;
+  // The queue as this tab last saw it on the disk: what `memory` starts from.
+  let known = new Map<string, OutboxEntry>();
+  let writes = 0;
+  async function queue<T>(op: (s: OfflineStorage) => Promise<T>, done: (result: T) => void): Promise<T> {
+    if (!memory) {
+      try {
+        const result = await onDisk(op);
+        done(result);
+        return result;
+      } catch (e) {
+        console.error("offline storage not available, the queue goes on in memory", e);
+      }
+    }
+    if (!memory) {
+      memory = new MemoryStorage();
+      for (const entry of known.values()) void memory.putEntry(entry);
+      onVolatile();
+    }
+    return op(memory);
+  }
+
   return {
-    getCache: <T>(key: string) => run((s) => s.getCache<T>(key)),
-    putCache: (key, value) => run((s) => s.putCache(key, value)),
-    updateCache: <T>(key: string, change: (value: T) => T) => run((s) => s.updateCache(key, change)),
-    deleteCache: (key) => run((s) => s.deleteCache(key)),
-    entries: () => run((s) => s.entries()),
-    putEntry: (entry) => run((s) => s.putEntry(entry)),
-    settleEntry: (key, rev, next) => run((s) => s.settleEntry(key, rev, next)),
+    async getCache<T>(key: string) {
+      if (unsaved.has(key)) return unsaved.get(key) as T;
+      try {
+        return await onDisk((s) => s.getCache<T>(key));
+      } catch (e) {
+        console.error("cache not readable", e);
+        return undefined;
+      }
+    },
+    async putCache(key, value) {
+      try {
+        await onDisk((s) => s.putCache(key, value));
+        unsaved.delete(key);
+      } catch (e) {
+        console.error("cache not writable", e);
+        unsaved.set(key, value);
+      }
+    },
+    async updateCache<T>(key: string, change: (value: T) => T) {
+      if (unsaved.has(key)) return void unsaved.set(key, change(unsaved.get(key) as T));
+      await onDisk((s) => s.updateCache(key, change)).catch((e) => console.error("cache not writable", e));
+    },
+    async deleteCache(key) {
+      unsaved.delete(key);
+      await onDisk((s) => s.deleteCache(key)).catch((e) => console.error("cache not writable", e));
+    },
+    entries() {
+      const before = writes;
+      return queue((s) => s.entries(), (all) => {
+        if (writes === before) known = new Map(all.map((e) => [e.key, e]));
+      });
+    },
+    putEntry(entry) {
+      writes++;
+      return queue((s) => s.putEntry(entry), () => {
+        writes++;
+        known.set(entry.key, entry);
+      });
+    },
+    settleEntry(key, rev, next) {
+      writes++;
+      // In memory since a failure: the disk may still hold the entry and would send it at the next start.
+      if (memory) void idb.settleEntry(key, rev, next).catch((e) => console.error("entry not settled on the disk", e));
+      return queue((s) => s.settleEntry(key, rev, next), () => {
+        writes++;
+        settleIn(known, key, rev, next);
+      });
+    },
   };
 }

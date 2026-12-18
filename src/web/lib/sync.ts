@@ -48,6 +48,8 @@ export class Sync {
   #identity: Promise<void> | null = null;
   #all: OutboxEntry[] = [];
   #sent: OutboxEntry[] = [];
+  /** Revs this tab saw accepted by the server, until `#reload` finds them gone. */
+  #settled = new Set<string>();
   #sentListeners = new Set<(entries: OutboxEntry[]) => void>();
   #sending: Promise<void> | null = null;
   #again = false;
@@ -223,11 +225,15 @@ export class Sync {
     return () => this.#sentListeners.delete(fn);
   }
 
-  /** Re-reads the queue. A pending entry that is gone was sent, by this tab or by another one. */
+  /**
+   * Re-reads the queue. Only what this tab saw accepted counts as sent; an entry that is gone for
+   * another reason (sent by another tab, storage cleaned) makes the views ask the server.
+   */
   async #reload(): Promise<void> {
     const all = (await this.#deps.storage.entries()).sort(bySendOrder);
-    const keys = new Set(all.map((e) => e.key));
-    const sent = this.#all.filter((e) => e.refused === undefined && !keys.has(e.key));
+    const held = new Set(all.flatMap((e) => [e.key, e.rev]));
+    const gone = this.#all.filter((e) => e.refused === undefined && !held.has(e.key) && !held.has(e.rev));
+    const sent = gone.filter((e) => this.#settled.delete(e.rev));
     this.#all = all;
     if (sent.length > 0) {
       this.#sent.push(...sent);
@@ -235,7 +241,8 @@ export class Sync {
     }
     this.#publish();
     for (const id of new Set(sent.map((e) => e.tripId)))
-      await this.#deps.storage.updateCache<Loaded<TripDoc>>(`trip:${id}`, (c) => ({ ...c, value: applyEntries(c.value, sent) }));
+      void this.#deps.storage.updateCache<Loaded<TripDoc>>(`trip:${id}`, (c) => ({ ...c, value: applyEntries(c.value, sent) }));
+    if (gone.length > sent.length) this.resynced.update((n) => n + 1);
   }
   #publish(): void {
     this.entries.set(this.#all.filter((e) => e.userId === this.#user?.id));
@@ -284,6 +291,7 @@ export class Sync {
       tried.add(next.rev);
       try {
         await this.#send(next);
+        this.#settled.add(next.rev);
         await storage.settleEntry(next.key, next.rev, null);
       } catch (e) {
         const what = sendFailure(e);

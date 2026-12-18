@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formatWhen } from "../lib/editing.js";
-  import { offline, sync } from "../lib/offline.js";
+  import { offline, sync, volatile } from "../lib/offline.js";
   import { pendingText, refusalText } from "../lib/outbox.js";
 
   // What the user has to know about the connection: that the data is a saved copy and how old it
@@ -11,12 +11,14 @@
   const refused = $derived($entries.filter((e) => e.refused !== undefined));
   // Online, entries leave within moments: they are worth a line only when a round left some behind.
   const showPending = $derived(pending > 0 && ($offline || $stalled));
+  const atRisk = $derived($volatile && showPending);
 </script>
 
 {#if $offline || waiting || showPending}
   <div class="offline-bar" role="status">
     {#if $offline || waiting}<span>{$offline ? "offline" : "il server tarda a rispondere"} — dati del {formatWhen(savedAt)}</span>{/if}
     {#if showPending}<span class="pending">{pendingText(pending)}</span>{/if}
+    {#if atRisk}<span>non riesco a salvarle su questo dispositivo: non chiudere l'app prima dell'invio</span>{/if}
   </div>
 {/if}
 {#each refused as e (e.key)}

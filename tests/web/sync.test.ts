@@ -11,7 +11,7 @@ import { loadTripDoc } from "../../src/server/trips/diary.js";
 import { upsertUser } from "../../src/server/users.js";
 import type { TripDoc } from "../../src/shared/trip.js";
 import { api, ApiError, watchReachability } from "../../src/web/lib/api.js";
-import { MemoryStorage } from "../../src/web/lib/offline-storage.js";
+import { browserStorage, MemoryStorage, type OfflineStorage } from "../../src/web/lib/offline-storage.js";
 import { applyEntries } from "../../src/web/lib/outbox.js";
 import { Sync, type Loaded } from "../../src/web/lib/sync.js";
 
@@ -57,7 +57,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function open(storage = new MemoryStorage()) {
+function open(storage: OfflineStorage = new MemoryStorage()) {
   const sync = new Sync({
     storage, api, graceMs: 30, uuid: randomUUID,
     now: () => new Date((clock += 1000)),
@@ -409,6 +409,40 @@ describe("queue", () => {
     await settled(sync);
     expect(arrived).toEqual(["check"]);
     expect((await storage.getCache<{ value: TripDoc }>(`trip:${T}`))!.value.checks).toHaveLength(1);
+  });
+
+  it("an entry that vanishes from the storage is not taken for sent: the page asks the server", async () => {
+    const { sync, storage } = open();
+    await sync.start();
+    net = "down";
+    await sync.addNote(T, stops()[0]!, "Persa");
+    const arrived = vi.fn();
+    sync.onSent(arrived);
+    const [entry] = await storage.entries();
+    await storage.settleEntry(entry!.key, entry!.rev, null); // another tab, or the browser cleaning up
+    net = "up";
+    const before = get(sync.resynced);
+    await sync.wake();
+    await settled(sync);
+    expect(arrived).not.toHaveBeenCalled();
+    expect(get(sync.resynced)).toBeGreaterThan(before);
+  });
+
+  it("a failing cache does not touch the queue", async () => {
+    const disk = Object.assign(new MemoryStorage(), { reconnect() {}, putCache: () => Promise.reject(new Error("QuotaExceededError")) });
+    const { sync } = open(browserStorage({ idb: disk, onVolatile: () => {}, timeoutMs: 10 }));
+    await sync.start();
+    intercept = async (_p, method, go) => (method === "POST" ? new Response("{}", { status: 500 }) : go());
+    await sync.addNote(T, stops()[0]!, "Resta");
+    const arrived = vi.fn();
+    sync.onSent(arrived);
+    await read(sync);
+    await sync.wake();
+    await settled(sync);
+    expect(get(sync.entries)).toHaveLength(1);
+    expect(await disk.entries()).toHaveLength(1);
+    expect(get(sync.stalled)).toBe(true);
+    expect(arrived).not.toHaveBeenCalled();
   });
 
   it("without knowing who the user is nothing is queued", async () => {
