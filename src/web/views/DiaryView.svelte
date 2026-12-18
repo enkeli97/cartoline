@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { renderRichText } from "../lib/richtext.js";
   import type { TripDoc } from "../../shared/trip.js";
-  import { actorLabel, diaryDays, formatWhen, stopNotes, type UserInfo } from "../lib/editing.js";
+  import { diaryDays, stopNotes, type UserInfo } from "../lib/editing.js";
   import { formatDayChip } from "../lib/format.js";
+  import NoteItem from "../components/NoteItem.svelte";
+  import SectionHead from "../components/SectionHead.svelte";
 
   let { trip, users }: { trip: TripDoc; users: UserInfo[] } = $props();
   const daysWith = $derived(diaryDays(trip));
@@ -10,20 +11,13 @@
 </script>
 
 <div class="diary readable">
-  <div class="section-head phone-sr">
-    <div class="section-kicker">Viaggio</div>
-    <h2>Diario</h2>
-    <p>Le tappe spuntate e le note scritte durante il viaggio, giorno per giorno.</p>
-  </div>
+  <SectionHead kicker="Viaggio" title="Diario" intro="Le tappe spuntate e le note scritte durante il viaggio, giorno per giorno." inTopBar />
 
   {#if tripNotes.length > 0}
     <div class="diary-day">
       <h3>Note del viaggio</h3>
       {#each tripNotes as n (n.id)}
-        <div class="note-item">
-          <div class="note-meta">{actorLabel(n.author, users)} · {formatWhen(n.createdAt)}</div>
-          {@html renderRichText(n.body)}
-        </div>
+        <NoteItem note={n} {users} />
       {/each}
     </div>
   {/if}
@@ -35,10 +29,7 @@
         <article class="diary-entry">
           <h4>{done ? "✓ " : ""}{stop.title}{#if !done} <span class="diary-pending">non spuntata</span>{/if}</h4>
           {#each notes as n (n.id)}
-            <div class="note-item">
-              <div class="note-meta">{actorLabel(n.author, users)} · {formatWhen(n.createdAt)}</div>
-              {@html renderRichText(n.body)}
-            </div>
+            <NoteItem note={n} {users} />
           {/each}
         </article>
       {/each}

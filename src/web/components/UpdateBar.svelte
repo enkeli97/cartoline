@@ -47,7 +47,7 @@
     min-height: 44px;
     padding: 0 14px;
     border: 0;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-pill);
     background: #fff;
     color: var(--ink);
     font: inherit;

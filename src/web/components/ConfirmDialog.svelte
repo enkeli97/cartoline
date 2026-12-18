@@ -28,3 +28,27 @@
     </div>
   </div>
 </div>
+
+<style>
+  .confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-confirm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: color-mix(in srgb, var(--c-primary-deep) 60%, transparent);
+  }
+  .confirm-box {
+    width: 100%;
+    max-width: 380px;
+    padding: 18px;
+    background: var(--card);
+    border-radius: 14px;
+    border-top: 3px solid var(--c-accent);
+  }
+  .confirm-box:focus { outline: none; }
+  p { margin: 0 0 16px; font-family: var(--font-display); font-size: 1.05rem; color: var(--c-primary-deep); }
+  .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+</style>

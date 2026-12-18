@@ -22,6 +22,9 @@ Deleting a stop (web API `deleteStop` in `src/server/trips/edits.ts`, MCP `delet
 - Offline the app takes the last login it saw as the author of checks and notes. If the server then answers to another login, the offline bar asks whose each entry is; until somebody answers, or the author signs in again on that device, the entry stays there unsent (`src/web/lib/sync.ts`).
 - After a 401 the app shows the error and no saved data, but the trips, checks and notes already read stay in the browser's IndexedDB until the site data is cleared. Accepted: the devices are personal.
 
+### Trip-level notes cannot be added from the web app
+The diary shows notes that belong to the whole trip ("Note del viaggio" in `src/web/views/DiaryView.svelte`), but the web app has no way to write one: the only note form is in the stop detail and always sends a stop id (`src/web/views/StopDetail.svelte`). Today they can only come from Claude (MCP `add_note` without a stop). Accepted: no issue tracks it.
+
 ### Rolling back to a release without the service worker
 The app shell is served from the service worker's cache. `deploy.sh --rollback` to a release older than #27 removes `/sw.js`, but phones that already installed the worker keep opening the cached newer shell against the old server. Fix forward instead, or make the older release serve a `/sw.js` that unregisters itself:
 

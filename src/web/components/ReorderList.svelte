@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { tick } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { dragHandle, dragHandleZone, SOURCES, TRIGGERS, type DndEvent } from "svelte-dnd-action";
   import Icon from "./Icon.svelte";
 
@@ -25,6 +26,7 @@
     onfinalize: (e: DragEvent) => void;
   } = $props();
 
+  const desktop = new MediaQuery("min-width: 1024px");
   let list: HTMLElement | undefined = $state();
 
   function consider(e: DragEvent) {
@@ -46,7 +48,9 @@
   }
 </script>
 
-<p class="reorder-hint">Trascina la maniglia per spostare.</p>
+<p class="reorder-hint">
+  {desktop.current ? "Trascina le maniglie per cambiare l'ordine. Il salvataggio è automatico." : "Trascina la maniglia per spostare."}
+</p>
 <div
   class="reorder-list"
   aria-label="Tappe del giorno"
@@ -66,7 +70,15 @@
 </div>
 
 <style>
-  .reorder-hint { margin: 0 0 10px; color: var(--muted); font-size: 0.88rem; }
+  .reorder-hint {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px dashed var(--c-accent);
+    border-radius: var(--r-sm);
+    background: var(--c-accent-soft);
+    color: var(--c-accent-ink);
+    font-size: var(--fs-sm);
+  }
   .reorder-list { display: flex; flex-direction: column; gap: 8px; }
   .reorder-item {
     user-select: none;

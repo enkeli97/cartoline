@@ -10,6 +10,7 @@
   import { offline } from "../lib/offline.js";
   import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, withStopOrder, type UserInfo } from "../lib/editing.js";
   import { createOrderSaver, ORDER_LOST, orderErrorMessage } from "../lib/reorder.js";
+  import { scrollBehavior } from "../lib/motion.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dayMapMode, markerAction, type MapMode } from "../lib/day-map.js";
   import DayMap from "../components/DayMap.svelte";
@@ -219,7 +220,7 @@
   function pulseStop(id: string, block: ScrollLogicalPosition) {
     pulseId = null;
     tick().then(() => {
-      root?.querySelector(`[data-stop-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block });
+      root?.querySelector(`[data-stop-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block });
       pulseId = id;
       clearTimeout(pulseTimer);
       pulseTimer = setTimeout(() => (pulseId = null), 1800);
@@ -338,7 +339,7 @@
     <DayMap day={shownDay} {homeBase} {checks} mode={mapMode} highlight={hoverId} onmarker={onMarker} onexpand={() => (expanded = true)} oncollapse={collapse} />
   {/if}
   <header class="day-head">
-    <div class="section-kicker">{day.kicker}</div>
+    <div class="day-kicker">{day.kicker}</div>
     <h2>{day.title}</h2>
     {#if day.intro}<p class="day-intro">{@html renderRichText(day.intro)}</p>{/if}
     {#if day.stops.length > 1 || gmaps}
@@ -365,6 +366,7 @@
         index={i}
         done={doneIds.has(stop.id)}
         pulse={pulseId === stop.id}
+        open={desktop.current && openId === stop.id}
         mapsUrl={$offline && !wide.current ? mapsPointUrl(stop) : null}
         onopen={() => requestOpen(stop.id)}
         ontoggle={(d) => ontoggle(stop.id, d)}
@@ -387,6 +389,15 @@
 
 <style>
   .day-head { margin-bottom: 16px; }
+  .day-kicker {
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--brick);
+  }
   .day-head h2 {
     margin: 0 0 6px;
     font-family: var(--font-display);

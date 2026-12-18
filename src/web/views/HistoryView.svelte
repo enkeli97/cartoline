@@ -3,6 +3,8 @@
   import { holdReload } from "../lib/app-update.js";
   import { offline } from "../lib/offline.js";
   import { actorLabel, formatWhen, isRestorable, restoreMessage, type UserInfo } from "../lib/editing.js";
+  import SectionHead from "../components/SectionHead.svelte";
+  import Icon from "../components/Icon.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
 
   let { tripId, users, version, onchanged }: { tripId: string; users: UserInfo[]; version: number; onchanged: () => Promise<void> } = $props();
@@ -55,11 +57,12 @@
 </script>
 
 <div class="history readable">
-  <div class="section-head phone-sr">
-    <div class="section-kicker">Viaggio</div>
-    <h2>Modifiche al piano</h2>
-    <p>Ogni cambiamento al piano, dal più recente. Spunte e note non sono incluse. Ripristina riporta il piano com'era prima della modifica.</p>
-  </div>
+  <SectionHead
+    kicker="Viaggio"
+    title="Modifiche al piano"
+    intro="Ogni cambiamento al piano, dal più recente. Spunte e note non sono incluse. Ripristina riporta il piano com'era prima della modifica."
+    inTopBar
+  />
 
   {#if $offline}
     <p class="empty-note" role="status">Sei offline: {revs ? "per ripristinare una modifica" : "per vedere le modifiche"} serve la connessione.</p>
@@ -75,13 +78,13 @@
   {:else if revs}
     {#each revs as r (r.id)}
       <div class="history-item">
-        <span class="history-no">#{r.id}</span>
         <div class="history-main">
-          <div class="history-summary">{r.summary}</div>
+          <span class="history-no">#{r.id}</span>
+          <span class="history-summary">{r.summary}</span>
           <div class="history-meta">{actorLabel(r.actor, users)} · {formatWhen(r.createdAt)}</div>
         </div>
         {#if isRestorable(revs, r)}
-          <button type="button" class="btn-ghost" disabled={$offline} onclick={() => (pending = r)}>Ripristina</button>
+          <button type="button" class="btn-ghost" disabled={$offline} onclick={() => (pending = r)}><Icon name="undo" size={18} />Ripristina</button>
         {/if}
       </div>
     {:else}
@@ -121,8 +124,7 @@
     border-radius: var(--radius);
   }
   .history-no {
-    flex: 0 0 auto;
-    min-width: 2.6em;
+    margin-right: 4px;
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
     font-weight: 600;
@@ -131,9 +133,11 @@
   .history-main { flex: 1; min-width: 0; }
   .history-summary { font-weight: 600; overflow-wrap: anywhere; }
   .history-meta { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); margin-top: 2px; }
-  .history-item .btn-ghost { flex: 0 0 auto; }
+  .history-item .btn-ghost { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; }
   @media (min-width: 768px) {
     .history-item { gap: 16px; padding: 12px 16px; }
-    .history-no { min-width: 3.4em; font-size: var(--fs-md); }
+    /* The number gets its own column; on the phone it opens the summary line. */
+    .history-main { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); column-gap: 16px; align-items: center; }
+    .history-no { grid-row: span 2; margin: 0; font-size: var(--fs-md); }
   }
 </style>

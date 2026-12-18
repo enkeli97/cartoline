@@ -1,7 +1,9 @@
 <script lang="ts">
   import { renderRichText } from "../lib/richtext.js";
-  import type { Booking, TripDoc } from "../../shared/trip.js";
+  import type { Booking, Stop, TripDoc } from "../../shared/trip.js";
   import { formatBookingWhen } from "../lib/format.js";
+  import Badge from "../components/Badge.svelte";
+  import SectionHead from "../components/SectionHead.svelte";
 
   let { trip }: { trip: TripDoc } = $props();
 
@@ -14,10 +16,10 @@
     restaurant: "Ristorante",
     other: "Altro",
   };
-  const STATUS: Record<Booking["status"], { label: string; cls: string }> = {
-    booked: { label: "Prenotato", cls: "badge-booked" },
-    walkin: { label: "Walk-in", cls: "badge-walkin" },
-    todo: { label: "Da prenotare", cls: "badge-tag" },
+  const STATUS: Record<Booking["status"], { label: string; badge: Stop["badgeType"] }> = {
+    booked: { label: "Prenotato", badge: "booked" },
+    walkin: { label: "Walk-in", badge: "walkin" },
+    todo: { label: "Da prenotare", badge: "tag" },
   };
   const byTime = (a: Booking, b: Booking) => (a.startsAt ?? "9999").localeCompare(b.startsAt ?? "9999");
   const logistics = $derived(trip.bookings.filter((b) => LOGISTICS.includes(b.kind)).sort(byTime));
@@ -31,7 +33,7 @@
     <div class="b-when">
       {#if when[0]}<span>{when[0]}</span>{#if when[1]}<span class="b-time">{when[1]}</span>{/if}{:else}<span class="b-nodate">Senza data</span>{/if}
     </div>
-    <span class="b-badge {st.cls}">{st.label} · {KIND_LABEL[b.kind]}</span>
+    <div class="b-badge"><Badge type={st.badge}>{st.label} · {KIND_LABEL[b.kind]}</Badge></div>
     <div class="b-main">
       <h4>{b.title}</h4>
       {#if b.details}<p>{@html renderRichText(b.details)}</p>{/if}
@@ -41,10 +43,7 @@
 {/snippet}
 
 <div class="info readable">
-  <div class="section-head phone-sr">
-    <div class="section-kicker">Viaggio</div>
-    <h2>Info &amp; prenotazioni</h2>
-  </div>
+  <SectionHead kicker="Viaggio" title="Info & prenotazioni" inTopBar />
 
   <!-- The trip intro and the theme eyebrow live here since the compact header dropped them. -->
   {#if trip.theme.eyebrow || trip.intro || trip.homeBase}
@@ -69,7 +68,6 @@
 </div>
 
 <style>
-
   .intro {
     position: relative;
     overflow: hidden;
@@ -144,7 +142,7 @@
   }
   .b-time { color: var(--muted); }
   .b-nodate { color: var(--muted); font-weight: 500; }
-  .b-badge { grid-area: badge; white-space: nowrap; }
+  .b-badge { grid-area: badge; display: flex; white-space: nowrap; }
   .b-main { grid-area: main; min-width: 0; }
   .b-main h4 {
     margin: 0;
@@ -155,6 +153,8 @@
     overflow-wrap: anywhere;
   }
   .b-main p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+  .piano-b { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 0.83rem; }
+  .piano-b :global(strong) { color: var(--brick); }
   @media (min-width: 768px) {
     .booking {
       grid-template-columns: 76px minmax(0, 1fr) auto;

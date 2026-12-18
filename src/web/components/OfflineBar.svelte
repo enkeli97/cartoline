@@ -59,7 +59,7 @@
       {#if e.kind === "note"}<p class="refused-note">{e.body}</p>{/if}
     </div>
     {#if e.kind === "note" && e.userId !== $user?.id}
-      <button type="button" class="btn-ghost" onclick={() => (discarding = e)}>Elimina</button>
+      <button type="button" class="btn-danger" onclick={() => (discarding = e)}>Elimina</button>
     {:else}
       <button type="button" class="btn-ghost" onclick={() => sync.dismiss(e)}>Ho capito</button>
     {/if}

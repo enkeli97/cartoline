@@ -8,6 +8,7 @@
   import { themed } from "../lib/theme.js";
   import OfflineBar from "../components/OfflineBar.svelte";
   import MotifIcon from "../components/MotifIcon.svelte";
+  import StateBox from "../components/StateBox.svelte";
   import TripCard from "../components/TripCard.svelte";
 
   let trips: TripSummary[] | null = $state(null);
@@ -74,11 +75,10 @@
 <main class="home" aria-busy={trips === null && !error}>
   {#if trips}<OfflineBar {savedAt} {waiting} {failed} />{/if}
   {#if error}
-    <div class="state-box" role="alert">
-      <h2>Impossibile caricare i viaggi</h2>
+    <StateBox title="Impossibile caricare i viaggi" role="alert">
       <p>{error}</p>
-      <button type="button" class="btn-primary" onclick={() => load()}>Riprova</button>
-    </div>
+      {#snippet actions()}<button type="button" class="btn-primary" onclick={() => load()}>Riprova</button>{/snippet}
+    </StateBox>
   {:else if trips === null}
     <p class="visually-hidden" role="status">Caricamento dei viaggi…</p>
     <div class="skeleton skeleton-featured" aria-hidden="true"></div>
@@ -87,15 +87,14 @@
       <div class="skeleton skeleton-card"></div>
     </div>
   {:else if trips.length === 0}
-    <div class="state-box empty-state">
-      <MotifIcon name="compass" size="56" strokeWidth={1.3} class="state-icon" />
-      <h2>Ancora nessun viaggio</h2>
+    <StateBox title="Ancora nessun viaggio">
+      {#snippet icon()}<MotifIcon name="compass" size="56" strokeWidth={1.3} class="empty-icon" />{/snippet}
       <p>
         I viaggi si creano chiedendo a Claude. Per esempio: <em>«Crea un viaggio a Lisbona dal 22 al 25 aprile, con le
         tappe di ogni giorno, il cibo tipico e le prenotazioni»</em>.
       </p>
       <p>Appena Claude lo salva, il viaggio compare qui con i colori del posto.</p>
-    </div>
+    </StateBox>
   {:else}
     {#if featured}
       {@const t = featured.trip}
@@ -298,6 +297,9 @@
     .fc-side { padding: 26px 32px; }
     .fc-cta { align-self: flex-start; }
   }
+
+  main.home :global(.empty-icon) { margin-bottom: 8px; color: var(--c-primary); opacity: 0.7; }
+  main.home em { color: var(--ink); }
 
   .trip-grid > :global(*) { min-width: 0; }
   .skeleton-featured { height: 210px; margin-bottom: 26px; }

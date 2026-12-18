@@ -2,6 +2,7 @@
   import { renderRichText } from "../lib/richtext.js";
   import type { Stop } from "../../shared/trip.js";
   import { formatStopTime } from "../lib/format.js";
+  import Badge from "./Badge.svelte";
   import ImgFrame from "./ImgFrame.svelte";
 
   let {
@@ -9,6 +10,7 @@
     index,
     done,
     pulse = false,
+    open = false,
     mapsUrl = null,
     onopen,
     ontoggle,
@@ -18,6 +20,8 @@
     index: number;
     done: boolean;
     pulse?: boolean;
+    /** Its detail is open beside the list. */
+    open?: boolean;
     /** Link to Google Maps, for when there is no map beside or above the list. */
     mapsUrl?: string | null;
     onopen: () => void;
@@ -48,6 +52,7 @@
   class="stop-card"
   class:done
   class:pulse
+  class:open
   data-stop-id={stop.id}
   onclick={onCardClick}
   onpointerenter={(e) => e.pointerType === "mouse" && onhover?.(true)}
@@ -63,10 +68,10 @@
   </div>
   <div class="stop-main">
     <div class="stop-meta">
-      {#if time}<span class="badge-time">{time}</span>{/if}
-      {#if stop.badge}<span class="badge-{stop.badgeType}">{stop.badge}</span>{/if}
+      {#if time}<Badge type="time">{time}</Badge>{/if}
+      {#if stop.badge}<Badge type={stop.badgeType}>{stop.badge}</Badge>{/if}
     </div>
-    <h3 class="stop-title"><button type="button" class="stop-open" onclick={onTitleClick}>{stop.title}</button></h3>
+    <h3 class="stop-title"><button type="button" class="stop-open" aria-current={open ? "true" : undefined} onclick={onTitleClick}>{stop.title}</button></h3>
     {#if stop.summary}<p class="stop-summary">{@html renderRichText(stop.summary)}</p>{/if}
     {#if stop.places.length}
       <div class="subplace-tags">
@@ -90,8 +95,13 @@
     gap: 12px;
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.15s;
+    /* Scrolled into view it stops below the phone's sticky top bar. */
+    scroll-margin-top: calc(var(--topbar-h) + var(--safe-top) + 16px);
   }
-  .stop-card:hover {
+  @media (min-width: 1024px) {
+    .stop-card { scroll-margin-top: 16px; }
+  }
+  .stop-card:hover, .stop-card.open {
     border-color: var(--c-accent);
     box-shadow: var(--shadow-md);
   }
