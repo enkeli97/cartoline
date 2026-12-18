@@ -107,7 +107,7 @@ Su ogni pull request GitHub Actions lancia controllo dei tipi, test e build.
 ## Sicurezza
 
 - Solo il server MCP (porta 3001) sarà pubblicato su internet con Tailscale Funnel, dietro OAuth 2.1. La web app non va mai su Funnel.
-- Sul server di casa la web app ascolta solo su un socket unix (`/run/cartoline/web.sock`) che possono aprire soltanto il servizio e root, cioè Tailscale: nessun altro programma può fingersi uno di noi due. Il server MCP ascolta solo su 127.0.0.1.
+- Sul server di casa la web app ascolta solo su un socket unix (`/run/cartoline/web.sock`) che possono aprire soltanto il servizio e root, cioè Tailscale. Inoltre `home-server` deve avere il tag Tailscale `tag:cartoline`: senza, un programma del server che apre `https://<host>:8443` riceverebbe da Tailscale l'identità del proprietario del server. `deploy/tailscale.sh up` non pubblica nulla se il tag manca. Con entrambe le condizioni gli altri programmi del server non possono fingersi uno di noi due; i limiti che restano sono in [docs/known-issues.md](docs/known-issues.md). Il server MCP ascolta solo su 127.0.0.1.
 - I testi scritti da Claude sono trattati come dati non fidati: l'app li mostra con un renderer che fa prima l'escape di tutto e accetta solo grassetto, corsivo e a capo, e apre solo link http(s).
 - Il server MCP rifiuta le richieste multiple, controlla Host e Origin, limita la dimensione dei dati e risponde con errori in italiano senza dettagli interni.
 

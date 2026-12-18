@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -90,6 +90,20 @@ describe("listen on a unix socket", () => {
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
   });
 
+  it.skipIf(process.getuid?.() === 0)("reports a directory it cannot read or clean as a ListenError", async () => {
+    leaveStaleSocket(sock);
+    for (const mode of [0o000, 0o500]) {
+      chmodSync(dir, mode);
+      try {
+        const err = await listen(hello, { path: sock }).catch((e: unknown) => e);
+        expect(err, mode.toString(8)).toBeInstanceOf(ListenError);
+        expect((err as Error).message).toMatch(/EACCES/);
+      } finally {
+        chmodSync(dir, 0o700);
+      }
+    }
+  });
+
   it("rejects when the directory is missing", async () => {
     await expect(listen(hello, { path: join(dir, "no", "web.sock") })).rejects.toThrow(/impossibile ascoltare/);
   });
@@ -119,6 +133,9 @@ describe("the web app behind tailscale serve on a unix socket", () => {
       servers.push(await listen(app.fetch, { path: sock }));
       expect((await get("/health")).status).toBe(200);
       expect((await get("/api/me")).status).toBe(401);
+      // A tagged node (home-server calling its own :8443): proxied, but without a login.
+      const { "Tailscale-User-Login": _login, ...tagged } = proxied;
+      expect((await get("/api/me", tagged)).status).toBe(401);
       expect(JSON.parse((await get("/api/me", proxied)).body)).toMatchObject({ id: "antonio" });
 
       const write = (origin: string) =>
@@ -153,8 +170,9 @@ describe("server process", () => {
     child.stderr.on("data", (d) => (out += d));
     const exit = new Promise<number | null>((r) => child.once("exit", (code) => r(code)));
     const ready = async () => {
-      for (let i = 0; i < 200 && !out.includes("MCP in ascolto"); i++) await new Promise((r) => setTimeout(r, 50));
-      expect(out).toContain("MCP in ascolto");
+      for (let i = 0; i < 200 && !out.includes("Cartoline in ascolto"); i++) await new Promise((r) => setTimeout(r, 50));
+      // MCP first: once the web app answers /health, both listeners are up.
+      expect(out).toMatch(/MCP in ascolto[\s\S]*Cartoline in ascolto/);
     };
     return { child, exit, ready, output: () => out };
   }
@@ -186,6 +204,7 @@ describe("server process", () => {
     const mcpBusy = run({ CARTOLINE_WEB_SOCKET: sock, MCP_PORT: String((busy.address() as AddressInfo).port) });
     expect(await mcpBusy.exit).toBe(1);
     expect(mcpBusy.output()).toMatch(/Avvio non riuscito: .*EADDRINUSE/);
+    expect(existsSync(sock)).toBe(false);
 
     const file = join(dir, "file");
     writeFileSync(file, "x");

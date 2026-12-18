@@ -39,8 +39,8 @@ describe("no request logging", () => {
     expect(calls).toEqual([
       "console.error(`Errore di configurazione: ${err.message}`);",
       "if (deleted > 0) console.log(`Storico sfoltito: ${trips} viaggi, ${deleted} revisioni`);",
-      "console.log(`Cartoline in ascolto su ${\"path\" in web ? `unix:${web.path}` : `http://127.0.0.1:${web.port}`}`);",
       "console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);",
+      "console.log(`Cartoline in ascolto su ${\"path\" in web ? `unix:${web.path}` : `http://127.0.0.1:${web.port}`}`);",
       "console.error(`Avvio non riuscito: ${err.message}`);",
       "if (config.publicUrl) console.log(`Indirizzo pubblico: ${config.publicUrl}`);",
     ]);

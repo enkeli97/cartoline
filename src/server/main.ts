@@ -50,11 +50,12 @@ async function start(): Promise<void> {
   // Public surface (Funnel): /mcp with bearer tokens, plus /oauth/* and /.well-known/* when CARTOLINE_PUBLIC_URL is set.
   const mcp = createMcpApp(db, { config });
   try {
+    // MCP first: the deploy checks only the web app's /health, which then implies that both are up.
+    await listen(mcp.fetch, { port: config.mcpPort });
+    console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);
     const web = config.webListen;
     await listen(app.fetch, web);
     console.log(`Cartoline in ascolto su ${"path" in web ? `unix:${web.path}` : `http://127.0.0.1:${web.port}`}`);
-    await listen(mcp.fetch, { port: config.mcpPort });
-    console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);
   } catch (err) {
     if (!(err instanceof ListenError)) throw err;
     // Never keep running with only one of the two listeners.

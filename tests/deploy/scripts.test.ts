@@ -336,6 +336,109 @@ describe("scripts", () => {
     expect(spawnSync("node", [join(DEPLOY, "tailscale-check.mjs"), "pre"], { input: "not json", encoding: "utf8" }).status).toBe(1);
   });
 
+  // Without the tag tailscaled adds the owner's login to requests that local processes of
+  // home-server send to its own :8443 address (#59).
+  const TAG = "tag:cartoline";
+  const H59 = "home-server.example.ts.net";
+  const BAD_STATUS: [string, string][] = [
+    ["no tag", JSON.stringify({ Self: { HostName: "home-server" } })],
+    ["another tag", JSON.stringify({ Self: { Tags: ["tag:cartoline2", "tag:server"] } })],
+    ["only a peer has it", JSON.stringify({ Self: {}, Peer: { k: { Tags: [TAG] } } })],
+    ["not a list", JSON.stringify({ Self: { Tags: TAG } })],
+    ["no Self", JSON.stringify({ Tags: [TAG] })],
+    ["null", "null"],
+    ["empty", ""],
+    ["not JSON", "errore"],
+  ];
+  const GOOD_STATUS = JSON.stringify({ Self: { Tags: ["tag:server", TAG] } });
+
+  it("tailscale-check.mjs tag requires the tag of the policy example on this node", () => {
+    expect(read("tailscale-acl.example.hujson")).toContain(`{"target": ["${TAG}"], "attr": ["funnel"]}`);
+    const run = (input: string) => spawnSync("node", [join(DEPLOY, "tailscale-check.mjs"), "tag"], { input, encoding: "utf8" });
+    expect(run(GOOD_STATUS).status).toBe(0);
+    for (const [name, input] of BAD_STATUS) {
+      const r = run(input);
+      expect(r.status, name).toBe(1);
+      expect(r.stderr, name).toMatch(/tag:cartoline/);
+    }
+  });
+
+  /** A PATH where this machine looks like home-server; `tailscale` answers with the given files. */
+  function homeServer(status: string, tailscaleExit = 0) {
+    const root = mkdtempSync(join(tmpdir(), "cartoline-hs-"));
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    const calls = join(root, "calls.log");
+    writeFileSync(calls, "");
+    writeFileSync(join(root, "status.json"), status);
+    const serve = {
+      TCP: { "443": { HTTPS: true }, "8443": { HTTPS: true } },
+      Web: {
+        [`${H59}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3001" } } },
+        [`${H59}:8443`]: { Handlers: { "/": { Proxy: `unix:${SOCKET}` } } },
+      },
+      AllowFunnel: { [`${H59}:443`]: true },
+    };
+    writeFileSync(join(root, "serve.json"), JSON.stringify(serve));
+    const stubs: Record<string, string> = {
+      uname: "echo Linux",
+      hostname: "echo home-server",
+      id: "echo 1000",
+      ss: "exit 0",
+      systemctl: "echo inactive",
+      sudo: 'exec "$@"',
+      tailscale: `echo "$*" >> "${calls}"\ncase "$1 $2" in\n"status "*) cat "${root}/status.json"; exit ${tailscaleExit};;\n"serve status") cat "${root}/serve.json";;\nesac`,
+    };
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+      chmodSync(join(bin, name), 0o755);
+    }
+    symlinkSync(process.execPath, join(bin, "node"));
+    return { root, bin, env: { PATH: `${bin}:/usr/bin:/bin` }, calls: () => readFileSync(calls, "utf8") };
+  }
+
+  it("tailscale.sh up publishes nothing unless home-server has the tag", () => {
+    const up = (status: string, exit = 0) => {
+      const hs = homeServer(status, exit);
+      try {
+        const r = spawnSync("bash", [join(DEPLOY, "tailscale.sh"), "up", "--apply"], { encoding: "utf8", env: hs.env });
+        return { ...r, calls: hs.calls() };
+      } finally {
+        rmSync(hs.root, { recursive: true, force: true });
+      }
+    };
+    const ok = up(GOOD_STATUS);
+    expect(ok.stderr).toBe("");
+    expect(ok.status).toBe(0);
+    expect(ok.calls).toContain(`serve --bg --https=8443 unix:${SOCKET}`);
+    for (const [name, status, exit] of [...BAD_STATUS.map(([n, s]) => [n, s, 0] as const), ["tailscale fails", GOOD_STATUS, 1] as const]) {
+      const r = up(status, exit);
+      expect(r.status, name).toBe(1);
+      expect(r.stderr, name).toMatch(/tailscale-acl\.example\.hujson/);
+      expect(r.calls, name).not.toMatch(/--bg/);
+    }
+  });
+
+  it("preflight.sh FAILs unless home-server has the tag, also when it cannot tell", () => {
+    const fn = /^check_tag\(\) \{[\s\S]*?^\}$/m.exec(read("preflight.sh"))?.[0];
+    expect(fn).toBeDefined();
+    expect(codeLines(read("preflight.sh")).some((l) => /^\s*check_tag$/.test(l))).toBe(true);
+    const run = (status: string, opts: { exit?: number; node?: boolean } = {}) => {
+      const hs = homeServer(status, opts.exit);
+      try {
+        if (opts.node === false) rmSync(join(hs.bin, "node"));
+        const code = `set -euo pipefail\nok() { echo "OK $*"; }\nfail() { echo "FAIL $*"; }\nSCRIPT_DIR=${DEPLOY}\n${fn}\ncheck_tag`;
+        return spawnSync("/bin/bash", ["-c", code], { encoding: "utf8", env: opts.node === false ? { PATH: hs.bin } : hs.env }).stdout;
+      } finally {
+        rmSync(hs.root, { recursive: true, force: true });
+      }
+    };
+    expect(run(GOOD_STATUS)).toMatch(/^OK /);
+    for (const [name, status] of BAD_STATUS) expect(run(status), name).toMatch(/^FAIL /);
+    expect(run(GOOD_STATUS, { exit: 1 })).toMatch(/^FAIL /);
+    expect(run(GOOD_STATUS, { node: false })).toMatch(/^FAIL .*node/);
+  });
+
   it("tailscale.sh checks the serve config before and after up, with sudo for status", () => {
     const code = codeLines(read("tailscale.sh")).join("\n");
     expect(code).toMatch(/check_serve pre/);
@@ -456,6 +559,14 @@ describe("scripts", () => {
       expect(ok.current).toBe(join(root, "good"));
       expect(ok.calls).toMatch(/^systemctl restart cartoline\n-u cartoline -- sh -c /);
       expect(ok.calls).toContain(`curl -fsS --max-time 5 --unix-socket ${SOCKET} http://localhost/health`);
+
+      mkdirSync(join(root, "broken"));
+      const broken = rollback("broken");
+      expect(broken.status).toBe(1);
+      expect(broken.stderr).toMatch(/incompleta/);
+      expect(broken.stderr).not.toMatch(/3000/);
+      expect(broken.current).toBe(join(root, "live"));
+      expect(broken.calls).toBe("");
 
       const refused = rollback("old");
       expect(refused.status).toBe(1);

@@ -10,7 +10,7 @@ Uso: deploy/preflight.sh [--help]
 
 Controlli di sola lettura su home-server (nessun sudo, nessuna modifica).
 Stampa OK / WARN / FAIL per: sistema, CPU (niente AVX), RAM e disco,
-/media/hdd-data, Node e npm, strumenti di build, Tailscale (serve e funnel),
+/media/hdd-data, Node e npm, strumenti di build, Tailscale (tag, serve e funnel),
 porte 3001/443/8443, socket della web app, utente cartoline, permessi di /opt/cartoline,
 /etc/cartoline/env e del database, stato di base degli altri servizi.
 Esce con 1 se c'è almeno un FAIL.
@@ -32,6 +32,7 @@ if [[ "$(id -u)" -eq 0 ]]; then
   exit 1
 fi
 
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)
 FAILS=0
 ok() { printf 'OK    %s\n' "$*"; }
 warn() { printf 'WARN  %s\n' "$*"; }
@@ -49,6 +50,19 @@ BASELINE_PORTS=(9665 9666 33473)
 VSFTPD_CONF=/etc/vsftpd.conf
 DATA=/media/hdd-data/cartoline
 WEB_SOCKET=/run/cartoline/web.sock
+
+# Without the tag, a local process that opens https://<host>:8443 gets the login of the node's
+# owner from tailscaled (#59). Anything that cannot be checked is a FAIL.
+check_tag() {
+  local out
+  if ! command -v node >/dev/null; then
+    fail "tag di home-server non verificabile: serve node (deploy/install-node.sh), poi ripeti"
+  elif out=$(tailscale status --self --json 2>/dev/null | node "$SCRIPT_DIR/tailscale-check.mjs" tag 2>&1); then
+    ok "home-server ha il tag tag:cartoline"
+  else
+    fail "tag di home-server (vedi deploy/tailscale-acl.example.hujson): $out"
+  fi
+}
 
 # True if share path $1 is the data dir or one of its parents.
 covers_data() {
@@ -153,6 +167,7 @@ if command -v tailscale >/dev/null; then
   status_json=$(tailscale status --self --json 2>/dev/null || true)
   dns=$(sed -n 's/.*"DNSName": *"\([^"]*\)".*/\1/p' <<<"$status_json" | head -n1)
   if [[ -n "$dns" ]]; then ok "nome DNS: ${dns%.} (CARTOLINE_PUBLIC_URL = https://${dns%.})"; else warn "nome DNS non letto da tailscale status --self"; fi
+  check_tag
   for kind in serve funnel; do
     if out=$(tailscale "$kind" status 2>&1); then
       if [[ -z "$out" || "$out" == *"No serve config"* ]]; then

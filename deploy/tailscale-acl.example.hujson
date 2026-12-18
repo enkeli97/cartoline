@@ -12,8 +12,35 @@
 // 4. Assegna il tag a home-server SOLO dalla console (Machines > home-server >
 //    Edit ACL tags). Non usare "tailscale up --advertise-tags" sul server: tailscale up
 //    reimposta tutte le opzioni non ripetute (exit node, DNS, ecc.) e può scollegare
-//    il server. Un dispositivo con tag non appartiene più a un utente: controlla
-//    eventuali regole "ssh" con autogroup:self e la scadenza della chiave.
+//    il server.
+//    Il tag è OBBLIGATORIO per la web app. Ogni utente o programma di home-server può
+//    aprire https://<host>:8443 dal server stesso: senza tag Tailscale aggiunge alla
+//    richiesta il login del proprietario del server, cioè Antonio. Con il tag non
+//    aggiunge nessun login e la web app risponde 401. deploy/tailscale.sh up si rifiuta
+//    di pubblicare senza il tag e deploy/preflight.sh lo segnala come FAIL.
+//    Che cosa cambia con il tag, da sapere PRIMA di assegnarlo:
+//    - Proprietà: home-server non appartiene più ad Antonio ma al tag. Dalla console non
+//      si può togliere l'ultimo tag: per tornare indietro serve un nuovo login sul server
+//      con il proprio account. Un nuovo login come utente toglie tutti i tag: dopo ogni
+//      login sul server rilancia deploy/preflight.sh.
+//    - Accesso al server: le regole che lo raggiungono come dispositivo di Antonio
+//      (autogroup:self) non valgono più. Serve una regola verso tag:cartoline o "*",
+//      come quella di Antonio qui sotto: salvala PRIMA di assegnare il tag, altrimenti
+//      perdi SSH, Plex, Samba e Pi-hole dalla tailnet.
+//    - Accesso dal server: home-server non vale più come sorgente "antonio@..." né
+//      autogroup:member. Se deve raggiungere altri dispositivi (per esempio per un
+//      backup), serve una regola con sorgente "tag:cartoline".
+//    - SSH: OpenSSH normale continua a funzionare se la porta 22 è permessa. Se invece
+//      usi Tailscale SSH, la regola "ssh" con destinazione autogroup:self non vale più:
+//      ne serve una con destinazione "tag:cartoline". Da un dispositivo con tag non si
+//      può usare Tailscale SSH verso i dispositivi di un utente.
+//    - Scadenza della chiave: assegnare il tag dalla console non la cambia; viene
+//      disattivata solo da una nuova autenticazione con il tag. Controllala in Machines
+//      e, se serve, usa "Disable key expiry": se scade, il server esce dalla tailnet.
+//    Tieni un accesso al server dalla rete di casa (SSH in LAN) mentre fai la modifica.
+//    Verifica finale sul server, come utente diverso da root e cartoline:
+//      curl -s -o /dev/null -w '%{http_code}\n' https://<host>.<tailnet>.ts.net:8443/api/me
+//    deve stampare 401. Se stampa 200, togli subito la pubblicazione: tailscale.sh off --apply.
 // 5. DNS: se nella console (DNS > Nameservers) la tailnet usa Pi-hole su home-server,
 //    togliendo la regola "tutti verso tutto" Francesca perde il DNS e quindi internet
 //    quando è collegata. Controlla le impostazioni DNS prima di salvare. Se Pi-hole è

@@ -26,17 +26,30 @@ function probe(path: string): Promise<string> {
   });
 }
 
-/** Removes a socket left behind by a crash. Never removes a live socket or any other kind of file. */
+/** Runs a file operation on the socket path; a failure (e.g. EACCES) becomes a ListenError. */
+function onPath<T>(path: string, op: () => T): T {
+  try {
+    return op();
+  } catch (err) {
+    throw new ListenError(`impossibile preparare il socket ${path} (${(err as NodeJS.ErrnoException).code ?? String(err)}).`);
+  }
+}
+
+/**
+ * Removes a socket left behind by a crash. Never removes a live socket or any other kind of file.
+ * Assumes a single starter (one systemd unit): two processes starting at the same moment could both
+ * find the socket dead, and the second could remove the one the first has just created.
+ */
 async function clearStaleSocket(path: string): Promise<void> {
   // lstat: a symlink is refused, not followed.
-  const st = lstatSync(path, { throwIfNoEntry: false });
+  const st = onPath(path, () => lstatSync(path, { throwIfNoEntry: false }));
   if (!st) return;
   if (!st.isSocket()) throw new ListenError(`${path} esiste e non è un socket: non lo tocco.`);
   const state = await probe(path);
   if (state === "live") throw new ListenError(`il socket ${path} è già in uso da un altro processo.`);
   if (state === "ENOENT") return;
   if (state !== "ECONNREFUSED") throw new ListenError(`impossibile controllare il socket ${path} (${state}).`);
-  unlinkSync(path);
+  onPath(path, () => unlinkSync(path));
 }
 
 /** Starts an HTTP server and resolves once it listens; rejects with ListenError if it cannot. */

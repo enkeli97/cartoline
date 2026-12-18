@@ -12,7 +12,8 @@ Uso: deploy/tailscale.sh [--apply] [up|off|status]
 
   up      (predefinito) pubblica 8443 -> unix:/run/cartoline/web.sock solo nella
           tailnet e 443 -> 127.0.0.1:3001 su internet (Funnel). Si ferma se 443 o
-          8443 puntano già a qualcos'altro o se 3001 è di un altro processo.
+          8443 puntano già a qualcos'altro, se 3001 è di un altro processo o se
+          home-server non ha il tag tag:cartoline (deploy/tailscale-acl.example.hujson).
   off     toglie funnel da 443 e serve da 8443 (le altre porte restano).
   status  mostra lo stato di serve e di funnel (sola lettura).
 Senza --apply up e off mostrano soltanto i comandi ([dry-run]).
@@ -58,6 +59,12 @@ check_serve() {
   sudo tailscale serve status --json | node "$SCRIPT_DIR/tailscale-check.mjs" "$1"
 }
 
+# home-server must be tagged: otherwise a local process that opens https://<host>:8443 gets the
+# login of the node's owner from tailscaled (#59).
+check_tag() {
+  tailscale status --self --json | node "$SCRIPT_DIR/tailscale-check.mjs" tag
+}
+
 # 127.0.0.1:3001 must be free or held while cartoline is active. The web app's socket needs no
 # check: only root can create anything in /run, so no other process can take its place.
 check_local_port() {
@@ -78,6 +85,11 @@ case "$ACTION" in
     ;;
   up)
     if [[ "$APPLY" -eq 1 ]]; then
+      if ! check_tag; then
+        echo "Non pubblico nulla. Assegna il tag dalla console di Tailscale, dopo aver letto le note" >&2
+        echo "in deploy/tailscale-acl.example.hujson, poi ripeti up." >&2
+        exit 1
+      fi
       if ! check_serve pre; then
         echo "Se 8443 punta ancora a http://127.0.0.1:3000 (Cartoline prima del socket), togli prima" >&2
         echo "la vecchia configurazione: deploy/tailscale.sh off --apply, poi ripeti up." >&2
@@ -85,7 +97,7 @@ case "$ACTION" in
       fi
       check_local_port
     else
-      echo "[dry-run] controllo prima: serve status --json con tailscale-check.mjs pre, ss -ltnH (porta locale 3001)"
+      echo "[dry-run] controllo prima: status --self --json con tailscale-check.mjs tag, serve status --json con tailscale-check.mjs pre, ss -ltnH (porta locale 3001)"
     fi
     run sudo tailscale serve --bg --https=8443 unix:/run/cartoline/web.sock
     run sudo tailscale funnel --bg --https=443 http://127.0.0.1:3001
