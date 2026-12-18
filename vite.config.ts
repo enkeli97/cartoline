@@ -28,5 +28,7 @@ export default defineConfig({
     }),
   ],
   build: { outDir: "../../dist/web", emptyOutDir: true },
-  server: { port: 5173, proxy: { "/api": api, "/health": api } },
+  // Vite's string shorthand rewrites Host, and the API then refuses the page's writes as cross-origin
+  // (src/server/http/same-origin.ts). Keeping Host leaves that check as it is.
+  server: { port: 5173, proxy: { "/api": { target: api, changeOrigin: false }, "/health": api } },
 });
