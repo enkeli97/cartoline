@@ -19,8 +19,9 @@ const SCRIPTS = [
   "deploy.sh",
   "verify-runtime.sh",
   "cartoline-admin.sh",
+  "mac-backup.sh",
 ];
-const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "loopback-guard.sh", "deploy.sh"];
+const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "loopback-guard.sh", "deploy.sh", "mac-backup.sh"];
 const STUBS = ["sudo", "systemctl", "tailscale", "useradd", "usermod", "apt-get", "ssh", "rsync", "npm", "curl", "install", "ln", "chown", "chmod", "nft", "rm"];
 
 /** Every text file git knows about (tracked or new and not ignored). */
@@ -363,13 +364,34 @@ describe("scripts", () => {
     }
   });
 
+  // macOS checks every new executable at its first run (100-250 ms each), so the stubs are written
+  // once and never changed; what varies comes from the environment. node is in its own directory,
+  // so that a test can leave it out.
+  let hsDir: string;
+  beforeAll(() => {
+    hsDir = mkdtempSync(join(tmpdir(), "cartoline-hs-"));
+    const stubs: Record<string, string> = {
+      uname: "echo Linux",
+      hostname: "echo home-server",
+      id: "echo 1000",
+      ss: "exit 0",
+      systemctl: "echo inactive",
+      sudo: 'exec "$@"',
+      tailscale: `echo "$*" >> "$HS_DATA/calls.log"\ncase "$1 $2" in\n"status "*) cat "$HS_DATA/status.json"; exit "$HS_EXIT";;\n"serve status") cat "$HS_DATA/serve.json";;\nesac`,
+    };
+    for (const d of ["bin", "node"]) mkdirSync(join(hsDir, d));
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(join(hsDir, "bin", name), `#!/bin/sh\n${body}\n`);
+      chmodSync(join(hsDir, "bin", name), 0o755);
+    }
+    symlinkSync(process.execPath, join(hsDir, "node", "node"));
+  });
+  afterAll(() => rmSync(hsDir, { recursive: true, force: true }));
+
   /** A PATH where this machine looks like home-server; `tailscale` answers with the given files. */
   function homeServer(status: string, tailscaleExit = 0, serveStatus?: string) {
-    const root = mkdtempSync(join(tmpdir(), "cartoline-hs-"));
-    const bin = join(root, "bin");
-    mkdirSync(bin);
-    const calls = join(root, "calls.log");
-    writeFileSync(calls, "");
+    const root = mkdtempSync(join(hsDir, "data-"));
+    writeFileSync(join(root, "calls.log"), "");
     writeFileSync(join(root, "status.json"), status);
     const serve = {
       TCP: { "443": { HTTPS: true }, "8443": { HTTPS: true } },
@@ -380,21 +402,13 @@ describe("scripts", () => {
       AllowFunnel: { [`${H59}:443`]: true },
     };
     writeFileSync(join(root, "serve.json"), serveStatus ?? JSON.stringify(serve));
-    const stubs: Record<string, string> = {
-      uname: "echo Linux",
-      hostname: "echo home-server",
-      id: "echo 1000",
-      ss: "exit 0",
-      systemctl: "echo inactive",
-      sudo: 'exec "$@"',
-      tailscale: `echo "$*" >> "${calls}"\ncase "$1 $2" in\n"status "*) cat "${root}/status.json"; exit ${tailscaleExit};;\n"serve status") cat "${root}/serve.json";;\nesac`,
+    const data = { HS_DATA: root, HS_EXIT: String(tailscaleExit) };
+    return {
+      root,
+      env: { PATH: `${hsDir}/node:${hsDir}/bin:/usr/bin:/bin`, ...data },
+      envWithoutNode: { PATH: `${hsDir}/bin`, ...data },
+      calls: () => readFileSync(join(root, "calls.log"), "utf8"),
     };
-    for (const [name, body] of Object.entries(stubs)) {
-      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
-      chmodSync(join(bin, name), 0o755);
-    }
-    symlinkSync(process.execPath, join(bin, "node"));
-    return { root, bin, env: { PATH: `${bin}:/usr/bin:/bin` }, calls: () => readFileSync(calls, "utf8") };
   }
 
   it("tailscale.sh up publishes nothing unless home-server has the tag", () => {
@@ -436,9 +450,8 @@ describe("scripts", () => {
     const run = (status: string, opts: { exit?: number; node?: boolean; dir?: string } = {}) => {
       const hs = homeServer(status, opts.exit);
       try {
-        if (opts.node === false) rmSync(join(hs.bin, "node"));
         const code = `set -euo pipefail\nok() { echo "OK $*"; }\nfail() { echo "FAIL $*"; }\nSCRIPT_DIR=${opts.dir ?? DEPLOY}\n${fn}\ncheck_tag`;
-        return spawnSync("/bin/bash", ["-c", code], { encoding: "utf8", env: opts.node === false ? { PATH: hs.bin } : hs.env }).stdout;
+        return spawnSync("/bin/bash", ["-c", code], { encoding: "utf8", env: opts.node === false ? hs.envWithoutNode : hs.env }).stdout;
       } finally {
         rmSync(hs.root, { recursive: true, force: true });
       }
