@@ -70,7 +70,8 @@
 
   /** Single source of truth: re-read the trip doc after any change to the plan. */
   async function refresh() {
-    show(++reads, await sync.freshTrip(tripId));
+    const read = ++reads;
+    await sync.freshTrip(tripId, (l) => show(read, l));
   }
   // Reads can overlap (back online while an edit is saved): an older one never replaces a newer one.
   let reads = 0;
@@ -93,13 +94,17 @@
   });
 
   function loadUsers() {
-    sync.users().then((u) => (users = u.value), (e) => console.error("users failed", e));
+    sync.users((u) => (users = u.value)).catch((e) => console.error("users failed", e));
   }
 
   async function load() {
     if (!base) loadError = null;
     try {
-      show(++reads, await sync.trip(tripId));
+      const read = ++reads;
+      await sync.trip(tripId, (l) => {
+        // What is on the screen is at least as new as the saved copy.
+        if (!l.cached || !base) show(read, l);
+      });
       loadError = null;
     } catch (e) {
       console.error("trip load failed", e);
@@ -282,7 +287,7 @@
 
     <main class="trip-content">
       {#if desktop.current}<TripHeader {trip} {today} diary={section === "diary"} />{/if}
-      <OfflineBar savedAt={base?.savedAt ?? ""} />
+      <OfflineBar savedAt={base?.savedAt ?? ""} waiting={!!base?.cached} />
       {#if section === "today"}
         <p class="visually-hidden" role="status">Apertura del giorno di oggi…</p>
       {:else if day}

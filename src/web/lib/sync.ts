@@ -6,7 +6,14 @@ import type { OfflineStorage } from "./offline-storage.js";
 import { applyEntries, bySendOrder, checkKey, noteKey, sendFailure, type OutboxEntry } from "./outbox.js";
 
 /** A server answer and when it was read: `savedAt` is the time in the offline banner. */
-export type Loaded<T> = { value: T; savedAt: string };
+export type Loaded<T> = {
+  value: T;
+  savedAt: string;
+  /** The copy saved on this device, not an answer. */
+  cached?: true;
+};
+/** Receives what there is to show: a first time with the saved copy if the server is slow, then its answer. */
+export type Show<T> = (loaded: Loaded<T>) => void;
 
 export type SyncDeps = {
   storage: OfflineStorage;
@@ -15,7 +22,7 @@ export type SyncDeps = {
   uuid: () => string;
   /** Runs `fn` in one tab at a time. */
   lock: (fn: () => Promise<void>) => Promise<void>;
-  /** How long to wait for a server that does not answer before showing the cached copy. */
+  /** How long to wait for a slow server before showing the cached copy. */
   graceMs: number;
 };
 
@@ -44,6 +51,9 @@ export class Sync {
   #sentListeners = new Set<(entries: OutboxEntry[]) => void>();
   #sending: Promise<void> | null = null;
   #again = false;
+  #reads = 0;
+  /** Per cache key, the read whose answer is stored. */
+  #cachedRead = new Map<string, number>();
 
   constructor(deps: SyncDeps) {
     this.#deps = deps;
@@ -86,61 +96,75 @@ export class Sync {
 
   // ---- reading ----
 
-  /** The server's answer, or the cached copy if the server cannot be reached. Other errors (401, 404…) are thrown. */
-  async #load<T>(key: string, read: () => Promise<T>): Promise<Loaded<T>> {
-    const { storage, graceMs } = this.#deps;
-    const cached = storage.getCache<Loaded<T>>(key);
-    const fresh = this.#fresh(key, read);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<Loaded<T>>((resolve, reject) => {
-      const settle = async () => {
-        const copy = await cached;
-        if (!copy) return; // nothing to show: wait for the server
-        this.reachable(false); // the answer, if it comes, flips it back and views reload
-        resolve(copy);
-      };
-      timer = setTimeout(() => void settle().catch(reject), this.#offline ? 0 : graceMs);
-    });
+  /**
+   * Shows the server's answer. If it takes longer than the grace time (no wait when offline) the
+   * cached copy is shown first, marked `cached`; if the server cannot be reached the copy is all
+   * there is. A slow server is not "offline": only a failed request says that. Other errors
+   * (401, 404…), and a failure with no copy to show, are thrown.
+   * `finish` completes any value in the same tick in which it is shown.
+   */
+  async #load<T>(key: string, read: () => Promise<T>, show: Show<T>, finish: (value: T) => T = (v) => v): Promise<void> {
+    const cached = this.#deps.storage.getCache<Loaded<T>>(key);
+    let settled = false;
+    let copied = false;
+    const showCopy = (copy: Loaded<T>) => {
+      copied = true;
+      show({ ...copy, value: finish(copy.value), cached: true });
+    };
+    const early = async () => {
+      const copy = await cached;
+      if (copy && !settled) showCopy(copy);
+    };
+    const timer = setTimeout(() => void early(), this.#offline ? 0 : this.#deps.graceMs);
     try {
-      return await Promise.race([fresh, late]);
+      await this.#fresh(key, read, (loaded) => {
+        settled = true;
+        show(loaded);
+      }, finish);
     } catch (e) {
-      const copy = isUnreachable(e) ? await cached : undefined;
+      settled = true;
+      if (!isUnreachable(e)) throw e;
+      const copy = await cached;
       if (!copy) throw e;
-      return copy;
+      if (!copied) showCopy(copy);
     } finally {
       clearTimeout(timer);
     }
   }
 
-  async #fresh<T>(key: string, read: () => Promise<T>): Promise<Loaded<T>> {
-    const loaded = { value: await read(), savedAt: this.#deps.now().toISOString() };
-    await this.#deps.storage.putCache(key, loaded);
-    return loaded;
+  async #fresh<T>(key: string, read: () => Promise<T>, show: Show<T>, finish: (value: T) => T = (v) => v): Promise<void> {
+    const turn = ++this.#reads;
+    const value = finish(await read());
+    const loaded = { value, savedAt: this.#deps.now().toISOString() };
+    show(loaded);
+    if (turn < (this.#cachedRead.get(key) ?? 0)) return; // a later read is already stored
+    this.#cachedRead.set(key, turn);
+    void this.#deps.storage.putCache(key, loaded); // nobody waits for the disk
   }
 
-  trips(): Promise<Loaded<TripSummary[]>> {
-    return this.#load("trips", () => this.#deps.api.trips());
+  trips(show: Show<TripSummary[]>): Promise<void> {
+    return this.#load("trips", () => this.#deps.api.trips(), show);
   }
-  users(): Promise<Loaded<UserInfo[]>> {
-    return this.#load("users", () => this.#deps.api.users());
+  users(show: Show<UserInfo[]>): Promise<void> {
+    return this.#load("users", () => this.#deps.api.users(), show);
   }
 
   /** Entries sent while the request was under way are applied again: the answer may predate them. */
-  async #readTrip(id: string): Promise<TripDoc> {
+  #withSent(): (doc: TripDoc) => TripDoc {
     const before = this.#sent.length;
-    return applyEntries(await this.#deps.api.trip(id), this.#sent.slice(before));
+    return (doc) => applyEntries(doc, this.#sent.slice(before));
   }
-  async trip(id: string): Promise<Loaded<TripDoc>> {
+  async trip(id: string, show: Show<TripDoc>): Promise<void> {
     try {
-      return await this.#load(`trip:${id}`, () => this.#readTrip(id));
+      await this.#load(`trip:${id}`, () => this.#deps.api.trip(id), show, this.#withSent());
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) await this.#deps.storage.deleteCache(`trip:${id}`);
+      if (e instanceof ApiError && e.status === 404) void this.#deps.storage.deleteCache(`trip:${id}`);
       throw e;
     }
   }
   /** From the server only: after a change to the plan the cached copy would show the old one. */
-  freshTrip(id: string): Promise<Loaded<TripDoc>> {
-    return this.#fresh(`trip:${id}`, () => this.#readTrip(id));
+  freshTrip(id: string, show: Show<TripDoc>): Promise<void> {
+    return this.#fresh(`trip:${id}`, () => this.#deps.api.trip(id), show, this.#withSent());
   }
 
   // ---- identity ----
@@ -150,15 +174,12 @@ export class Sync {
       const me = await this.#deps.api.me();
       this.#setUser(me);
       return me;
-    }).then(
-      (me) => {
-        if (!this.#user) this.#setUser(me.value);
-      },
-      (e) => {
-        console.error("me failed", e);
-        this.#identity = null;
-      },
-    ));
+    }, (me) => {
+      if (!this.#user) this.#setUser(me.value);
+    }).catch((e) => {
+      console.error("me failed", e);
+      this.#identity = null;
+    }));
   }
   #setUser(me: UserInfo): void {
     if (this.#user?.id === me.id) return;

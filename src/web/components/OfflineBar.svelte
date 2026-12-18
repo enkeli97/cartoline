@@ -5,7 +5,7 @@
 
   // What the user has to know about the connection: that the data is a saved copy and how old it
   // is, how much still has to be sent, and what the server refused for good.
-  let { savedAt }: { savedAt: string } = $props();
+  let { savedAt, waiting }: { savedAt: string; /** The page shows the saved copy and the server has not answered yet. */ waiting: boolean } = $props();
   const { entries, stalled } = sync;
   const pending = $derived($entries.filter((e) => e.refused === undefined).length);
   const refused = $derived($entries.filter((e) => e.refused !== undefined));
@@ -13,9 +13,9 @@
   const showPending = $derived(pending > 0 && ($offline || $stalled));
 </script>
 
-{#if $offline || showPending}
+{#if $offline || waiting || showPending}
   <div class="offline-bar" role="status">
-    {#if $offline}<span>offline — dati del {formatWhen(savedAt)}</span>{/if}
+    {#if $offline || waiting}<span>{$offline ? "offline" : "il server tarda a rispondere"} — dati del {formatWhen(savedAt)}</span>{/if}
     {#if showPending}<span class="pending">{pendingText(pending)}</span>{/if}
   </div>
 {/if}

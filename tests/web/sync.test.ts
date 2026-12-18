@@ -13,7 +13,7 @@ import type { TripDoc } from "../../src/shared/trip.js";
 import { api, ApiError, watchReachability } from "../../src/web/lib/api.js";
 import { MemoryStorage } from "../../src/web/lib/offline-storage.js";
 import { applyEntries } from "../../src/web/lib/outbox.js";
-import { Sync } from "../../src/web/lib/sync.js";
+import { Sync, type Loaded } from "../../src/web/lib/sync.js";
 
 // The real API client against the real server, with a network that can fail in between.
 const T = "dublino-2026";
@@ -66,6 +66,13 @@ function open(storage = new MemoryStorage()) {
   watchReachability((ok) => sync.reachable(ok));
   return { sync, storage };
 }
+/** The last thing the views were given to show. */
+async function read(sync: Sync, id = T): Promise<Loaded<TripDoc>> {
+  let last!: Loaded<TripDoc>;
+  await sync.trip(id, (l) => (last = l));
+  return last;
+}
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const server = () => loadTripDoc(db, T)!;
 const stops = () => server().days.flatMap((d) => d.stops);
 const settled = async (sync: Sync) => {
@@ -79,48 +86,129 @@ describe("reading", () => {
   it("shows the last trip, list and people when the server is down or the proxy answers 502", async () => {
     const { sync, storage } = open();
     await sync.start();
-    const online = await sync.trip(T);
-    await sync.trips();
-    await sync.users();
+    const online = await read(sync);
+    expect(online.cached).toBeUndefined();
+    await sync.trips(() => {});
+    await sync.users(() => {});
     for (const state of ["down", "gateway"] as const) {
       net = state;
       const { sync: later } = open(storage);
       await later.start();
-      expect(await later.trip(T)).toEqual(online);
-      expect((await later.trips()).value[0]!.id).toBe(T);
-      expect((await later.users()).value).toHaveLength(2);
+      expect(await read(later)).toEqual({ ...online, cached: true });
+      const trips = vi.fn();
+      await later.trips(trips);
+      expect(trips.mock.lastCall![0].value[0].id).toBe(T);
+      const users = vi.fn();
+      await later.users(users);
+      expect(users.mock.lastCall![0].value).toHaveLength(2);
       expect(get(later.offline)).toBe(true);
     }
   });
 
-  it("shows the cached copy while a server that does not answer keeps it waiting", async () => {
+  it("shows the cached copy while the server is slow, then its answer: not offline, no reload", async () => {
     const { sync, storage } = open();
-    await sync.trip(T);
-    net = "hung";
+    await read(sync);
     const { sync: later } = open(storage);
-    expect((await later.trip(T)).value.id).toBe(T);
+    const flips: boolean[] = [];
+    later.offline.subscribe((o) => flips.push(o));
+    // As the views do: read again whenever the server is back.
+    let seen = 0;
+    later.resynced.subscribe((n) => {
+      if (n !== seen) void read(later);
+      seen = n;
+    });
+    calls = [];
+    intercept = async (_p, _m, go) => {
+      await pause(60);
+      return go();
+    };
+    const shown: (true | undefined)[] = [];
+    await later.trip(T, (l) => shown.push(l.cached));
+    expect(shown).toEqual([true, undefined]);
+    await pause(200);
+    expect(calls).toHaveLength(1);
+    expect(flips).toEqual([false]);
+  });
+
+  it("a server that never answers ends as offline, with the copy shown once", async () => {
+    const { sync, storage } = open();
+    await read(sync);
+    const { sync: later } = open(storage);
+    intercept = async () => {
+      await pause(60);
+      throw new TypeError("gave up");
+    };
+    const show = vi.fn();
+    await later.trip(T, show);
+    expect(show).toHaveBeenCalledTimes(1);
     expect(get(later.offline)).toBe(true);
+  });
+
+  it("an answer that comes while the copy is being read is the only one shown", async () => {
+    const { sync, storage } = open();
+    await read(sync);
+    const { sync: later } = open(storage);
+    const getCache = storage.getCache.bind(storage);
+    storage.getCache = async <V>(key: string) => {
+      await pause(120);
+      return getCache<V>(key);
+    };
+    intercept = async (_p, _m, go) => {
+      await pause(60);
+      return go();
+    };
+    const show = vi.fn();
+    await later.trip(T, show);
+    await pause(120);
+    expect(show.mock.calls.map(([l]) => l.cached)).toEqual([undefined]);
+    expect(get(later.offline)).toBe(false);
+  });
+
+  it("does not wait for the cache to be written", async () => {
+    const { sync, storage } = open();
+    storage.putCache = () => new Promise(() => {});
+    expect((await read(sync)).value.id).toBe(T);
+  });
+
+  it("an older answer does not replace a newer cached copy", async () => {
+    const { sync, storage } = open();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    intercept = async (_p, _m, go) => {
+      const res = await go();
+      await held;
+      return res;
+    };
+    const slow = read(sync);
+    await pause(5);
+    intercept = null;
+    const day = server().days[0]!;
+    await api.setDayStops(T, day.id, day.stops.map((s) => s.id).reverse());
+    await sync.freshTrip(T, () => {});
+    release();
+    await slow;
+    expect((await storage.getCache<Loaded<TripDoc>>(`trip:${T}`))!.value.days).toEqual(server().days);
   });
 
   it("fails when there is nothing cached", async () => {
     net = "down";
     const { sync } = open();
-    await expect(sync.trip(T)).rejects.toMatchObject({ status: 0 });
+    await expect(read(sync)).rejects.toMatchObject({ status: 0 });
   });
 
   it("a 401 is not offline: no cached data", async () => {
     const { sync, storage } = open();
-    await sync.trip(T);
+    await read(sync);
     login = "stranger";
     const { sync: later } = open(storage);
-    await expect(later.trip(T)).rejects.toMatchObject({ status: 401 });
+    await expect(read(later)).rejects.toMatchObject({ status: 401 });
     expect(get(later.offline)).toBe(false);
   });
 
   it("forgets a trip that no longer exists", async () => {
     const { sync, storage } = open();
     await storage.putCache("trip:gone", { value: {}, savedAt: "x" });
-    await expect(sync.trip("gone")).rejects.toBeInstanceOf(ApiError);
+    await expect(read(sync, "gone")).rejects.toBeInstanceOf(ApiError);
     expect(await storage.getCache("trip:gone")).toBeUndefined();
   });
 
@@ -135,7 +223,7 @@ describe("reading", () => {
       if (method === "GET" && path.endsWith(T)) await held;
       return res;
     };
-    const slow = sync.trip(T);
+    const slow = read(sync);
     await new Promise((r) => setTimeout(r, 5));
     await sync.toggleCheck(T, stop, true);
     await settled(sync);
@@ -148,7 +236,7 @@ describe("queue", () => {
   it("check on, off and on again offline, plus a note: the server gets the final state when it is back", async () => {
     const { sync, storage } = open();
     await sync.start();
-    const { value: doc } = await sync.trip(T);
+    const { value: doc } = await read(sync);
     const [a, b] = stops();
     net = "down";
     await sync.toggleCheck(T, a!, true);
@@ -314,7 +402,7 @@ describe("queue", () => {
   it("tells views which entries arrived and keeps the cached copy in step", async () => {
     const { sync, storage } = open();
     await sync.start();
-    await sync.trip(T);
+    await read(sync);
     const arrived: string[] = [];
     sync.onSent((entries) => arrived.push(...entries.map((e) => e.kind)));
     await sync.toggleCheck(T, stops()[0]!, true);
