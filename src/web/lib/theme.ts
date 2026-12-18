@@ -51,6 +51,7 @@ function onColor(bg: string): string {
   return contrastRatio(WHITE, bg) >= contrastRatio(INK, bg) ? WHITE : INK;
 }
 
+/** Every family is declared in styles/fonts.css. */
 export const FONT_STACKS: Record<DisplayFont, string> = {
   fraunces: "'Fraunces', Georgia, serif",
   playfair: "'Playfair Display', Georgia, serif",
@@ -62,27 +63,6 @@ export const FONT_STACKS: Record<DisplayFont, string> = {
 
 export function fontStack(name: DisplayFont | undefined): string {
   return FONT_STACKS[name ?? "fraunces"] ?? FONT_STACKS.fraunces;
-}
-
-/** Google Fonts families; Fraunces is always loaded by index.html. */
-const FONT_FAMILIES: Partial<Record<DisplayFont, string>> = {
-  playfair: "Playfair+Display:wght@500;600;700",
-  cormorant: "Cormorant+Garamond:wght@500;600;700",
-  "dm-serif": "DM+Serif+Display",
-  "space-grotesk": "Space+Grotesk:wght@500;600;700",
-  archivo: "Archivo:wght@500;600;700;800",
-};
-
-/** Loads a non-default heading font on demand (once per page). */
-export function ensureDisplayFont(name: DisplayFont | undefined): void {
-  const family = name ? FONT_FAMILIES[name] : undefined;
-  if (!family || typeof document === "undefined") return;
-  if (document.head.querySelector(`link[data-display-font="${name}"]`)) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = `https://fonts.googleapis.com/css2?family=${family}&display=swap`;
-  link.dataset.displayFont = name;
-  document.head.appendChild(link);
 }
 
 /** Equal hard-edged bands, left to right. */
@@ -136,7 +116,6 @@ export function applyTheme(el: HTMLElement, theme: Theme): ResolvedTheme {
     for (const k of PAPER_VARS) el.style.removeProperty(k);
   }
   el.dataset.motif = motif;
-  ensureDisplayFont(theme.displayFont);
   return { motif, primaryDeep };
 }
 

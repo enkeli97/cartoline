@@ -70,7 +70,7 @@ Delivery: one issue; two issues (identity, then home); **a full plan with its mi
 | rosso posta aerea | `#C8423B` | airmail stripe only |
 
 - **Airmail stripe**: diagonal 135° repeating bands red / gap / blue / gap (about 9 / 4 / 9 / 4 px at 6 px height). One CSS custom property (e.g. `--airmail`) holds the gradient so every use is identical.
-- **Wordmark**: "Cartoline" in Fraunces italic, weight 500, night blue. Fraunces is already loaded by `index.html`; the italic axis must be added to the Google Fonts request. On the OAuth pages (no web fonts) the wordmark falls back to `Georgia, serif` italic.
+- **Wordmark**: "Cartoline" in Fraunces italic, weight 500, night blue. Fraunces is already loaded by `index.html`; the italic is one of the files the app serves itself (`src/web/assets/fonts`, #27). On the OAuth pages (no web fonts) the wordmark falls back to `Georgia, serif` italic.
 - **Kicker**: IBM Plex Mono, uppercase, letter-spaced, airmail blue: "ANTONIO & FRANCESCA".
 - Frame tokens live in `src/web/styles/tokens.css` (trip-independent tokens), separate from theme variables. They are used only by frame UI, never by trip pages.
 - `DEFAULT_PAPER` (paper of a trip that sets none, `src/web/lib/theme.ts`) and the base `--c-paper`/`--bg` in `base.css` move from `#F5F1E8` to `#F7F2E7`, so the frame and an unthemed trip share one paper. The difference is barely visible; trips with their own `paper` are untouched. Proposed by Claude, accepted by Antonio.

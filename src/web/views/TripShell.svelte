@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { onMount, setContext, tick, type Snippet } from "svelte";
+  import { onMount, setContext, tick, untrack, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { TripDoc } from "../../shared/trip.js";
-  import { api, ApiError, loadErrorKind } from "../lib/api.js";
+  import { ApiError, errorMessage, isUnreachable, loadErrorKind } from "../lib/api.js";
+  import { holdReload } from "../lib/app-update.js";
+  import { sync } from "../lib/offline.js";
+  import { applyEntries } from "../lib/outbox.js";
+  import type { Loaded } from "../lib/sync.js";
   import { progress } from "../lib/format.js";
-  import { applyCheck, createCheckQueue } from "../lib/checks.js";
   import { toHash } from "../lib/router.js";
   import { applyTheme, clearTheme } from "../lib/theme.js";
   import { localISODate } from "../lib/home.js";
@@ -15,6 +18,7 @@
   import NavSheet from "../components/NavSheet.svelte";
   import TripHeader from "../components/TripHeader.svelte";
   import Lightbox from "../components/Lightbox.svelte";
+  import OfflineBar from "../components/OfflineBar.svelte";
   import DayView from "./DayView.svelte";
   import GuideFood from "./GuideFood.svelte";
   import GuideArt from "./GuideArt.svelte";
@@ -25,9 +29,16 @@
   import HistoryView from "./HistoryView.svelte";
   import type { UserInfo } from "../lib/editing.js";
 
-  let { tripId, section }: { tripId: string; section: string } = $props();
+  let { tripId: routeTripId, section }: { tripId: string; section: string } = $props();
+  // Fixed for the life of the shell (App makes a new one per trip). Props stay live after unmount:
+  // a write that ends once another trip is open must still refresh the trip it was made for.
+  const tripId = untrack(() => routeTripId);
 
-  let trip = $state(null as TripDoc | null);
+  const { entries, resynced } = sync;
+  // What the server last said (or the saved copy of it), and the same with this user's checks and
+  // notes still to be sent on top: the screen shows the second.
+  let base = $state.raw(null as Loaded<TripDoc> | null);
+  const trip = $derived(base && applyEntries(base.value, $entries));
   // A trip that does not exist (404) is "missing" and offers no retry; anything else is "network".
   let loadError = $state(null as { kind: "missing" | "network"; message: string } | null);
   let users = $state([] as UserInfo[]);
@@ -43,38 +54,86 @@
   let asideContent = $state(null as Snippet | null);
   setContext("cartoline:aside", (s: Snippet | null) => (asideContent = s));
 
-  let meId = $state("");
-  const checkQueue = createCheckQueue();
   let focusTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
     load();
-    api.users().then((u) => (users = u), (e) => console.error("users failed", e));
-    api.me().then((m) => (meId = m.id), (e) => console.error("me failed", e));
+    loadUsers();
+    const offSent = sync.onSent((sent) => {
+      if (base) base = { ...base, value: applyEntries(base.value, sent) };
+    });
     return () => {
+      offSent();
       clearTimeout(focusTimer);
       clearTimeout(toastTimer);
     };
   });
 
-  /** Single source of truth: re-read the trip doc after any write. */
+  /** Single source of truth: re-read the trip doc after any change to the plan. */
   async function refresh() {
-    trip = await api.trip(tripId);
+    const read = ++reads;
+    try {
+      await sync.freshTrip(tripId, (l) => show(read, l));
+    } catch (e) {
+      if (read > shown) failed = true;
+      throw e;
+    }
+  }
+  // Reads can overlap (back online while an edit is saved): an older one never replaces a newer one.
+  let reads = 0;
+  let shown = 0;
+  // A read newer than what is on the screen failed: the notice stays until one goes well.
+  let failed = $state(false);
+  function show(read: number, loaded: Loaded<TripDoc>) {
+    if (read < shown) return;
+    shown = read;
+    base = loaded;
+    if (!loaded.cached) failed = false;
     version++;
   }
+  // Back online, or an entry was refused: the server may know more than the screen.
+  let seenSync = $resynced;
+  $effect(() => {
+    if ($resynced === seenSync) return;
+    seenSync = $resynced;
+    untrack(() => {
+      void load(true);
+      if (users.length === 0) loadUsers();
+    });
+  });
 
-  async function load() {
-    loadError = null;
+  function loadUsers() {
+    sync.users((u) => (users = u.value)).catch((e) => console.error("users failed", e));
+  }
+
+  /** In the background an error already on the screen stays until there is something better. */
+  async function load(background = false) {
+    if (!base && !background) loadError = null;
+    const read = ++reads;
+    let fresh = false;
     try {
-      trip = await api.trip(tripId);
+      await sync.trip(tripId, (l) => {
+        fresh = !l.cached;
+        // What is on the screen is at least as new as the saved copy.
+        if (!l.cached || !base) show(read, l);
+      });
+      loadError = null;
     } catch (e) {
       console.error("trip load failed", e);
+      // A reload in the background that fails for the moment leaves the page as it is.
+      if (base && !(e instanceof ApiError && [401, 403, 404].includes(e.status))) return;
       const kind = loadErrorKind(e);
       // A 4xx carries a meaningful Italian message from the server; a timeout, a 5xx (or the dev
       // proxy with the API down) and fetch()'s own English TypeError get one plain hint.
       const client = e instanceof ApiError && e.status >= 400 && e.status < 500;
-      const message = client ? e.message : "Controlla la connessione e riprova.";
+      const message = client
+        ? e.message
+        : isUnreachable(e)
+          ? "Non è ancora salvato su questo dispositivo: controlla la connessione e riprova."
+          : "Controlla la connessione e riprova.";
       loadError = { kind, message };
+    } finally {
+      if (!fresh && read >= shown) failed = true;
     }
   }
 
@@ -89,10 +148,11 @@
 
   // The theme goes on <html> so the page background, iOS overscroll and the
   // status bar colour follow the trip; it is removed when leaving the trip.
+  const theme = $derived(trip?.theme); // the same object after a check, so the effect does not run again
   $effect(() => {
-    if (!trip) return;
+    if (!theme) return;
     const root = document.documentElement;
-    const { primaryDeep } = applyTheme(root, trip.theme);
+    const { primaryDeep } = applyTheme(root, theme);
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const before = meta?.content;
     meta?.setAttribute("content", primaryDeep);
@@ -177,24 +237,16 @@
     toastTimer = setTimeout(() => (toast = ""), 3500);
   }
 
-  // Optimistic check: apply locally, send per stop in order; if the latest request fails,
-  // the server state is unknown, so reload the document instead of guessing a rollback.
+  // The queue stores the check and shows it at once; it sends it now or when the server is back.
   function toggleCheck(stopId: string, done: boolean) {
-    if (!trip) return;
-    trip.checks = applyCheck(trip.checks, stopId, done, { stopId, doneAt: new Date().toISOString(), doneBy: meId });
-    void checkQueue.enqueue(
-      stopId,
-      () => api.setCheck(tripId, stopId, done),
-      async (e) => {
-        console.error("setCheck failed", e);
-        showToast("Impossibile salvare la spunta, riprova");
-        try {
-          await refresh();
-        } catch (err) {
-          console.error("reload after setCheck failed", err);
-        }
-      },
-    );
+    const stop = trip?.days.flatMap((d) => d.stops).find((s) => s.id === stopId);
+    if (!trip || !stop) return;
+    const seenAt = trip.checks.find((c) => c.stopId === stopId)?.doneAt;
+    const release = holdReload();
+    sync.toggleCheck(tripId, stop, done, seenAt).catch((e) => {
+      console.error("check not stored", e);
+      showToast(errorMessage(e, "Impossibile salvare la spunta, riprova"));
+    }).finally(release);
   }
 
   // Delegated on the whole shell, not just <main>: the desktop stop panel lives in the aside.
@@ -225,7 +277,7 @@
           <h2>Non riesco a caricare il viaggio</h2>
           <p>{loadError.message}</p>
           <div class="state-actions">
-            <button type="button" class="btn-primary" onclick={load}>Riprova</button>
+            <button type="button" class="btn-primary" onclick={() => load()}>Riprova</button>
             <button type="button" class="btn-ghost" onclick={home}>← Tutti i viaggi</button>
           </div>
         {/if}
@@ -250,6 +302,7 @@
 
     <main class="trip-content">
       {#if desktop.current}<TripHeader {trip} {today} diary={section === "diary"} />{/if}
+      <OfflineBar savedAt={base?.savedAt ?? ""} waiting={!!base?.cached} {failed} />
       {#if section === "today"}
         <p class="visually-hidden" role="status">Apertura del giorno di oggi…</p>
       {:else if day}

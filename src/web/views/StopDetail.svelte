@@ -4,6 +4,8 @@
   import type { Day, Note } from "../../shared/trip.js";
   import { formatStopTime } from "../lib/format.js";
   import { api, errorMessage, type StopPatch } from "../lib/api.js";
+  import { holdReload } from "../lib/app-update.js";
+  import { offline, sync } from "../lib/offline.js";
   import {
     actorLabel,
     checkStopTimes,
@@ -98,16 +100,19 @@
    */
   async function run(stopId: string, fn: () => Promise<void>, field: "editError" | "deleteError" | "noteError"): Promise<boolean> {
     onbusy(true);
+    const release = holdReload(); // here, not in the view: the write goes on if the view goes away
     draft[field] = "";
     try {
       await fn();
       return isCurrent(stopId);
     } catch (e) {
       console.error("stop detail write failed", e);
-      if (isCurrent(stopId)) draft[field] = errorMessage(e);
-      else onerror(errorMessage(e));
+      const message = errorMessage(e, field === "noteError" ? "Impossibile salvare la nota, riprova" : undefined);
+      if (isCurrent(stopId)) draft[field] = message;
+      else onerror(message);
       return false;
     } finally {
+      release();
       onbusy(false);
     }
   }
@@ -170,11 +175,9 @@
   async function addNote() {
     const text = draft.note.trim();
     if (!text) return;
-    const stopId = stop.id;
-    const ok = await run(stopId, async () => {
-      await api.addNote(tripId, stopId, text);
-      await onchanged();
-    }, "noteError");
+    const { id, title } = stop;
+    // Stored on this device and shown at once; the queue sends it, now or when the server is back.
+    const ok = await run(id, () => sync.addNote(tripId, { id, title }, text), "noteError");
     if (ok) draft.note = "";
   }
 
@@ -265,14 +268,15 @@
             {#each days as d (d.id)}<option value={d.id}>{d.id === day.id ? `${d.title} (attuale)` : d.title}</option>{/each}
           </select>
         </label>
+        {#if $offline}<p class="sd-offline" role="status">Sei offline: potrai salvare quando torna la connessione. Quello che hai scritto resta qui.</p>{/if}
         {#if draft.editError}<p class="form-error" role="alert">{draft.editError}</p>{/if}
         <div class="form-actions">
-          <button type="submit" class="btn-primary" disabled={busy}>{busy ? "Salvataggio…" : "Salva"}</button>
+          <button type="submit" class="btn-primary" disabled={busy || $offline}>{busy ? "Salvataggio…" : "Salva"}</button>
           <button type="button" class="btn-ghost" disabled={busy} onclick={cancelEdit}>Annulla</button>
         </div>
       </form>
       <div class="sd-danger">
-        <button type="button" class="btn-danger" disabled={busy} onclick={() => (confirmDelete = true)}>Elimina tappa</button>
+        <button type="button" class="btn-danger" disabled={busy || $offline} onclick={() => (confirmDelete = true)}>Elimina tappa</button>
         {#if draft.deleteError}<p class="form-error" role="alert">{draft.deleteError}</p>{/if}
       </div>
     {:else}
@@ -310,8 +314,9 @@
         {#if draft.noteError}<p class="form-error" role="alert">{draft.noteError}</p>{/if}
         <div class="sd-foot-actions">
           <button type="submit" class="btn-primary" disabled={busy || !draft.note.trim()}>Aggiungi nota</button>
-          <button type="button" class="btn-ghost sd-edit" onclick={startEdit}><Icon name="edit" size={18} />Modifica</button>
+          <button type="button" class="btn-ghost sd-edit" disabled={$offline} onclick={startEdit}><Icon name="edit" size={18} />Modifica</button>
         </div>
+        {#if $offline}<p class="sd-offline" role="status">Sei offline: puoi spuntare e scrivere note, il programma si modifica con la connessione.</p>{/if}
       </form>
     </div>
   {/if}
@@ -330,7 +335,7 @@
   </div>
 {/if}
 {#if confirmDelete}
-  <ConfirmDialog message={deleteMessage(stop.title)} confirmLabel="Elimina" {busy} onconfirm={remove} oncancel={() => (confirmDelete = false)} />
+  <ConfirmDialog message={deleteMessage(stop.title)} confirmLabel="Elimina" busy={busy || $offline} onconfirm={remove} oncancel={() => (confirmDelete = false)} />
 {/if}
 
 <style>
@@ -527,5 +532,6 @@
   .sd-panel .sd-foot .notes-add textarea { min-height: 64px; }
   .sd-foot-actions { display: flex; gap: 10px; }
   .sd-foot-actions .btn-primary { flex: 1; }
+  .sd-offline { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
   .sd-edit { display: inline-flex; align-items: center; gap: 6px; }
 </style>

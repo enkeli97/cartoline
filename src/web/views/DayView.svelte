@@ -4,13 +4,16 @@
   import { MediaQuery } from "svelte/reactivity";
   import { SOURCES, TRIGGERS, type DndEvent } from "svelte-dnd-action";
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
-  import { safeHttpUrl } from "../lib/format.js";
-  import { api, errorMessage } from "../lib/api.js";
+  import { mapsPointUrl, safeHttpUrl } from "../lib/format.js";
+  import { api } from "../lib/api.js";
+  import { holdReload } from "../lib/app-update.js";
+  import { offline } from "../lib/offline.js";
   import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, withStopOrder, type UserInfo } from "../lib/editing.js";
-  import { createOrderSaver } from "../lib/reorder.js";
+  import { createOrderSaver, ORDER_LOST, orderErrorMessage } from "../lib/reorder.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dayMapMode, markerAction, type MapMode } from "../lib/day-map.js";
   import DayMap from "../components/DayMap.svelte";
+  import OfflineStops from "../components/OfflineStops.svelte";
   import ReorderList from "../components/ReorderList.svelte";
   import StopCard from "../components/StopCard.svelte";
   import Icon from "../components/Icon.svelte";
@@ -91,25 +94,30 @@
     refresh: () => onchanged(),
     failed: (err) => {
       console.error("reorder save failed", err);
-      onerror(errorMessage(err));
+      onerror(orderErrorMessage(err));
       // Back to the order on the server, unless a finger holds a row: letting it go saves again.
       if (!gone && held !== "pointer") order = serverOrder();
     },
   }, `${ownTrip}/${ownDay}`);
 
+  // The library still reports the drop of a row whose list went away (offline): nothing to save then.
   function onConsider(e: CustomEvent<DndEvent<Row>>) {
+    if (!reordering) return;
     const { source, trigger } = e.detail.info;
     if (trigger === TRIGGERS.DRAG_STOPPED) held = null;
     else held = source === SOURCES.KEYBOARD ? "keyboard" : "pointer";
     order = e.detail.items;
   }
   async function onFinalize(e: CustomEvent<DndEvent<Row>>) {
+    if (!reordering) return;
     // The keyboard finalizes every step and keeps the row until it is dropped.
     if (e.detail.info.source === SOURCES.POINTER) held = null;
     // A refresh may have added or removed a stop while the row was held: ask for the day as it is now.
     order = rowsIn(e.detail.items.map((o) => o.id));
     saving = true;
+    const release = holdReload(); // until the queue is empty, even if the view goes away
     await saveOrder(order.map((o) => o.id));
+    release();
     saving = false;
   }
 
@@ -183,6 +191,23 @@
     return () => setAside(null);
   });
   const doneIds = $derived(new Set(checks.map((c) => c.stopId)));
+
+  // Offline the plan cannot change and there is no map to expand: reorder mode closes, and so does
+  // the question that would open it. A row in the air is lost, so say it; a save under way answers
+  // for itself (`failed`, or the order it saved).
+  $effect(() => {
+    if (!$offline) return;
+    untrack(() => {
+      if (held === "pointer") onerror(ORDER_LOST);
+      held = null;
+      reorderOn = false;
+      expanded = false;
+      if (leaving?.reorder) leaving = null;
+    });
+  });
+  // No automatic update of the app under an edit or a note; writes in flight hold it themselves.
+  const writing = $derived(reordering || draft.editing || draft.note.trim() !== "");
+  $effect(() => (writing ? holdReload() : undefined));
 
   $effect(() => {
     day;
@@ -302,14 +327,14 @@
 
 {#snippet asideMap()}
   <div class="aside-stack">
-    <DayMap day={shownDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />
+    {#if $offline}<OfflineStops day={shownDay} {homeBase} />{:else}<DayMap day={shownDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />{/if}
     {#if desktop.current && openIndex >= 0}{@render stopDetail("panel")}{/if}
   </div>
 {/snippet}
 
 <div class="day-view" class:split={wide.current && !desktop.current} bind:this={root}>
   <div class="day-main">
-  {#if !wide.current && day.stops.length > 0 && !reordering}
+  {#if !wide.current && !$offline && day.stops.length > 0 && !reordering}
     <DayMap day={shownDay} {homeBase} {checks} mode={mapMode} highlight={hoverId} onmarker={onMarker} onexpand={() => (expanded = true)} oncollapse={collapse} />
   {/if}
   <header class="day-head">
@@ -319,13 +344,14 @@
     {#if day.stops.length > 1 || gmaps}
       <div class="day-actions">
         {#if day.stops.length > 1}
-          <button type="button" class="day-btn" class:on={reordering} aria-pressed={reordering} bind:this={toggleBtn} onclick={toggleReorder}>
+          <button type="button" class="day-btn" class:on={reordering} aria-pressed={reordering} disabled={$offline} bind:this={toggleBtn} onclick={toggleReorder}>
             <Icon name={reordering ? "check" : "sort"} size={18} />{reordering ? "Fine riordino" : "Riordina"}
           </button>
         {/if}
         {#if gmaps && !reordering}
           <a class="day-btn" href={gmaps} target="_blank" rel="noopener noreferrer"><Icon name="route" size={18} />Percorso in Google Maps</a>
         {/if}
+        {#if $offline && day.stops.length > 1}<span class="day-offline">Offline il programma non si può modificare.</span>{/if}
       </div>
     {/if}
   </header>
@@ -339,6 +365,7 @@
         index={i}
         done={doneIds.has(stop.id)}
         pulse={pulseId === stop.id}
+        mapsUrl={$offline && !wide.current ? mapsPointUrl(stop) : null}
         onopen={() => requestOpen(stop.id)}
         ontoggle={(d) => ontoggle(stop.id, d)}
         onhover={(on) => (hoverId = on ? stop.id : hoverId === stop.id ? null : hoverId)}
@@ -401,6 +428,8 @@
     cursor: pointer;
     touch-action: manipulation;
   }
+  .day-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .day-offline { align-self: center; color: var(--muted); font-size: var(--fs-sm); }
   .day-btn { scroll-margin: calc(var(--topbar-h) + var(--safe-top) + 16px) 0 calc(var(--tabbar-h) + var(--safe-bottom) + 16px); }
   .day-btn:active { transform: scale(0.97); }
   .day-btn.on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }

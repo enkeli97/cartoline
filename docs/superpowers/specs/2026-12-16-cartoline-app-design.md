@@ -123,7 +123,7 @@ Every trip always has its own place-specific theme (colours, flag/local-palette 
 
 Editing in the web app is minimal by design: checkmarks, notes, reorder stops by drag, edit a stop's time/title, delete a stop, restore a revision. Content writing (new trips, history, curiosities) is the LLM's job via MCP.
 
-Offline map (Claude's call): tiles are not prefetched (OpenStreetMap policy forbids bulk download). Offline, the day view replaces the map with the numbered stop list and a "Apri in Google Maps" link per stop, which works from the Maps app's own offline areas.
+Offline map (Claude's call): tiles are not prefetched (OpenStreetMap policy forbids bulk download). Offline, the day view replaces the map with the numbered stop list and a "Apri in Google Maps" link per stop, which works from the Maps app's own offline areas. On the phone the numbered stop cards are that list (#27).
 
 Offline: the service worker caches the app shell; each opened trip's `TripDoc` is stored in IndexedDB and shown when the server is unreachable, with a visible "offline — dati del <time>" banner. Checkmarks and notes made offline are queued and sent when back online (last-write-wins; conflicts are practically impossible with two users).
 

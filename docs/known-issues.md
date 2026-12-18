@@ -15,8 +15,26 @@ Deleting a stop (web API `deleteStop` in `src/server/trips/edits.ts`, MCP `delet
 
 ## Known limits
 
-### Map tiles offline
-Map tiles come from OpenStreetMap (`src/web/lib/map-tiles.ts`); CARTO basemaps now need an API key. The OpenStreetMap tile policy forbids bulk prefetching, so offline support (#27) can only cache tiles already viewed.
+### Offline: what needs the connection
+- Map tiles (OpenStreetMap, `src/web/lib/map-tiles.ts`; its policy forbids bulk prefetching) and Wikipedia photos are never cached. Offline the stops link to Google Maps instead.
+- A trip can be read offline only after it was opened once on that device. The plan cannot be changed offline.
+- Checks are last-write-wins by the time of the tap, but an unchecked stop leaves no row in the database. An offline check made before the other person unchecked the stop therefore comes back when it is sent. Closing this needs a tombstone column, so a migration (`setCheck` in `src/server/trips/diary.ts`).
+- Offline the app takes the last login it saw as the author of checks and notes. If the server then answers to another login, the offline bar asks whose each entry is; until somebody answers, or the author signs in again on that device, the entry stays there unsent (`src/web/lib/sync.ts`).
+- After a 401 the app shows the error and no saved data, but the trips, checks and notes already read stay in the browser's IndexedDB until the site data is cleared. Accepted: the devices are personal.
+
+### Rolling back to a release without the service worker
+The app shell is served from the service worker's cache. `deploy.sh --rollback` to a release older than #27 removes `/sw.js`, but phones that already installed the worker keep opening the cached newer shell against the old server. Fix forward instead, or make the older release serve a `/sw.js` that unregisters itself:
+
+```js
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) =>
+  e.waitUntil(self.registration.unregister().then(() => self.clients.matchAll({ type: "window" })).then((all) => all.forEach((c) => c.navigate(c.url.split("#")[0])))),
+);
+```
+
+The address goes without its `#/…` part: navigating to the same address with a hash would not reload the page. Checks and notes still to be sent stay in the device's IndexedDB, and a release without the queue never sends them: they leave only when a newer release is installed again.
+
+Rolling back between two releases that both have a service worker is fine: the older one is a new version like any other.
 
 ### English prefix on MCP validation errors
 When the MCP SDK rejects tool arguments, the message starts with "MCP error -32602: Input validation error:", in English; the detail after it is Italian (`z.config(z.locales.it())` in `src/server/mcp/server.ts`). Claude rephrases these errors, so users rarely see them. Tracked in #30.
@@ -70,17 +88,11 @@ Who can still act as Antonio or Francesca: root; code running as `cartoline`; pr
 ### Moving a server from TCP 3000 to the socket
 A server set up before #59 has `PORT=3000` in `/etc/cartoline/env` and `tailscale serve` on 8443 pointing to `http://127.0.0.1:3000`. Switch in this order: `deploy/tailscale.sh off --apply` (a target on a port that nothing holds could be taken by any local process); in `/etc/cartoline/env` remove `PORT=` and add `CARTOLINE_WEB_SOCKET=/run/cartoline/web.sock`; `deploy/setup-server.sh --apply` (new unit); `deploy/deploy.sh --apply`; `deploy/tailscale.sh up --apply`; `deploy/loopback-guard.sh --apply` if it was on. The web app and MCP are unreachable from `off` to `up`. With the old env file the new release stops at startup with an Italian error. `deploy/deploy.sh --rollback` refuses to go back to a release that listens on TCP 3000. No server is in this state today (#49).
 
-### Rapid repeated check toggles
-Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
-
 ### A save that fails after leaving the trip shows no notice
-A new stop order (`src/web/views/DayView.svelte`) or a stop edit, move, delete or note (`src/web/views/StopDetail.svelte`) can still be in flight when the user goes to the home page or to another trip. The write keeps its own trip and day, but if it fails only the console says so: the notice belongs to the trip page (`showToast` in `src/web/views/TripShell.svelte`), which is gone. On any page of the same trip the notice shows. Found in #56.
+A new stop order (`src/web/views/DayView.svelte`) or a stop edit, move or delete (`src/web/views/StopDetail.svelte`) can still be in flight when the user goes to the home page or to another trip. The write keeps its own trip and day, but if it fails only the console says so: the notice belongs to the trip page (`showToast` in `src/web/views/TripShell.svelte`), which is gone. On any page of the same trip the notice shows. Found in #56. Notes and checks are not affected: they are in the offline queue.
 
 ### "Dove sono" needs HTTPS
 Geolocation works only in a secure context, so the "Dove sono" map button works when the app is served over `tailscale serve` HTTPS (port 8443), never over plain http. Tracked in #25.
 
 ### OAuth code replay guard is short-lived
 Reuse of an authorization code revokes its grant only while the used code row still exists; the hourly purge deletes expired codes (minutes to about an hour after use). Accepted: the code is also single use and bound to the PKCE verifier.
-
-### Check tapped during a reload after a failure
-When a check request fails, the trip is reloaded. A check tapped during that reload can be overwritten visually until the next refresh; the request itself is still saved.

@@ -14,6 +14,7 @@ Nasce da una pagina HTML fatta a mano per Dublino 2026 (`legacy/dublino_26_anton
 - **Spunte e diario.** Si spunta una tappa quando la si è fatta e si scrivono note sulle tappe o sul viaggio. Spunte e note sono di entrambi e non vengono mai cancellate dagli annullamenti.
 - **Guida.** Sezioni Cibo, Arte, Storia, Tips e Info con prenotazioni, biglietti e piano B.
 - **Modifiche con storico.** Si modificano, spostano, riordinano ed eliminano le tappe dall'app. Ogni modifica del programma crea una versione nello Storico e si può annullare.
+- **Senza connessione.** Installata sulla schermata Home, l'app si apre anche offline con l'ultimo stato dei viaggi già aperti. Spunte e note partono da sole quando il server torna raggiungibile; per la mappa c'è il link a Google Maps di ogni tappa.
 - **Claude dal telefono.** Con il connettore personalizzato di Claude, anche nel piano gratuito, si leggono i viaggi, se ne creano di nuovi, si riorganizzano le giornate e si chiedono consigli. Ogni modifica fatta da Claude finisce nello Storico con una descrizione e si può annullare.
 
 ## Come è fatto
@@ -120,7 +121,7 @@ Su ogni pull request GitHub Actions lancia controllo dei tipi, test e build.
 | 2 · API e web app | web app completa, temi per luogo, home | in corso (#31, #16) |
 | 3 · Server MCP | strumenti per Claude, uso locale | in revisione (#32) |
 | 4 · Accesso dal telefono | OAuth, Funnel, installazione su home-server | da fare |
-| 5 · Offline e backup | PWA senza connessione, backup del database | da fare |
+| 5 · Offline e backup | PWA senza connessione, backup del database | in corso (offline fatto, #27) |
 
 Milestone e issue sono su GitHub. Le cose ancora da decidere sono in [docs/known-issues.md](docs/known-issues.md).
 

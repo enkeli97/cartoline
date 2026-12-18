@@ -1,28 +1,57 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { api, ApiError, type TripSummary } from "../lib/api.js";
+  import { untrack } from "svelte";
+  import { ApiError, errorMessage, type TripSummary } from "../lib/api.js";
+  import { sync } from "../lib/offline.js";
   import { formatDateRange } from "../lib/format.js";
   import { featuredTrip, localISODate, tripSections } from "../lib/home.js";
   import { toHash } from "../lib/router.js";
   import { themed } from "../lib/theme.js";
+  import OfflineBar from "../components/OfflineBar.svelte";
   import MotifIcon from "../components/MotifIcon.svelte";
   import TripCard from "../components/TripCard.svelte";
 
   let trips: TripSummary[] | null = $state(null);
+  let savedAt = $state("");
+  let waiting = $state(false);
+  // The last read failed: the notice stays until one goes well.
+  let failed = $state(false);
   let error = $state("");
 
-  async function load() {
-    error = "";
-    trips = null;
+  // Reads can overlap: an older one never replaces a newer one.
+  let reads = 0;
+  let shown = 0;
+  /** In the background an error already on the screen stays until there is something better. */
+  async function load(background = false) {
+    const read = ++reads;
+    if (!background) error = "";
+    let fresh = false;
     try {
-      trips = await api.trips();
+      await sync.trips((l) => {
+        fresh = !l.cached;
+        // The list on the screen is at least as new as the saved copy.
+        if (read < shown || (l.cached && trips)) return;
+        shown = read;
+        trips = l.value;
+        savedAt = l.savedAt;
+        waiting = !!l.cached;
+        if (!l.cached) failed = false;
+      });
+      error = "";
     } catch (e) {
       console.error("trips load failed", e);
-      // fetch() itself fails with an English TypeError: only server messages are shown as they are.
-      error = e instanceof ApiError ? e.message : "Errore di rete, riprova";
+      // A reload in the background that fails for the moment leaves the list as it is.
+      if (trips && !(e instanceof ApiError && [401, 403].includes(e.status))) return;
+      error = errorMessage(e);
+    } finally {
+      if (!fresh && read >= shown) failed = true;
     }
   }
-  onMount(load);
+  // At start, then whenever the server is back.
+  const { resynced } = sync;
+  $effect(() => {
+    void $resynced;
+    untrack(() => void load(true));
+  });
 
   // Recomputed when the tab becomes visible again, so a tab left open past midnight updates.
   let today = $state(localISODate());
@@ -43,11 +72,12 @@
 </header>
 
 <main class="home" aria-busy={trips === null && !error}>
+  {#if trips}<OfflineBar {savedAt} {waiting} {failed} />{/if}
   {#if error}
     <div class="state-box" role="alert">
       <h2>Impossibile caricare i viaggi</h2>
       <p>{error}</p>
-      <button type="button" class="btn-primary" onclick={load}>Riprova</button>
+      <button type="button" class="btn-primary" onclick={() => load()}>Riprova</button>
     </div>
   {:else if trips === null}
     <p class="visually-hidden" role="status">Caricamento dei viaggi…</p>

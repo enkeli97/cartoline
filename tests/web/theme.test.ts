@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyTheme,
   clearTheme,
   contrastRatio,
   DEFAULT_PAPER,
-  ensureDisplayFont,
   fontStack,
   isUsableTheme,
   themed,
@@ -108,20 +107,6 @@ describe("theme helpers", () => {
     expect(fontStack("fraunces")).toContain("Fraunces");
     expect(fontStack("space-grotesk")).toMatch(/sans-serif$/);
     expect(fontStack(undefined)).toBe(fontStack("fraunces"));
-  });
-});
-
-describe("ensureDisplayFont", () => {
-  afterEach(() => document.head.querySelectorAll("link[data-display-font]").forEach((l) => l.remove()));
-
-  it("adds one stylesheet per non-default font, once", () => {
-    ensureDisplayFont("playfair");
-    ensureDisplayFont("playfair");
-    ensureDisplayFont("fraunces");
-    ensureDisplayFont(undefined);
-    const links = [...document.head.querySelectorAll<HTMLLinkElement>("link[data-display-font]")];
-    expect(links).toHaveLength(1);
-    expect(links[0]!.href).toMatch(/^https:\/\/fonts\.googleapis\.com\/css2\?family=Playfair\+Display/);
   });
 });
 

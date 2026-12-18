@@ -1,6 +1,10 @@
 import { mount, unmount } from "svelte";
+import { get } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../../src/web/App.svelte";
+import { ApiError } from "../../../src/web/lib/api.js";
+import { sync } from "../../../src/web/lib/offline.js";
+import { ORDER_LOST } from "../../../src/web/lib/reorder.js";
 
 // The whole app is mounted: the bugs covered here come from the props TripShell hands to DayView,
 // which stay live (and point at the next page) after the view is gone.
@@ -18,6 +22,8 @@ let server: { days: ReturnType<typeof day>[] };
 let puts: Put[];
 let gets: number;
 let getFails: boolean;
+let holdMe: boolean;
+let releaseMe: () => void;
 let app: Record<string, unknown>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -47,7 +53,7 @@ async function fakeFetch(input: unknown, init?: RequestInit): Promise<Response> 
         ok: () => {
           if (settled) return;
           settled = true;
-          if (method === "PUT") applyPut(url, stopIds);
+          if (url.includes("/days/")) applyPut(url, stopIds);
           resolve(json({}));
         },
         fail: (applied = false) => {
@@ -72,7 +78,10 @@ async function fakeFetch(input: unknown, init?: RequestInit): Promise<Response> 
       homeBase: null, theme: { primary: "#224466", accent: "#cc8800" }, guide: [], bookings: [], checks: [], notes: [], days: [day("z1", "2026-02-01", [stop("z")])],
     });
   }
-  if (url.endsWith("/api/me")) return json({ id: "antonio", name: "Antonio" });
+  if (url.endsWith("/api/me")) {
+    if (holdMe) await new Promise<void>((r) => (releaseMe = r));
+    return json({ id: "antonio", name: "Antonio" });
+  }
   if (url.startsWith("/api/")) return json([]);
   throw new TypeError("offline");
 }
@@ -108,6 +117,7 @@ beforeEach(async () => {
   puts = [];
   gets = 0;
   getFails = false;
+  holdMe = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", fakeFetch);
   vi.stubGlobal("matchMedia", (media: string) => ({ media, matches: /min-width: (1024|900)px/.test(media), addEventListener() {}, removeEventListener() {} }));
@@ -123,6 +133,11 @@ afterEach(async () => {
   for (let i = 0; i < puts.length; i++) {
     puts[i]!.ok();
     await settle();
+  }
+  void sync.flush();
+  for (let i = 0; get(sync.entries).length > 0 && i < 20; i++) {
+    await settle();
+    puts.forEach((p) => p.ok());
   }
   await unmount(app);
   await settle();
@@ -156,7 +171,7 @@ describe("leaving the day while its order is being saved", () => {
       await goTo(section);
       puts[0]!.fail();
       await settle();
-      expect(toast()).toBe(NETWORK);
+      expect(toast()).toBe(ORDER_LOST);
     });
   }
 });
@@ -184,7 +199,7 @@ describe("a reorder queue that outlives its view", () => {
       puts[0]!.fail();
       await settle();
       expect(puts).toHaveLength(1);
-      expect(console.error).toHaveBeenCalledWith("reorder save failed", expect.any(TypeError));
+      expect(console.error).toHaveBeenCalledWith("reorder save failed", expect.any(ApiError));
     });
   }
 
@@ -217,7 +232,7 @@ describe("after a failed save or refresh", () => {
     await key(" ");
     await toggle();
     expect(ids(".stop-card")).toBe("b,a,c");
-    expect(toast()).toBe(NETWORK);
+    expect(toast()).toBe(ORDER_LOST);
   });
 
   it("reads the trip again, so a save that was applied anyway shows", async () => {
@@ -228,7 +243,7 @@ describe("after a failed save or refresh", () => {
     expect(gets).toBe(before + 1);
     await key(" ");
     expect(ids(".reorder-item")).toBe("b,a,c");
-    expect(toast()).toBe(NETWORK);
+    expect(toast()).toBe(ORDER_LOST);
   });
 
   it("includes a stop added meanwhile in the next order, with the row still held", async () => {
@@ -246,7 +261,7 @@ describe("after a failed save or refresh", () => {
     puts[0]!.fail();
     await settle();
     expect(ids(".reorder-item")).toBe("a,b,c");
-    expect(toast()).toBe(NETWORK);
+    expect(toast()).toBe(ORDER_LOST);
   });
 });
 
@@ -319,7 +334,7 @@ describe("leaving while the open stop is being edited and moved to another day",
   }
 });
 
-describe("a note that cannot be saved", () => {
+describe("a note sent to a server that does not answer", () => {
   async function sendNote() {
     $('[data-stop-id="a"] .stop-open')!.click();
     await settle();
@@ -331,18 +346,73 @@ describe("a note that cannot be saved", () => {
     await settle();
     expect(puts.map((p) => p.method)).toEqual(["POST"]);
   }
-  it("says so on the trip page after leaving the day", async () => {
-    await sendNote();
-    await goTo("info");
+  for (const leave of [false, true]) {
+    it(`stays in the queue and shows as not sent yet${leave ? ", also after leaving the day" : ""}`, async () => {
+      await sendNote();
+      if (leave) await goTo("info");
+      puts[0]!.fail();
+      await settle();
+      expect(get(sync.entries)).toMatchObject([{ kind: "note", tripId: "t1", stopId: "a", body: "Bello" }]);
+      expect($(".offline-bar")!.textContent).toContain("1 modifica da inviare");
+    });
+  }
+});
+
+it("a check is sent for the trip of the tap, even if another trip is open by then", async () => {
+  holdMe = true;
+  $('[data-stop-id="a"] .stop-check')!.click();
+  location.hash = "#/trip/t2/day:z1";
+  await vi.waitFor(() => expect($(".day-view h2")?.textContent).toBe("Giorno z1"));
+  expect(puts).toEqual([]);
+  holdMe = false;
+  releaseMe();
+  await vi.waitFor(() => expect(puts.map((p) => p.url)).toEqual(["/api/trips/t1/checks/a"]));
+});
+
+describe("losing the connection while reordering", () => {
+  afterEach(() => sync.reachable(true));
+
+  it("closes the mode, restores the order and drops the waiting save", async () => {
+    await moveFirst(2);
+    sync.reachable(false);
+    await settle();
+    expect($(".reorder-item")).toBeNull();
+    expect($(".day-btn[aria-pressed]")!.hasAttribute("disabled")).toBe(true);
+    getFails = true;
     puts[0]!.fail();
     await settle();
-    expect(toast()).toBe(NETWORK);
+    expect(puts).toHaveLength(1);
+    expect(ids(".stop-card")).toBe("a,b,c");
+    expect(toast()).toBe(ORDER_LOST);
   });
-  it("says so in Italian next to the form while the stop is open", async () => {
-    await sendNote();
-    puts[0]!.fail();
+
+  it("stays closed when the server is back, which then says the real order", async () => {
+    await moveFirst(1);
+    sync.reachable(false);
+    getFails = true;
+    puts[0]!.fail(true);
     await settle();
-    expect($(".notes-add")!.parentElement!.textContent).toContain(NETWORK);
-    expect(toast()).toBe("");
+    expect(ids(".stop-card")).toBe("a,b,c");
+    getFails = false;
+    sync.reachable(true);
+    await settle();
+    expect($(".reorder-item")).toBeNull();
+    expect(ids(".stop-card")).toBe("b,a,c");
+  });
+
+  it("drops the question that would open the mode, not the edit it was about", async () => {
+    $('[data-stop-id="a"] .stop-open')!.click();
+    await settle();
+    [...document.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Modifica")!.click();
+    await settle();
+    const title = $(".edit-form input")! as HTMLInputElement;
+    title.value = "Nuovo";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    await toggle();
+    expect(document.body.textContent).toContain("Esci senza salvare");
+    sync.reachable(false);
+    await settle();
+    expect(document.body.textContent).not.toContain("Esci senza salvare");
+    expect(($(".edit-form input")! as HTMLInputElement).value).toBe("Nuovo");
   });
 });

@@ -1,4 +1,12 @@
+import { errorMessage, isUnreachable } from "./api.js";
 import { sameOrder } from "./editing.js";
+
+/** The order may have reached the server even if its answer did not come back. */
+export const ORDER_LOST = "Connessione persa: quando torna, controlla l'ordine delle tappe";
+
+export function orderErrorMessage(err: unknown): string {
+  return isUnreachable(err) ? ORDER_LOST : errorMessage(err);
+}
 
 /** Last run per key: a view opened again on the same day waits for the saves of the one before it. */
 const lastRuns = new Map<unknown, Promise<void>>();

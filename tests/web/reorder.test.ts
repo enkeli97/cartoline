@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createOrderSaver, REORDER_ARIA } from "../../src/web/lib/reorder.js";
+import { ApiError } from "../../src/web/lib/api.js";
+import { createOrderSaver, ORDER_LOST, orderErrorMessage, REORDER_ARIA } from "../../src/web/lib/reorder.js";
 
 /** A save or refresh that the test resolves or rejects by hand. */
 function deferred() {
@@ -154,6 +155,16 @@ describe("createOrderSaver", () => {
     expect(failed).toHaveBeenCalledTimes(1);
     expect(save.mock.calls.map((c) => c[0])).toEqual([["b", "a", "c"], ["b", "c", "a"]]);
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("orderErrorMessage", () => {
+  it("does not claim that the order was not saved when the answer is missing", () => {
+    expect(orderErrorMessage(new ApiError(0, "Il server non risponde, riprova"))).toBe(ORDER_LOST);
+    expect(orderErrorMessage(new ApiError(502, "Errore di rete, riprova"))).toBe(ORDER_LOST);
+  });
+  it("keeps the server's reason when it refused the order", () => {
+    expect(orderErrorMessage(new ApiError(409, "Le tappe sono cambiate"))).toBe("Le tappe sono cambiate");
   });
 });
 

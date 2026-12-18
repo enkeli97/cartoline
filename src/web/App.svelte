@@ -5,6 +5,7 @@
   import TripList from "./views/TripList.svelte";
   import TripShell from "./views/TripShell.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
+  import UpdateBar from "./components/UpdateBar.svelte";
 
   let route: Route = $state(parseHash(location.hash));
 
@@ -70,6 +71,7 @@
     <TripShell tripId={route.tripId} section={route.section} />
   {/key}
 {/if}
+<UpdateBar />
 {#if pending}
   <ConfirmDialog message={LEAVE_MESSAGE} confirmLabel={LEAVE_CONFIRM} onconfirm={leave} oncancel={() => (pending = null)} />
 {/if}
