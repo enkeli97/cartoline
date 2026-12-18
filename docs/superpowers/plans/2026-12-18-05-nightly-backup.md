@@ -13,7 +13,7 @@
 - The copy is built in a new `.nightly-XXXXXX` directory inside `backups/`, checked there, then renamed. A final name never points to an unchecked file.
 - A database without trips is never copied. If nightly copies already exist the run fails, because the data has probably disappeared; before the first import it only gives a notice.
 - A failure exits non-zero. The unit is `Type=oneshot`, so the failure shows in `systemctl --failed` until the next good run.
-- The weekly offsite copy is **not** built: its destination is still open for Antonio (spec section 13). #28 stays open for it.
+- The weekly offsite copy was left out of the first PR. Antonio then chose his Mac as the destination: `deploy/mac-backup.sh`, described in `docs/backup-restore.md`.
 
 ## Tasks
 

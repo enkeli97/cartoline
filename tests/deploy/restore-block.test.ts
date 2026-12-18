@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runImport } from "../../scripts/import-dublino/main.js";
 
 // Runs the restore block exactly as written in docs/backup-restore.md, on a scratch directory,
@@ -16,6 +16,7 @@ const TIMER = "cartoline-backup.timer";
 const FILES = ["cartoline.db", "cartoline.db-shm", "cartoline.db-wal"];
 const B = "nightly-20261218T042007Z.db";
 
+let bin: string;
 let root: string;
 let data: string;
 let units: string;
@@ -24,19 +25,14 @@ let units: string;
 const FAILS = 'if [[ -n "$FAIL" && "${0##*/} $*" == $FAIL ]]; then';
 
 function stub(name: string, body: string) {
-  const p = join(root, "bin", name);
+  const p = join(bin, name);
   writeFileSync(p, `#!/bin/bash\n${body}\n`);
   chmodSync(p, 0o755);
 }
 
-beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "cartoline-block-")));
-  data = join(root, "data");
-  units = join(root, "units");
-  for (const d of [join(data, "backups"), join(root, "bin"), units]) mkdirSync(d, { recursive: true });
-  writeFileSync(join(data, "backups", B), "BACKUP");
-  for (const f of FILES) writeFileSync(join(data, f), `old ${f}`);
-  for (const u of [APP, TIMER]) writeFileSync(join(units, u), "");
+// Written once: macOS checks every new executable at its first run. What varies is in the environment.
+beforeAll(() => {
+  bin = mkdtempSync(join(tmpdir(), "cartoline-block-bin-"));
   // Active units are files in units/.
   stub(
     "systemctl",
@@ -55,6 +51,17 @@ esac`,
   // A failing copy leaves half a file, like a full disk.
   stub("cp", `${FAILS} echo half > "\${@: -1}"; exit 1; fi\nPATH=/usr/bin:/bin exec cp "$@"`);
 });
+afterAll(() => rmSync(bin, { recursive: true, force: true }));
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "cartoline-block-")));
+  data = join(root, "data");
+  units = join(root, "units");
+  for (const d of [join(data, "backups"), units]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(data, "backups", B), "BACKUP");
+  for (const f of FILES) writeFileSync(join(data, f), `old ${f}`);
+  for (const u of [APP, TIMER]) writeFileSync(join(units, u), "");
+});
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 function run(opts: { file?: string; fail?: string; unit?: boolean; realCheck?: boolean } = {}) {
@@ -64,7 +71,7 @@ function run(opts: { file?: string; fail?: string; unit?: boolean; realCheck?: b
     .replace(CHECK, opts.realCheck ? REAL_CHECK : "true");
   const r = spawnSync("bash", ["-c", cmd], {
     encoding: "utf8",
-    env: { PATH: `${join(root, "bin")}:/usr/bin:/bin`, HOME: root, UNIT_DIR: units, UNIT: opts.unit === false ? "no" : "yes", FAIL: opts.fail ?? "" },
+    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, UNIT_DIR: units, UNIT: opts.unit === false ? "no" : "yes", FAIL: opts.fail ?? "" },
   });
   const old = readdirSync(data).filter((n) => n.startsWith("prima-del-ripristino-"));
   return {
