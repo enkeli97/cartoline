@@ -69,7 +69,7 @@
         {/each}
         {#if kind === "altro"}
           <li>
-            <button type="button" class="ns-item" onclick={onhome}><BrandMark size={24} /><span>Tutti i viaggi</span></button>
+            <button type="button" class="ns-item" onclick={onhome}><span class="ns-mark"><BrandMark size={24} /></span><span>Tutti i viaggi</span></button>
           </li>
         {/if}
       {/if}
@@ -169,6 +169,12 @@
     color: var(--muted);
   }
   .ns-item :global(.icon) { color: var(--c-primary); }
+  /* The 24 px logo takes the room of a 20 px icon, so the labels stay aligned. */
+  .ns-mark {
+    display: flex;
+    flex: none;
+    margin: 0 -2px;
+  }
   .ns-item[aria-current="page"] {
     background: var(--c-primary-soft);
     color: var(--c-primary-deep);
