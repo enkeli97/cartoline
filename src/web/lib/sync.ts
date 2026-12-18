@@ -55,7 +55,7 @@ export class Sync {
   #deciding = new Set<string>();
   #all: OutboxEntry[] = [];
   #sent: OutboxEntry[] = [];
-  /** Revs this tab saw accepted by the server, until `#reload` finds them gone. */
+  /** Revs this tab saw applied by the server, until `#reload` finds them gone. */
   #settled = new Set<string>();
   #sentListeners = new Set<(entries: OutboxEntry[]) => void>();
   #sending: Promise<void> | null = null;
@@ -277,7 +277,7 @@ export class Sync {
 
   /**
    * Re-reads the queue. Only what this tab saw accepted counts as sent; an entry that is gone for
-   * another reason (sent by another tab, storage cleaned) makes the views ask the server.
+   * another reason (older than the stored check, sent by another tab, storage cleaned) makes the views ask the server.
    */
   async #reload(): Promise<void> {
     const all = (await this.#deps.storage.entries()).sort(bySendOrder);
@@ -341,8 +341,7 @@ export class Sync {
       if (!next) break;
       tried.add(next.rev);
       try {
-        await this.#send(next);
-        this.#settled.add(next.rev);
+        if (await this.#send(next)) this.#settled.add(next.rev);
         await storage.settleEntry(next.key, next.rev, null);
       } catch (e) {
         const what = sendFailure(e);
@@ -358,9 +357,11 @@ export class Sync {
     this.stalled.set((await pending(me.id)).length > 0);
   }
 
-  async #send(e: OutboxEntry): Promise<void> {
+  /** False if the server kept something newer: the entry is over, but its content is not on the server. */
+  async #send(e: OutboxEntry): Promise<boolean> {
     const { api } = this.#deps;
-    if (e.kind === "check") await api.setCheck(e.tripId, e.stopId, e.done, e.at);
-    else await api.addNote(e.tripId, { id: e.noteId, stopId: e.stopId, body: e.body, createdAt: e.at });
+    if (e.kind === "check") return (await api.setCheck(e.tripId, e.stopId, e.done, e.at)) === undefined;
+    await api.addNote(e.tripId, { id: e.noteId, stopId: e.stopId, body: e.body, createdAt: e.at });
+    return true;
   }
 }

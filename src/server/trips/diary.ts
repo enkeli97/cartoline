@@ -12,23 +12,24 @@ const notInFuture = (iso: string): string => (Date.parse(iso) > Date.now() ? new
 /**
  * Checks and notes are not part of the plan: no revisions, untouched by revert.
  * `doneAt` is when the user tapped, maybe hours ago and offline: if the stored check is newer, the
- * last write is already there and nothing changes. Without `doneAt` the call always applies.
+ * last write is already there, nothing changes and the result is false. Without `doneAt` the call always applies.
  */
-export function setCheck(db: Db, tripId: string, stopId: string, done: boolean, userId: string, doneAt?: string): void {
+export function setCheck(db: Db, tripId: string, stopId: string, done: boolean, userId: string, doneAt?: string): boolean {
   const at = doneAt === undefined ? new Date().toISOString() : notInFuture(doneAt);
   const where = and(eq(checks.tripId, tripId), eq(checks.stopId, stopId));
-  inTx(db, () => {
+  return inTx(db, () => {
     const stored = db.select({ doneAt: checks.doneAt }).from(checks).where(where).get();
-    if (doneAt !== undefined && stored && Date.parse(stored.doneAt) > Date.parse(at)) return;
+    if (doneAt !== undefined && stored && Date.parse(stored.doneAt) > Date.parse(at)) return false;
     if (!done) {
       db.delete(checks).where(where).run();
-      return;
+      return true;
     }
     const row = { doneAt: at, doneBy: userId };
     db.insert(checks)
       .values({ tripId, stopId, ...row })
       .onConflictDoUpdate({ target: [checks.tripId, checks.stopId], set: row })
       .run();
+    return true;
   });
 }
 

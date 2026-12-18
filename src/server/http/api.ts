@@ -92,8 +92,8 @@ export function apiRoutes(db: Db): Hono<AppEnv> {
     const body = CheckBody.parse(await readJson(c));
     const known = findStop(requirePlan(tripId), stopId);
     if (body.done && !known) throw new NotFoundError("Tappa non trovata");
-    setCheck(db, tripId, stopId, body.done, c.get("user").id, body.doneAt);
-    return c.body(null, 204);
+    const applied = setCheck(db, tripId, stopId, body.done, c.get("user").id, body.doneAt);
+    return applied ? c.body(null, 204) : c.json({ applied }, 200);
   });
 
   api.post("/trips/:tripId/notes", async (c) => {

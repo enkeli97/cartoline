@@ -497,6 +497,24 @@ describe("queue", () => {
     expect(server().checks).toEqual([]);
   });
 
+  it("a check the server ignores as older makes the views read the stored state", async () => {
+    const { sync } = open();
+    await sync.start();
+    const stop = stops()[0]!;
+    login = "francesca";
+    await api.setCheck(T, stop.id, true, new Date().toISOString()); // not on this screen yet
+    login = "antonio";
+    const arrived = vi.fn();
+    sync.onSent(arrived);
+    const before = get(sync.resynced);
+    await sync.toggleCheck(T, stop, false); // this device's clock is an hour behind
+    await settled(sync);
+    expect(get(sync.entries)).toEqual([]);
+    expect(arrived).not.toHaveBeenCalled();
+    expect(get(sync.resynced)).toBe(before + 1);
+    expect((await read(sync)).value.checks).toMatchObject([{ doneBy: "francesca" }]);
+  });
+
   it("tells views which entries arrived and keeps the cached copy in step", async () => {
     const { sync, storage } = open();
     await sync.start();

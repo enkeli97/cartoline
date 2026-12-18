@@ -56,8 +56,11 @@ describe("write api", () => {
     const put = (done: boolean, doneAt: string) => send("PUT", `/api/trips/${T}/checks/${stopId}`, { done, doneAt });
     const stored = { stopId, doneAt: "2026-05-01T11:00:00.000Z", doneBy: "antonio" };
     await put(true, stored.doneAt);
-    expect((await put(false, "2026-05-01T10:00:00Z")).status).toBe(204);
-    expect((await put(true, "2026-05-01T10:30:00Z")).status).toBe(204);
+    for (const [done, at] of [[false, "2026-05-01T10:00:00Z"], [true, "2026-05-01T10:30:00Z"]] as const) {
+      const res = await put(done, at);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ applied: false });
+    }
     expect(loadTripDoc(db, T)!.checks).toEqual([stored]);
     await put(false, "2026-05-01T11:00:01Z");
     expect(loadTripDoc(db, T)!.checks).toEqual([]);

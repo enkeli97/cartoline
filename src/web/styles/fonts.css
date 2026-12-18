@@ -1,7 +1,8 @@
 /*
  * All the fonts of the app, served with it: text (DM Sans, IBM Plex Mono), default headings
  * (Fraunces) and the other `displayFont` options of a trip theme. Files from Fontsource 5.3,
- * latin and latin-ext; licences (OFL) beside them. A file is downloaded only when text uses it.
+ * latin and latin-ext; licences (OFL) beside them. The service worker downloads all of them, so
+ * every theme works offline.
  */
 
 @font-face {

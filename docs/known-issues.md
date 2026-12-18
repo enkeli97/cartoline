@@ -20,6 +20,19 @@ Deleting a stop (web API `deleteStop` in `src/server/trips/edits.ts`, MCP `delet
 - A trip can be read offline only after it was opened once on that device. The plan cannot be changed offline.
 - Checks are last-write-wins by the time of the tap, but an unchecked stop leaves no row in the database. An offline check made before the other person unchecked the stop therefore comes back when it is sent. Closing this needs a tombstone column, so a migration (`setCheck` in `src/server/trips/diary.ts`).
 - Offline the app takes the last login it saw as the author of checks and notes. If the server then answers to another login, the offline bar asks whose each entry is; until somebody answers, or the author signs in again on that device, the entry stays there unsent (`src/web/lib/sync.ts`).
+- After a 401 the app shows the error and no saved data, but the trips, checks and notes already read stay in the browser's IndexedDB until the site data is cleared. Accepted: the devices are personal.
+
+### Rolling back to a release without the service worker
+The app shell is served from the service worker's cache. `deploy.sh --rollback` to a release older than #27 removes `/sw.js`, but phones that already installed the worker keep opening the cached newer shell against the old server. Fix forward instead, or make the older release serve a `/sw.js` that unregisters itself:
+
+```js
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) =>
+  e.waitUntil(self.registration.unregister().then(() => self.clients.matchAll({ type: "window" })).then((all) => all.forEach((c) => c.navigate(c.url)))),
+);
+```
+
+Rolling back between two releases that both have a service worker is fine: the older one is a new version like any other.
 
 ### English prefix on MCP validation errors
 When the MCP SDK rejects tool arguments, the message starts with "MCP error -32602: Input validation error:", in English; the detail after it is Italian (`z.config(z.locales.it())` in `src/server/mcp/server.ts`). Claude rephrases these errors, so users rarely see them. Tracked in #30.

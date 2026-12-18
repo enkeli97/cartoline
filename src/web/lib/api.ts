@@ -104,8 +104,9 @@ export const api = {
   trips: () => request<TripSummary[]>("GET", "/api/trips"),
   trip: (id: string) => request<TripDoc>("GET", trip(id)),
   revisions: (id: string) => request<RevisionInfo[]>("GET", `${trip(id)}/revisions`),
+  /** `applied: false` when the server has a newer check for the stop and kept it. */
   setCheck: (tripId: string, stopId: string, done: boolean, doneAt: string) =>
-    request<void>("PUT", `${trip(tripId)}/checks/${e(stopId)}`, { done, doneAt }),
+    request<{ applied: false } | undefined>("PUT", `${trip(tripId)}/checks/${e(stopId)}`, { done, doneAt }),
   addNote: (tripId: string, note: { id: string; stopId: string | null; body: string; createdAt: string }) =>
     request<Note>("POST", `${trip(tripId)}/notes`, note),
   editStop: (tripId: string, stopId: string, patch: StopPatch) =>
