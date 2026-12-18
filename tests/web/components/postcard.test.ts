@@ -47,6 +47,8 @@ it("only a past postcard is postmarked, only an idea has an empty stamp, and nei
   const past = show({ kind: "done" });
   expect(past.querySelector(".postmark")!.textContent).toContain("REYKJAVÍK");
   expect(past.querySelector(".postmark")!.textContent).toContain("03·01·27");
+  // Over 7 characters the place is squeezed, or it would run over the ring.
+  expect(past.querySelector(".postmark text")!.getAttribute("textLength")).toBe("32");
   expect(past.querySelector(".stamp.empty")).toBeNull();
   expect(spoken(past)).toBe("1 – 3 gen 2027 Islanda Reykjavík");
   unmount(card);
