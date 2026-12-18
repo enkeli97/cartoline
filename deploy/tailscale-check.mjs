@@ -1,11 +1,12 @@
 // Checks the JSON of `tailscale serve status --json` (read from stdin) for deploy/tailscale.sh.
 //   node tailscale-check.mjs pre   before `up`: 443 and 8443 are free or already ours, funnel only on :443
-//   node tailscale-check.mjs post  after `up`: 443 -> 127.0.0.1:3001 with funnel, 8443 -> 127.0.0.1:3000 without
+//   node tailscale-check.mjs post  after `up`: 443 -> 127.0.0.1:3001 with funnel, 8443 -> the web app's socket without
 // Fails closed (exit 1) on any JSON shape it does not know. Messages are Italian (printed for Antonio).
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const WANT = { 443: "http://127.0.0.1:3001", 8443: "http://127.0.0.1:3000" };
+// Tailscale stores a unix target exactly as given to `serve`: "unix:" and the path, without "//".
+const WANT = { 443: "http://127.0.0.1:3001", 8443: "unix:/run/cartoline/web.sock" };
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const only = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 
@@ -45,9 +46,9 @@ export function check(raw, phase) {
     if (on && !hostPort.endsWith(":443")) bad.push(`funnel attivo su ${hostPort}: è ammesso solo su :443`);
   }
   if (phase === "post") {
-    if (!ours[443]) bad.push("443 non punta a http://127.0.0.1:3001");
+    if (!ours[443]) bad.push(`443 non punta a ${WANT[443]}`);
     else if (funnel[ours[443]] !== true) bad.push(`funnel non attivo su ${ours[443]}`);
-    if (!ours[8443]) bad.push("8443 non punta a http://127.0.0.1:3000");
+    if (!ours[8443]) bad.push(`8443 non punta a ${WANT[8443]}`);
   }
   return bad;
 }

@@ -1,9 +1,9 @@
-import { serve } from "@hono/node-server";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { openDb } from "./db/index.js";
 import { createWebApp } from "./http/app.js";
+import { listen, ListenError } from "./listen.js";
 import { createMcpApp } from "./mcp/http.js";
 import { logError } from "./log.js";
 import { purgeExpired } from "./oauth/store.js";
@@ -12,7 +12,7 @@ import { backupInto, pruneDoneTrips } from "./trips/prune.js";
 
 const staticDir = projectPath("dist", "web");
 
-function start(): void {
+async function start(): Promise<void> {
   let config: Config;
   try {
     config = loadConfig(process.env);
@@ -47,14 +47,21 @@ function start(): void {
   }, 5 * 60_000).unref();
 
   const app = createWebApp(db, { staticDir, config });
-  serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
-  console.log(`Cartoline in ascolto su http://127.0.0.1:${config.port}`);
-
   // Public surface (Funnel): /mcp with bearer tokens, plus /oauth/* and /.well-known/* when CARTOLINE_PUBLIC_URL is set.
   const mcp = createMcpApp(db, { config });
-  serve({ fetch: mcp.fetch, hostname: "127.0.0.1", port: config.mcpPort });
-  console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);
+  try {
+    const web = config.webListen;
+    await listen(app.fetch, web);
+    console.log(`Cartoline in ascolto su ${"path" in web ? `unix:${web.path}` : `http://127.0.0.1:${web.port}`}`);
+    await listen(mcp.fetch, { port: config.mcpPort });
+    console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);
+  } catch (err) {
+    if (!(err instanceof ListenError)) throw err;
+    // Never keep running with only one of the two listeners.
+    console.error(`Avvio non riuscito: ${err.message}`);
+    process.exit(1);
+  }
   if (config.publicUrl) console.log(`Indirizzo pubblico: ${config.publicUrl}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) start();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await start();

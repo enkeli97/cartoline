@@ -4,7 +4,7 @@
 // 1. Togli la regola predefinita "tutti verso tutto":
 //      {"action": "accept", "src": ["*"], "dst": ["*:*"]}
 //    Con quella regola Francesca raggiungerebbe ogni porta di home-server
-//    (Samba, Plex, SSH, 3000/3001 locali esclusi solo perché ascoltano su 127.0.0.1).
+//    (Samba, Plex, SSH; la 3001 è esclusa solo perché ascolta su 127.0.0.1).
 // 2. Togli ogni nodeAttr "funnel" con target "autogroup:member" (o "*"): Funnel va
 //    concesso solo a home-server, tramite il tag qui sotto.
 // 3. Unisci queste sezioni alla policy esistente, senza cancellare le regole che

@@ -1,8 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadConfig } from "../../src/server/config.js";
 
 // Static checks on deploy/: the scripts are run by Antonio on the server, never by tests,
 // so these tests read them, lint them, and run them only in dry-run mode against stubs.
@@ -37,33 +38,40 @@ function funnelInvocations(text: string): string[] {
   return [...joinContinuations(text).matchAll(/tailscale\s+funnel\b([^`\n;&|)"]*)/g)].map((m) => m[1]!.trim());
 }
 
+/** The web app's socket: tailnet only, never in a funnel command. */
+const SOCKET = "/run/cartoline/web.sock";
+/** Anything that would publish the web app: its socket, any unix target, its old port, its HTTPS port. */
+const WEB_APP = /3000|8443|unix:|\.sock\b/;
+
 /** Non-comment lines of a shell script. */
 function codeLines(script: string): string[] {
   return script.split("\n").filter((l) => !/^\s*#/.test(l));
 }
 
 describe("tailscale publishing", () => {
-  it("no funnel line mentions 3000 or 8443", () => {
+  it("no funnel line mentions the web app (socket, unix target, 3000 or 8443)", () => {
     const offenders: string[] = [];
     for (const file of repoFiles()) {
       for (const args of funnelInvocations(readFileSync(file, "utf8")))
-        if (/3000|8443/.test(args)) offenders.push(`${file}: tailscale funnel ${args}`);
+        if (WEB_APP.test(args)) offenders.push(`${file}: tailscale funnel ${args}`);
     }
     expect(offenders).toEqual([]);
   });
 
-  it("no deploy script line that calls tailscale (or a $TS-style variable) with funnel mentions 3000 or 8443", () => {
+  it("no deploy script line that calls tailscale (or a $TS-style variable) with funnel mentions the web app", () => {
     const offenders: string[] = [];
     for (const name of SCRIPTS)
       for (const line of codeLines(joinContinuations(read(name))))
-        if (/tailscale|\$\{?TS\w*\b/.test(line) && /\bfunnel\b/.test(line) && /3000|8443/.test(line)) offenders.push(`${name}: ${line.trim()}`);
+        if (/tailscale|\$\{?TS\w*\b/.test(line) && /\bfunnel\b/.test(line) && WEB_APP.test(line)) offenders.push(`${name}: ${line.trim()}`);
     expect(offenders).toEqual([]);
   });
 
   it("the scanner sees through line continuations", () => {
     // Built from pieces so that the repo-wide scan does not flag this file.
-    const sample = ["sudo tailscale", "funnel --bg \\\n  --https=443 http://127.0.0.1:" + "3000"].join(" ");
-    expect(funnelInvocations(sample)[0]).toMatch(/3000/);
+    for (const target of ["http://127.0.0.1:3000", `unix:${SOCKET}`]) {
+      const sample = ["sudo tailscale", "funnel --bg \\\n  --https=443 " + target].join(" ");
+      expect(funnelInvocations(sample)[0]).toMatch(WEB_APP);
+    }
   });
 
   it("exactly one funnel up command, to 127.0.0.1:3001 on 443", () => {
@@ -78,10 +86,11 @@ describe("tailscale publishing", () => {
       for (const args of funnelInvocations(codeLines(read(name)).join("\n"))) expect(args).toMatch(/^status\b/);
   });
 
-  it("port 3000 is served only by the serve --https=8443 line", () => {
-    const lines = codeLines(read("tailscale.sh")).filter((l) => /tailscale\s+serve\b/.test(l) && /3000/.test(l));
+  it("the web app socket is published only by the serve --https=8443 line", () => {
+    const lines = codeLines(read("tailscale.sh")).filter((l) => /tailscale\s+serve\b/.test(l) && /--bg/.test(l));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/tailscale serve --bg --https=8443 http:\/\/127\.0\.0\.1:3000\s*$/);
+    // Exact syntax of Tailscale 1.106.5: "unix:" and the path, without "//".
+    expect(lines[0]).toMatch(/tailscale serve --bg --https=8443 unix:\/run\/cartoline\/web\.sock\s*$/);
   });
 });
 
@@ -106,6 +115,10 @@ describe("systemd unit and env file", () => {
     expect(d).toContain("ProtectSystem=strict");
     expect(d).toContain("ReadWritePaths=/media/hdd-data/cartoline");
     expect(d).toContain("RequiresMountsFor=/media/hdd-data/cartoline");
+    // /run/cartoline exists, closed to everyone but cartoline and root, before the app creates its socket (#59).
+    expect(d).toContain("RuntimeDirectory=cartoline");
+    expect(d).toContain("RuntimeDirectoryMode=0700");
+    expect(d.find((l) => l.startsWith("RestrictAddressFamilies="))).toMatch(/\bAF_UNIX\b/);
     // The HDD is exFAT with gid hdd-data: the group is the only way in (#66).
     expect(d).toContain("SupplementaryGroups=hdd-data");
     expect(d).toContain("Restart=on-failure");
@@ -145,11 +158,27 @@ describe("systemd unit and env file", () => {
     const vars = env.split("\n").filter((l) => /^[A-Z_]+=/.test(l));
     expect(vars).toContain("NODE_ENV=production");
     expect(vars).toContain("CARTOLINE_DB=/media/hdd-data/cartoline/cartoline.db");
-    expect(vars).toContain("PORT=3000");
+    expect(vars).toContain(`CARTOLINE_WEB_SOCKET=${SOCKET}`);
+    expect(vars.some((v) => v.startsWith("PORT="))).toBe(false);
     expect(vars).toContain("MCP_PORT=3001");
     expect(vars).toContain("CARTOLINE_OAUTH_REDIRECTS=https://claude.ai/api/mcp/auth_callback");
     expect(vars.some((v) => /^CARTOLINE_PUBLIC_URL=https:\/\/home-server\./.test(v))).toBe(true);
     expect(codeLines(env).join("\n")).not.toMatch(/DEV_USER/);
+  });
+
+  it("env.example is a configuration that production accepts", () => {
+    const env = Object.fromEntries(
+      read("env.example").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+    );
+    const config = loadConfig({ ...env, CARTOLINE_PUBLIC_URL: "https://home-server.example.ts.net" });
+    expect(config).toMatchObject({ nodeEnv: "production", webListen: { path: SOCKET }, mcpPort: 3001 });
+  });
+
+  it("every file names the same socket", () => {
+    for (const f of ["env.example", "tailscale.sh", "tailscale-check.mjs", "deploy.sh", "preflight.sh", "setup-server.sh"]) {
+      const named = read(f).match(/\/run\/cartoline\/[\w.-]+/g) ?? [];
+      expect([...new Set(named)], f).toEqual([SOCKET]);
+    }
   });
 });
 
@@ -275,7 +304,7 @@ describe("scripts", () => {
       TCP: { "443": { HTTPS: true }, "8443": { HTTPS: true } },
       Web: {
         [`${H}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3001" } } },
-        [`${H}:8443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } } },
+        [`${H}:8443`]: { Handlers: { "/": { Proxy: `unix:${SOCKET}` } } },
       },
       AllowFunnel: { [`${H}:443`]: true },
     };
@@ -288,6 +317,15 @@ describe("scripts", () => {
     expect(run("pre", { ...ours, AllowFunnel: { [`${H}:443`]: true, [`${H}:8443`]: true } })).toBe(1);
     expect(run("post", { ...ours, AllowFunnel: { [`${H}:443`]: true, [`${H}:8443`]: true } })).toBe(1);
     expect(run("post", { ...ours, AllowFunnel: {} })).toBe(1);
+    // The web app on the public port, with or without funnel, and any other target on 8443:
+    // the old TCP port (any local process could take it), another socket, a TCP forward to the socket.
+    const proxy = (port: number, target: string) => ({ [`${H}:${port}`]: { Handlers: { "/": { Proxy: target } } } });
+    for (const phase of ["pre", "post"]) {
+      expect(run(phase, { ...ours, Web: { ...ours.Web, ...proxy(443, `unix:${SOCKET}`) } })).toBe(1);
+      for (const t of ["http://127.0.0.1:3000", "unix:/run/other.sock", `unix://${SOCKET}`, `unix:${SOCKET}.old`, `http://unix:${SOCKET}`])
+        expect(run(phase, { ...ours, Web: { ...ours.Web, ...proxy(8443, t) } }), `${phase} ${t}`).toBe(1);
+      expect(run(phase, { ...ours, TCP: { ...ours.TCP, "8443": { TCPForward: `unix:${SOCKET}` } } })).toBe(1);
+    }
     // Someone else's target on 443, or a TCP forward on 8443.
     expect(run("pre", { Web: { [`${H}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:8080" } } } } })).toBe(1);
     expect(run("pre", { TCP: { "8443": { TCPForward: "127.0.0.1:80" } } })).toBe(1);
@@ -313,7 +351,7 @@ describe("scripts", () => {
     const tables = [...codeLines(s).join("\n").matchAll(/\btable\s+`?(\w+\s+\w+)/g)].map((m) => m[1]!);
     expect(tables.length).toBeGreaterThan(0);
     for (const t of tables) expect(t).toBe("inet cartoline");
-    expect(s).toContain('oifname "lo" tcp dport { 3000, 3001 } meta skuid != 0 reject');
+    expect(s).toContain('oifname "lo" tcp dport 3001 meta skuid != 0 reject');
   });
 
   it("no script references plex|pihole|lighttpd|smb|vsftpd|qbittorrent except preflight's read-only baseline", () => {
@@ -366,6 +404,74 @@ describe("scripts", () => {
     expect(restart).toBeGreaterThan(link);
   });
 
+  it("deploy.sh checks the socket on the server in the same ssh -t session as the restart", () => {
+    const deploy = codeLines(read("deploy.sh")).join("\n");
+    expect(deploy).not.toMatch(/127\.0\.0\.1:3000/);
+    // antonio cannot open the socket; sudo in the same terminal reuses the password typed for the restart.
+    const steps = codeLines(read("deploy.sh")).filter((l) => l.includes("systemctl restart cartoline") && l.includes("ssh"));
+    expect(steps).toHaveLength(2); // deploy and rollback
+    for (const s of steps) expect(s).toMatch(/^\s*run ssh -t .*sudo systemctl restart cartoline; \$SERVER_HEALTH/);
+    expect(deploy).toMatch(/sudo -u cartoline -- sh -c .*curl -fsS --max-time 5 --unix-socket \$SOCKET http:\/\/localhost\/health/);
+  });
+
+  it("deploy.sh --rollback switches and checks health, and refuses a release that still listens on TCP", () => {
+    const dry = runStubbed("deploy.sh", ["--rollback", "--url", "https://home-server.example.ts.net"]);
+    expect(dry.status).toBe(0);
+    const line = dry.stdout.split("\n").find((l) => l.includes("systemctl restart cartoline"))!;
+    const remote = line.slice(line.indexOf("antonio@home-server ") + "antonio@home-server ".length);
+
+    const root = mkdtempSync(join(tmpdir(), "cartoline-rb-"));
+    try {
+      const bin = join(root, "bin");
+      mkdirSync(bin);
+      const calls = join(root, "calls.log");
+      // sudo stub: records the call; runs only the health check. curl stub: healthy unless told otherwise.
+      writeFileSync(join(bin, "sudo"), `#!/bin/sh\necho "$*" >> "${calls}"\n[ "$1" = -u ] || exit 0\nshift 3\nexec "$@"\n`);
+      writeFileSync(join(bin, "curl"), `#!/bin/sh\necho "curl $*" >> "${calls}"\nexit "\${CURL_EXIT:-0}"\n`);
+      writeFileSync(join(bin, "sleep"), "#!/bin/sh\nexit 0\n");
+      for (const f of ["sudo", "curl", "sleep"]) chmodSync(join(bin, f), 0o755);
+      const release = (name: string, config: string) => {
+        mkdirSync(join(root, name, "dist/node/src/server"), { recursive: true });
+        writeFileSync(join(root, name, "dist/node/src/server/config.js"), config);
+      };
+      release("old", "env.PORT");
+      release("good", "env.CARTOLINE_WEB_SOCKET");
+      release("live", "env.CARTOLINE_WEB_SOCKET");
+      const rollback = (previous: string, curlExit = "0") => {
+        writeFileSync(calls, "");
+        for (const [link, to] of [["current", "live"], ["previous", previous]] as const) {
+          rmSync(join(root, link), { force: true });
+          symlinkSync(join(root, to), join(root, link));
+        }
+        const r = spawnSync("sh", ["-c", remote.replaceAll("/opt/cartoline", root)], {
+          encoding: "utf8",
+          env: { PATH: `${bin}:/usr/bin:/bin`, CURL_EXIT: curlExit },
+        });
+        return { ...r, current: readlinkSync(join(root, "current")), calls: readFileSync(calls, "utf8") };
+      };
+
+      const ok = rollback("good");
+      expect(ok.stderr).toBe("");
+      expect(ok.status).toBe(0);
+      expect(ok.current).toBe(join(root, "good"));
+      expect(ok.calls).toMatch(/^systemctl restart cartoline\n-u cartoline -- sh -c /);
+      expect(ok.calls).toContain(`curl -fsS --max-time 5 --unix-socket ${SOCKET} http://localhost/health`);
+
+      const refused = rollback("old");
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toMatch(/3000/);
+      expect(refused.current).toBe(join(root, "live"));
+      expect(refused.calls).toBe("");
+
+      const sick = rollback("good", "7");
+      expect(sick.status).toBe(1);
+      expect(sick.stderr).toMatch(/journalctl -u cartoline/);
+      expect(sick.calls.match(/^curl /gm)).toHaveLength(15);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("setup-server.sh installs cartoline-admin root-owned and never chowns or chmods on exFAT", () => {
     const s = read("setup-server.sh");
     expect(s).toMatch(/run install -o root -g root -m 755 "\$SCRIPT_DIR\/cartoline-admin\.sh" "\$ADMIN_BIN"/);
@@ -386,12 +492,6 @@ describe("scripts", () => {
     // Release modes are fixed on the server (the Mac's openrsync ignores --chmod).
     expect(deploy).toContain("chmod -R go-w,go+rX .");
     expect(deploy).not.toContain("--chmod=");
-    // The service is checked on the server itself, before any tailscale serve exists.
-    // Healthy through either path: the tailnet URL (works with loopback-guard on) or
-    // loopback over ssh (works before tailscale serve exists).
-    expect(deploy).toContain("LOOPBACK_HEALTH='curl -fsS --max-time 5 http://127.0.0.1:3000/health'");
-    expect(deploy).toMatch(/if curl -fsS --max-time 5 "\$HEALTH"/);
-    expect(deploy).toMatch(/if ssh "\$REMOTE" "\$LOOPBACK_HEALTH"/);
     // preflight: exFAT is a WARN with the accepted risk, never a FAIL by itself.
     const pre = read("preflight.sh");
     expect(pre).toMatch(/exfat\)\n\s*warn /);

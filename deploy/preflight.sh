@@ -11,7 +11,7 @@ Uso: deploy/preflight.sh [--help]
 Controlli di sola lettura su home-server (nessun sudo, nessuna modifica).
 Stampa OK / WARN / FAIL per: sistema, CPU (niente AVX), RAM e disco,
 /media/hdd-data, Node e npm, strumenti di build, Tailscale (serve e funnel),
-porte 3000/3001/443/8443, utente cartoline, permessi di /opt/cartoline,
+porte 3001/443/8443, socket della web app, utente cartoline, permessi di /opt/cartoline,
 /etc/cartoline/env e del database, stato di base degli altri servizi.
 Esce con 1 se c'è almeno un FAIL.
 EOF
@@ -48,6 +48,7 @@ BASELINE_PORTS=(9665 9666 33473)
 # FTP server config, read (never changed) to see whether it exposes the data dir.
 VSFTPD_CONF=/etc/vsftpd.conf
 DATA=/media/hdd-data/cartoline
+WEB_SOCKET=/run/cartoline/web.sock
 
 # True if share path $1 is the data dir or one of its parents.
 covers_data() {
@@ -157,7 +158,7 @@ if command -v tailscale >/dev/null; then
       if [[ -z "$out" || "$out" == *"No serve config"* ]]; then
         ok "tailscale $kind status: vuoto"
       else
-        # Our entries are :443 -> 127.0.0.1:3001 and :8443 -> 127.0.0.1:3000; anything else is left alone.
+        # Our entries are :443 -> 127.0.0.1:3001 and :8443 -> unix:/run/cartoline/web.sock; anything else is left alone.
         warn "tailscale $kind status non vuoto, verifica che 443/8443 siano liberi o già nostri:"
         printf '%s\n' "$out" | sed 's/^/      /'
       fi
@@ -169,27 +170,38 @@ else
   fail "tailscale assente"
 fi
 
-section "Porte"
-# How collisions are detected: ss lists kernel listeners. 3000/3001 must be free or held
-# while cartoline is active (then they are ours). Tailscale serve/funnel do not show up in ss;
+section "Porte e socket"
+# How collisions are detected: ss lists kernel listeners. 3001 must be free or held
+# while cartoline is active (then it is ours). Tailscale serve/funnel do not show up in ss;
 # a kernel listener on *:443 or *:8443 would be shadowed on the tailnet IP once serve starts.
 cartoline_active=$(systemctl is-active cartoline 2>/dev/null || true)
 listeners=$(ss -ltnH 2>/dev/null || true)
-for port in 3000 3001 443 8443; do
+for port in 3001 443 8443; do
   lines=$(printf '%s\n' "$listeners" | awk -v p=":$port" '$4 ~ p"$"' || true)
   if [[ -z "$lines" ]]; then
     ok "porta $port libera"
-  elif [[ "$port" == 3000 || "$port" == 3001 ]] && [[ "$cartoline_active" == "active" ]]; then
+  elif [[ "$port" == 3001 ]] && [[ "$cartoline_active" == "active" ]]; then
     ok "porta $port in ascolto, cartoline attivo (nostra)"
-  elif [[ "$port" == 3000 || "$port" == 3001 ]]; then
+  elif [[ "$port" == 3001 ]]; then
     fail "porta $port occupata da un altro processo:"; printf '%s\n' "$lines" | sed 's/^/      /'
   else
     warn "porta $port in ascolto nel kernel: tailscale serve la coprirebbe sull'IP tailnet:"; printf '%s\n' "$lines" | sed 's/^/      /'
   fi
 done
+# The web app listens only on its socket (#59); a listener on 3000 is not ours, or is an old release.
+lines=$(printf '%s\n' "$listeners" | awk '$4 ~ /:3000$/' || true)
+if [[ -z "$lines" ]]; then ok "nessun listener TCP sulla 3000"; else warn "porta 3000 in ascolto: la web app non la usa (vecchia release o altro programma):"; printf '%s\n' "$lines" | sed 's/^/      /'; fi
+if [[ "$cartoline_active" == "active" ]]; then
+  unix_listeners=$(ss -lxH 2>/dev/null || true)
+  if [[ "$unix_listeners" == *" $WEB_SOCKET "* ]]; then ok "web app in ascolto su $WEB_SOCKET"; else fail "cartoline attivo ma nessun listener su $WEB_SOCKET"; fi
+  m=$(mode_of "${WEB_SOCKET%/*}")
+  if [[ "$m" == "700 cartoline:cartoline" ]]; then ok "${WEB_SOCKET%/*} $m (solo cartoline e root)"; else fail "${WEB_SOCKET%/*} $m (atteso 700 cartoline:cartoline)"; fi
+else
+  ok "cartoline non attivo: $WEB_SOCKET non controllato"
+fi
 
 tsuid=$(ps -o uid= -C tailscaled 2>/dev/null | head -n1 | tr -d ' ' || true)
-if [[ "$tsuid" == 0 ]]; then ok "tailscaled gira come root (uid 0): compatibile con deploy/loopback-guard.sh"; else warn "tailscaled uid '${tsuid:-?}': deploy/loopback-guard.sh presuppone root"; fi
+if [[ "$tsuid" == 0 ]]; then ok "tailscaled gira come root (uid 0): può aprire il socket della web app, compatibile con deploy/loopback-guard.sh"; else warn "tailscaled uid '${tsuid:-?}': il socket della web app e deploy/loopback-guard.sh presuppongono root"; fi
 for port in "${BASELINE_PORTS[@]}"; do
   if [[ -n "$(awk -v p=":$port" '$4 ~ p"$"' <<<"$listeners")" ]]; then ok "porta $port in ascolto (app Java, solo confronto)"; else warn "porta $port non in ascolto (app Java, solo confronto)"; fi
 done

@@ -13,6 +13,7 @@ DATA_GROUP=hdd-data
 ADMIN_BIN=/usr/local/sbin/cartoline-admin
 ENV_FILE=/etc/cartoline/env
 UNIT_FILE=/etc/systemd/system/cartoline.service
+SOCKET_LINE=CARTOLINE_WEB_SOCKET=/run/cartoline/web.sock
 URL_PLACEHOLDER='https://home-server.<tailnet>.ts.net'
 
 usage() {
@@ -120,6 +121,10 @@ plan() {
   run install -d -o root -g cartoline -m 750 /etc/cartoline
   if [[ "$(id -u)" -eq 0 && -e "$ENV_FILE" ]]; then
     echo "ok: $ENV_FILE già presente, non modificato"
+    # An env file from before the socket (#59) would stop the new release from starting.
+    if ! grep -qxF "$SOCKET_LINE" "$ENV_FILE" || grep -q '^PORT=' "$ENV_FILE"; then
+      echo "Attenzione: in $ENV_FILE serve la riga $SOCKET_LINE e non deve esserci PORT=: correggilo a mano, altrimenti Cartoline non parte"
+    fi
     grep -qxF "CARTOLINE_PUBLIC_URL=$PUBLIC_URL" "$ENV_FILE" || echo "Attenzione: in $ENV_FILE CARTOLINE_PUBLIC_URL è diverso da $PUBLIC_URL"
   else
     echo "(se manca) $ENV_FILE da env.example con CARTOLINE_PUBLIC_URL=$PUBLIC_URL"

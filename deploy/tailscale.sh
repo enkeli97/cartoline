@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes Cartoline with Tailscale on home-server:
-#   :8443 (tailnet only, serve)  -> 127.0.0.1:3000 web app
+#   :8443 (tailnet only, serve)  -> unix:/run/cartoline/web.sock web app
 #   :443  (public, funnel)       -> 127.0.0.1:3001 MCP + OAuth
 # The web app is never published with funnel. Other serve/funnel ports are left alone.
 # Dry run by default; --apply runs the tailscale commands through sudo.
@@ -10,9 +10,9 @@ usage() {
   cat <<'EOF'
 Uso: deploy/tailscale.sh [--apply] [up|off|status]
 
-  up      (predefinito) pubblica 8443 -> 127.0.0.1:3000 solo nella tailnet
-          e 443 -> 127.0.0.1:3001 su internet (Funnel). Si ferma se 443 o 8443
-          puntano già a qualcos'altro o se 3000/3001 sono di un altro processo.
+  up      (predefinito) pubblica 8443 -> unix:/run/cartoline/web.sock solo nella
+          tailnet e 443 -> 127.0.0.1:3001 su internet (Funnel). Si ferma se 443 o
+          8443 puntano già a qualcos'altro o se 3001 è di un altro processo.
   off     toglie funnel da 443 e serve da 8443 (le altre porte restano).
   status  mostra lo stato di serve e di funnel (sola lettura).
 Senza --apply up e off mostrano soltanto i comandi ([dry-run]).
@@ -53,24 +53,22 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # Checks the serve config with tailscale-check.mjs (fails closed on an unknown JSON shape):
 #   pre:  443 and 8443 free or already ours, funnel on no port but :443
-#   post: 443 -> 127.0.0.1:3001 with funnel on, 8443 -> 127.0.0.1:3000 with funnel off
+#   post: 443 -> 127.0.0.1:3001 with funnel on, 8443 -> the socket with funnel off
 check_serve() {
   sudo tailscale serve status --json | node "$SCRIPT_DIR/tailscale-check.mjs" "$1"
 }
 
-# 127.0.0.1:3000/3001 must be free or held while cartoline is active.
-check_local_ports() {
-  local listeners lines
-  listeners=$(ss -ltnH)
-  for port in 3000 3001; do
-    lines=$(printf '%s\n' "$listeners" | awk -v p=":$port" '$4 ~ p"$"')
-    if [[ -n "$lines" && "$(systemctl is-active cartoline || true)" != active ]]; then
-      echo "Errore: la porta $port è occupata ma cartoline non è attivo:" >&2
-      printf '%s\n' "$lines" >&2
-      exit 1
-    fi
-  done
-  echo "ok: 3000/3001 liberi o di cartoline"
+# 127.0.0.1:3001 must be free or held while cartoline is active. The web app's socket needs no
+# check: only root can create anything in /run, so no other process can take its place.
+check_local_port() {
+  local lines
+  lines=$(ss -ltnH | awk '$4 ~ /:3001$/')
+  if [[ -n "$lines" && "$(systemctl is-active cartoline || true)" != active ]]; then
+    echo "Errore: la porta 3001 è occupata ma cartoline non è attivo:" >&2
+    printf '%s\n' "$lines" >&2
+    exit 1
+  fi
+  echo "ok: 3001 libera o di cartoline"
 }
 
 case "$ACTION" in
@@ -80,12 +78,16 @@ case "$ACTION" in
     ;;
   up)
     if [[ "$APPLY" -eq 1 ]]; then
-      check_serve pre
-      check_local_ports
+      if ! check_serve pre; then
+        echo "Se 8443 punta ancora a http://127.0.0.1:3000 (Cartoline prima del socket), togli prima" >&2
+        echo "la vecchia configurazione: deploy/tailscale.sh off --apply, poi ripeti up." >&2
+        exit 1
+      fi
+      check_local_port
     else
-      echo "[dry-run] controllo prima: serve status --json con tailscale-check.mjs pre, ss -ltnH (porte locali dell'app)"
+      echo "[dry-run] controllo prima: serve status --json con tailscale-check.mjs pre, ss -ltnH (porta locale 3001)"
     fi
-    run sudo tailscale serve --bg --https=8443 http://127.0.0.1:3000
+    run sudo tailscale serve --bg --https=8443 unix:/run/cartoline/web.sock
     run sudo tailscale funnel --bg --https=443 http://127.0.0.1:3001
     if [[ "$APPLY" -eq 1 ]]; then
       if ! check_serve post; then

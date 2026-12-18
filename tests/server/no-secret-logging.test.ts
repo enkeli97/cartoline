@@ -31,7 +31,7 @@ describe("no request logging", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("main.ts writes only its startup lines, the config error and the pruning summary", () => {
+  it("main.ts writes only its startup lines, the config and startup errors and the pruning summary", () => {
     const calls = readFileSync("src/server/main.ts", "utf8")
       .split("\n")
       .filter((l) => /\bconsole\s*\./.test(l))
@@ -39,8 +39,9 @@ describe("no request logging", () => {
     expect(calls).toEqual([
       "console.error(`Errore di configurazione: ${err.message}`);",
       "if (deleted > 0) console.log(`Storico sfoltito: ${trips} viaggi, ${deleted} revisioni`);",
-      "console.log(`Cartoline in ascolto su http://127.0.0.1:${config.port}`);",
+      "console.log(`Cartoline in ascolto su ${\"path\" in web ? `unix:${web.path}` : `http://127.0.0.1:${web.port}`}`);",
       "console.log(`MCP in ascolto su http://127.0.0.1:${config.mcpPort}/mcp`);",
+      "console.error(`Avvio non riuscito: ${err.message}`);",
       "if (config.publicUrl) console.log(`Indirizzo pubblico: ${config.publicUrl}`);",
     ]);
   });
@@ -59,7 +60,7 @@ const NOTE = "testo-della-nota-riservato";
 const VERIFIER = "s".repeat(43);
 const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
 const CFG: Config = {
-  nodeEnv: "production", dbPath: "x", port: 3000, mcpPort: 3001,
+  nodeEnv: "production", dbPath: "x", webListen: { path: "/run/cartoline/web.sock" }, mcpPort: 3001,
   publicUrl: PUB, publicHost: "home-server.tail1234.ts.net", redirectUris: [REDIRECT],
 };
 

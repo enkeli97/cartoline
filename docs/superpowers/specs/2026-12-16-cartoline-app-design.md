@@ -53,17 +53,17 @@ C. Home server, but trips stored as JSON files in git. History and undo for free
 ## 5. Architecture
 
 ```
-iPhone (Safari PWA) ──Tailscale──▶ https://<host>.<tailnet>.ts.net:8443  ──▶ :3000  web app + JSON API
+iPhone (Safari PWA) ──Tailscale──▶ https://<host>.<tailnet>.ts.net:8443  ──▶ socket web app + JSON API
 Claude app (cloud)  ──internet───▶ https://<host>.<tailnet>.ts.net       ──▶ :3001  MCP + OAuth only
                                     (Tailscale Funnel, port 443)
                                           one Node.js process ── SQLite (WAL) ── nightly backup
 ```
 
 - One Node.js process (Node 24 LTS, TypeScript) with **two listeners**:
-  - `:3000` — full surface: static PWA, JSON API. Published only to the tailnet with `tailscale serve` on port 8443.
+  - web app — full surface: static PWA, JSON API. In production it listens only on the unix socket `/run/cartoline/web.sock`, in a directory that only the service user and root can enter (#59); in development on TCP `127.0.0.1:3000`. Published only to the tailnet with `tailscale serve` on port 8443.
   - `:3001` — public surface: only `/mcp`, `/oauth/*`, `/.well-known/*`. Published with `tailscale funnel` on port 443. Anything else returns 404. Keeping the public surface on its own listener means a routing mistake can never expose the web app.
 - Francesca installs Tailscale on her iPhone and joins the tailnet (or the node is shared with her).
-- Web app identity: requests arriving through `tailscale serve` carry the `Tailscale-User-Login` header; the API maps the two known logins to the two users. No separate password for the web app. The API only trusts that header on the `:3000` listener bound to localhost.
+- Web app identity: requests arriving through `tailscale serve` carry the `Tailscale-User-Login` header; the API maps the two known logins to the two users. No separate password for the web app. The API only trusts that header on the web app listener, whose socket no local process but root (tailscaled) and the service itself can open (#59). For a unix target tailscaled sends `Host: localhost` and the real host in `X-Forwarded-Host`, which the CSRF guard uses.
 
 ### 5.1 Stack (builder's calls already made)
 
@@ -169,11 +169,11 @@ Tool annotations: read tools `readOnlyHint: true`; delete/revert tools `destruct
 ## 10. Operations
 
 - Process: systemd unit `deploy/viaggi.service` (restart on failure), `NODE_ENV=production` pinned in the unit and in the env file `/etc/viaggi/env` (root:viaggi 640, template `deploy/env.example`). Server setup is `deploy/setup-server.sh` and Node 24 comes from NodeSource (`deploy/install-node.sh`); both are dry runs unless Antonio passes `--apply`. `deploy/preflight.sh` is the read-only check.
-- Deploy: from the Mac, `deploy/deploy.sh --apply` tests and builds on the Mac (`npm test`, `npm run typecheck`, `npm run build:all`), `rsync`s a release (`dist/`, `drizzle/`, `legacy/`, `package.json`, `package-lock.json`, two server scripts) to `/opt/viaggi/releases/<sha>`, runs `npm ci --omit=dev` and `deploy/verify-runtime.sh` there, then in one `ssh -t` session backs up the DB, points `/opt/viaggi/current` at the release and restarts `viaggi`, and finally checks `/health` on the server (`127.0.0.1:3000`, over ssh) and reports whether `:8443` answers too. No `git pull`, build or `drizzle-kit` on the server: migrations run at startup in `openDb`. The last 3 releases are kept; `deploy/deploy.sh --rollback --apply` points `current` back to the previous one.
-- Tailscale: `tailscale serve --bg --https=8443 http://127.0.0.1:3000` and `tailscale funnel --bg --https=443 http://127.0.0.1:3001`. Both commands live in `deploy/tailscale.sh`, which refuses to start if 443 or 8443 already point elsewhere and leaves every other port alone. The policy snippet (`funnel` only for home-server, Francesca only to `home-server:8443`) is `deploy/tailscale-acl.example.hujson`.
+- Deploy: from the Mac, `deploy/deploy.sh --apply` tests and builds on the Mac (`npm test`, `npm run typecheck`, `npm run build:all`), `rsync`s a release (`dist/`, `drizzle/`, `legacy/`, `package.json`, `package-lock.json`, two server scripts) to `/opt/viaggi/releases/<sha>`, runs `npm ci --omit=dev` and `deploy/verify-runtime.sh` there, then in one `ssh -t` session backs up the DB, points `/opt/viaggi/current` at the release and restarts `viaggi` and checks `/health` on the web app socket (as the service user, because antonio cannot open it), and finally reports whether `:8443` answers too. No `git pull`, build or `drizzle-kit` on the server: migrations run at startup in `openDb`. The last 3 releases are kept; `deploy/deploy.sh --rollback --apply` points `current` back to the previous one, unless that release still listens on TCP 3000.
+- Tailscale: `tailscale serve --bg --https=8443 unix:/run/cartoline/web.sock` and `tailscale funnel --bg --https=443 http://127.0.0.1:3001`. Both commands live in `deploy/tailscale.sh`, which refuses to start if 443 or 8443 already point elsewhere and leaves every other port alone. The policy snippet (`funnel` only for home-server, Francesca only to `home-server:8443`) is `deploy/tailscale-acl.example.hujson`.
 - Data at `/media/hdd-data/viaggi/viaggi.db` (WAL mode). The HDD is exFAT, automounted (`x-systemd.automount`) with `gid=hdd-data`, `fmask=0002`, `dmask=0002`; `viaggi` joins group `hdd-data` (`SupplementaryGroups=hdd-data`). Antonio accepted the trade-offs (#66): exFAT has no per-file owners or modes, so the DB and backups are readable by every local user and writable by group `hdd-data`, and whoever can write the DB can replace a password hash or insert a token hash and so take over a user's account, MCP access from the internet included; the disk is the Samba share `[data]`, so they are reachable there unless `viaggi/` is vetoed (Antonio's call); exFAT has no journal, so a power cut mid-write is riskier than on ext4. `deploy/verify-runtime.sh` checks that WAL works on that disk.
 - Backup: online backups (`scripts/db-backup.ts`, never overwrites) to `/media/hdd-data/viaggi/backups/` before every deploy (`pre-deploy-<time>-<sha>.db`) and before pruning (`pre-prune-<date>.db`). `deploy/deploy.sh` keeps the newest 10 `pre-deploy-*.db`. A nightly timer and the weekly offsite copy (target: section 13) are not built yet: #28 (Plan 5), `docs/known-issues.md`. The DB is a few MB at most.
-- Health: `GET /health` on `:3000`; from the Mac at `https://<host>:8443/health` once `tailscale serve` is up.
+- Health: `GET /health` on the web app socket; from the Mac at `https://<host>:8443/health` once `tailscale serve` is up.
 
 ## 11. Repository and VS Code workspace
 
@@ -181,7 +181,7 @@ Single repository `cartoline` (git, `main` branch), private remote on GitHub.
 
 ```
 cartoline/
-  CLAUDE.md               project rules for Claude Code (stack, commands, conventions, never expose :3000 publicly)
+  CLAUDE.md               project rules for Claude Code (stack, commands, conventions, never expose the web app publicly)
   .mcp.json               local dev MCP server (http://localhost:3001/mcp) so Claude Code can call the tools while building
   .claude/settings.json   allowed commands (npm test, npm run typecheck, git status/diff)
   docs/superpowers/specs/ design docs     docs/superpowers/plans/ implementation plans
