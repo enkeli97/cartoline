@@ -10,6 +10,16 @@
  * In script: new MediaQuery("min-width: 1024px") from svelte/reactivity.
  */
 :root {
+  /*
+   * Cartoline frame palette. Frame UI only (home, its empty and loading
+   * states, OAuth pages, the home link); never on themed trip pages. See docs/brand.md.
+   */
+  --brand-paper: #F7F2E7;
+  --brand-ink: #1F3642;
+  --brand-red: #B5452F;
+  --brand-blue: #3C5A99;
+  --airmail: repeating-linear-gradient(135deg, #C8423B 0 9px, transparent 9px 13px, #3C5A99 13px 22px, transparent 22px 26px);
+
   /* Spacing scale (4 px steps). */
   --sp-1: 4px;
   --sp-2: 8px;

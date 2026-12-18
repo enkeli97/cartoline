@@ -11,7 +11,6 @@ export const ICONS = {
   info: ["M12 3a9 9 0 100 18 9 9 0 000-18z", "M12 11v6M12 7.5v.5"],
   diary: ["M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2V3zM6 7H4M6 12H4M6 17H4"],
   undo: ["M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-3"],
-  home: ["M4 11l8-7 8 7v9H4zM10 20v-6h4v6"],
   fork: ["M7 3v7a2 2 0 002 2v9M11 3v7a2 2 0 01-2 2M16 21V3c-2 2-3 5-3 8h3"],
   palette: ["M12 3a9 9 0 100 18c1.6 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 003-3c0-5-4-11-8-11z", "M8 10a1 1 0 100 2 1 1 0 000-2zM12 6.5a1 1 0 100 2 1 1 0 000-2zM16 9a1 1 0 100 2 1 1 0 000-2z"],
   column: ["M4 8l8-4 8 4M6 10v8M10 10v8M14 10v8M18 10v8M4 20h16"],
@@ -36,5 +35,4 @@ export const NAV_ICONS: Record<string, IconName> = {
   info: "info",
   diary: "diary",
   "history-log": "undo",
-  home: "home",
 };
