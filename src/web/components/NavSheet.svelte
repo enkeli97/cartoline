@@ -4,6 +4,7 @@
   import { GUIDE_SECTIONS, TRIP_SECTIONS, type DayEntry } from "../lib/navigation.js";
   import { NAV_ICONS } from "../lib/icons.js";
   import Icon from "./Icon.svelte";
+  import BrandMark from "./BrandMark.svelte";
 
   let {
     kind,
@@ -68,7 +69,7 @@
         {/each}
         {#if kind === "altro"}
           <li>
-            <button type="button" class="ns-item" onclick={onhome}><Icon name="home" /><span>Tutti i viaggi</span></button>
+            <button type="button" class="ns-item" onclick={onhome}><BrandMark size={24} /><span>Tutti i viaggi</span></button>
           </li>
         {/if}
       {/if}
