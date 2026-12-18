@@ -81,10 +81,16 @@
     </StateBox>
   {:else if trips === null}
     <p class="visually-hidden" role="status">Caricamento dei viaggi…</p>
-    <div class="skeleton skeleton-featured" aria-hidden="true"></div>
-    <div class="trip-grid" aria-hidden="true">
-      <div class="skeleton skeleton-card"></div>
-      <div class="skeleton skeleton-card"></div>
+    <!-- Same boxes as the loaded page, title row included, so nothing moves when the trips arrive. -->
+    <div aria-hidden="true">
+      <div class="featured"><div class="skeleton skeleton-featured"></div></div>
+      <div class="trip-section">
+        <div class="trip-section-title">&nbsp;</div>
+        <div class="trip-grid">
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+      </div>
     </div>
   {:else if trips.length === 0}
     <StateBox title="Ancora nessun viaggio">
@@ -201,5 +207,5 @@
   main.home em { color: var(--ink); }
 
   main.home .skeleton { height: auto; aspect-ratio: 3 / 2; border-radius: 3px; }
-  .skeleton-featured { max-width: 560px; margin-bottom: 30px; }
+  .skeleton-featured { max-width: 560px; }
 </style>
