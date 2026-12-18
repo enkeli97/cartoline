@@ -5,7 +5,7 @@
   import { SOURCES, TRIGGERS, type DndEvent } from "svelte-dnd-action";
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
   import { safeHttpUrl } from "../lib/format.js";
-  import { api } from "../lib/api.js";
+  import { api, errorMessage } from "../lib/api.js";
   import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, withStopOrder, type UserInfo } from "../lib/editing.js";
   import { createOrderSaver } from "../lib/reorder.js";
   import { hydrateImages } from "../lib/wiki-images.js";
@@ -76,7 +76,7 @@
       console.error("reorder save failed", err);
       // Back to the order on the server, unless a finger holds a row: letting it go saves again.
       if (held !== "pointer") order = serverOrder();
-      onerror(err instanceof Error ? err.message : "Errore di rete, riprova");
+      onerror(errorMessage(err));
     },
   });
 
