@@ -86,9 +86,59 @@ describe("createOrderSaver", () => {
     await done;
     expect(failed.mock.calls).toEqual([[err]]);
     expect(save).toHaveBeenCalledTimes(1);
-    expect(refresh).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
     await request(["c", "b", "a"]);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares with the re-read order after a failed save that was applied anyway", async () => {
+    let server = ["a", "b"];
+    const save = vi.fn<(ids: string[]) => Promise<void>>(async () => {}).mockRejectedValueOnce(new Error("timeout"));
+    const reload = deferred();
+    const request = createOrderSaver({ current: () => server, save, refresh: () => reload.promise, failed: vi.fn() });
+    const done = request(["b", "a"]);
+    await flush();
+    void request(["a", "b"]);
+    server = ["b", "a"];
+    reload.resolve();
+    await done;
+    expect(save.mock.calls.map((c) => c[0])).toEqual([["b", "a"], ["a", "b"]]);
+  });
+
+  it("gives one notice and does not reject when the refresh after a failed save fails too", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = vi.fn();
+    const down = async () => {
+      throw new Error("offline");
+    };
+    await createOrderSaver({ current: () => ["a", "b"], save: down, refresh: down, failed })(["b", "a"]);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
+  it("waits for an earlier saver of the same key, also when that one fails", async () => {
+    const first = deferred();
+    const log: string[] = [];
+    const deps = (name: string, hold?: Promise<void>) => ({
+      current: () => ["a", "b", "c"],
+      save: async (ids: string[]) => {
+        log.push(`${name} ${ids.join("")}`);
+        await hold;
+      },
+      refresh: async () => {},
+      failed: () => void log.push(`${name} failed`),
+    });
+    const old = createOrderSaver(deps("old", first.promise), "t/d")(["b", "a", "c"]);
+    const other = createOrderSaver(deps("other"), "t/e")(["c", "a", "b"]);
+    const late = createOrderSaver(deps("new"), "t/d");
+    void late(["c", "b", "a"]);
+    const done = late(["b", "c", "a"]);
+    await other;
+    expect(log).toEqual(["old bac", "other cab"]);
+    first.reject(new Error("offline"));
+    await Promise.all([old, done]);
+    expect(log).toEqual(["old bac", "other cab", "old failed", "new bca"]);
   });
 
   it("reports a failed refresh and saves an order requested meanwhile", async () => {

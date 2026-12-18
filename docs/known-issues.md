@@ -57,6 +57,9 @@ The database is backed up before every deploy (`deploy/deploy.sh`, `pre-deploy-*
 ### Local processes can spoof headers on the loopback listeners
 The app listens on `127.0.0.1:3000` and `127.0.0.1:3001`, and any local process (qBittorrent, Plex, the Java app, a compromised service) can connect there directly. On 3000 it can send forged `Tailscale-User-Login` headers and act as Antonio or Francesca; on 3001 it can choose its own `X-Forwarded-For` bucket. The opt-in `deploy/loopback-guard.sh` closes this: it adds one nftables rule in its own table `inet cartoline` (`oifname "lo" tcp dport {3000,3001} meta skuid != 0 reject`), so only root (tailscaled, uid reported by `deploy/preflight.sh`) can connect, and reloads it at every start of `cartoline` through a systemd drop-in. It never touches other tables. With it on, local `curl` to 127.0.0.1:3000 from a normal user is refused too. A `systemctl restart nftables` (or anything else that flushes the whole ruleset) drops the guard until the next start of `cartoline`; `deploy/loopback-guard.sh --apply` restores it at once.
 
+### A save that fails after leaving the trip shows no notice
+A new stop order (`src/web/views/DayView.svelte`) or a stop edit, move or delete (`src/web/views/StopDetail.svelte`) can still be in flight when the user goes to the home page or to another trip. The write keeps its own trip and day, but if it fails only the console says so: the notice belongs to the trip page (`showToast` in `src/web/views/TripShell.svelte`), which is gone. On any page of the same trip the notice shows. Found in #56. Notes and checks are not affected: they are in the offline queue.
+
 ### "Dove sono" needs HTTPS
 Geolocation works only in a secure context, so the "Dove sono" map button works when the app is served over `tailscale serve` HTTPS (port 8443), never over plain http. Tracked in #25.
 

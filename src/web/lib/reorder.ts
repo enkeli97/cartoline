@@ -8,30 +8,38 @@ export function orderErrorMessage(err: unknown): string {
   return isUnreachable(err) ? ORDER_LOST : errorMessage(err);
 }
 
+/** Last run per key: a view opened again on the same day waits for the saves of the one before it. */
+const lastRuns = new Map<unknown, Promise<void>>();
+
 /**
  * Saves the order of a day's stops one request at a time. An order asked for while a save is
  * running replaces any other that waits, so quick moves (arrow keys) can neither overtake each
  * other on the way to the server nor be undone by the refresh of an earlier one.
  * The returned promise settles when nothing is left to save; it never rejects.
+ * Savers with the same `key` (trip and day) take turns, oldest first.
  */
-export function createOrderSaver(deps: {
-  /** Order on the server as far as the page knows; read when a run starts. */
-  current: () => string[];
-  save: (ids: string[]) => Promise<unknown>;
-  /** Re-reads the trip after the last save of a run. */
-  refresh: () => Promise<unknown>;
-  /** A save failed (what was waiting is dropped) or the refresh did. */
-  failed: (err: unknown) => void;
-}): (ids: string[]) => Promise<void> {
+export function createOrderSaver(
+  deps: {
+    /** Order on the server as far as the page knows; read before the first save and after every refresh. */
+    current: () => string[];
+    save: (ids: string[]) => Promise<unknown>;
+    /** Re-reads the trip after the last save of a run, and after a failed one (it may have been applied). */
+    refresh: () => Promise<unknown>;
+    /** A save failed (what was waiting is dropped), or the refresh after a good one. */
+    failed: (err: unknown) => void;
+  },
+  key: unknown = Symbol("own turn"),
+): (ids: string[]) => Promise<void> {
   let next: string[] | null = null;
   let running = false;
   let run = Promise.resolve();
 
   async function drain() {
-    let saved = deps.current();
     try {
       while (next) {
+        let saved = deps.current();
         let wrote = false;
+        let broke = false;
         try {
           while (next) {
             const order: string[] = next;
@@ -43,13 +51,16 @@ export function createOrderSaver(deps: {
           }
         } catch (err) {
           next = null;
+          broke = true;
           deps.failed(err);
         }
-        if (!wrote) continue;
+        if (!wrote && !broke) continue;
         try {
           await deps.refresh();
         } catch (err) {
-          deps.failed(err);
+          // One notice is enough when the save had already failed.
+          if (broke) console.error("refresh after a failed save failed", err);
+          else deps.failed(err);
         }
       }
     } finally {
@@ -61,7 +72,12 @@ export function createOrderSaver(deps: {
     next = ids;
     if (!running) {
       running = true;
-      run = drain();
+      const before = lastRuns.get(key);
+      const mine = before ? before.then(drain, drain) : drain();
+      lastRuns.set(key, mine);
+      const forget = () => void (lastRuns.get(key) === mine && lastRuns.delete(key));
+      mine.then(forget, forget);
+      run = mine;
     }
     return run;
   };
