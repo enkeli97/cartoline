@@ -142,3 +142,25 @@ describe("themed", () => {
     spy.mockRestore();
   });
 });
+
+describe("stamp ink", () => {
+  it.each([
+    ["#1d4e89", "#E8B931", "#E8B931"], // readable accent is kept
+    ["#1d4e89", "#1f5c9a", "#ffffff"], // accent too close to the primary
+    ["#f3e9c8", "#f0dc9a", "#1a241f"], // pale primary: dark ink
+  ])("on %s with accent %s is %s", (primary, accent, ink) => {
+    const el = document.createElement("div");
+    applyTheme(el, { primary, accent, eyebrow: "" });
+    expect(v(el, "--c-stamp-ink")).toBe(ink);
+    clearTheme(el);
+    expect(v(el, "--c-stamp-ink")).toBe("");
+  });
+
+  it("a broken theme leaves the stamp in neutral colours", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const el = document.createElement("div");
+    expect(() => themed(el, null as never)).not.toThrow();
+    expect(v(el, "--c-stamp-ink")).toBe("");
+    log.mockRestore();
+  });
+});

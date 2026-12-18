@@ -17,9 +17,9 @@ A trip that sets its own `paper` is untouched by the frame. A trip without one s
 
 | Token | Name | Hex | Use |
 |---|---|---|---|
-| `--brand-paper` | carta (paper) | `#F7F2E7` | frame background: home, OAuth pages, app icon, empty states |
+| `--brand-paper` | carta (paper) | `#F7F2E7` | frame background: home, OAuth pages, app icon, empty states; the postmark over a past postcard |
 | `--brand-ink` | blu notte (night blue) | `#1F3642` | wordmark, frame text, logo outline, primary buttons in the frame |
-| `--brand-red` | rosso timbro (postmark red) | `#B5452F` | logo stamp, postmarks, frame accents |
+| `--brand-red` | rosso timbro (postmark red) | `#B5452F` | logo stamp, frame accents |
 | `--brand-blue` | blu posta (airmail blue) | `#3C5A99` | logo handwriting lines, kicker text, airmail stripe |
 | (stripe only) | rosso posta aerea | `#C8423B` | airmail stripe only |
 

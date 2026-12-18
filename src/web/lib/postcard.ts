@@ -10,3 +10,10 @@ export function tiltFor(id: string): number {
   h ^= h >>> 16;
   return ((h >>> 0) / 0xffffffff) * 2 - 1;
 }
+
+/** What the postmark of a past trip says: the place (destination up to the comma, else the title) and the last day. */
+export function postmarkLabel(trip: { destination: string; title: string; endDate: string }): { place: string; date: string } {
+  const name = [...(trip.destination.split(",")[0]!.trim() || trip.title.trim()).toLocaleUpperCase("it")];
+  const [y, m, d] = trip.endDate.split("-") as [string, string, string];
+  return { place: name.length > 12 ? `${name.slice(0, 11).join("")}…` : name.join(""), date: `${d}·${m}·${y.slice(2)}` };
+}
