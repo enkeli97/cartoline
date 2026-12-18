@@ -13,6 +13,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - `npm run build:all` builds the web app (vite, into `dist/web`) and the server (tsc, into `dist/node`).
 - `npm start` runs the compiled server; it needs `npm run build:all` first.
 - `npm run db:backup -- --db <path> --out <file>` writes an online backup of the database (never overwrites).
+- `npm run db:check-backup -- --file <file>` proves a backup can be restored, on a temporary copy. Nightly backups and the restore procedure: `docs/backup-restore.md`.
 - Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `sudo cartoline-admin` on the server (root-owned copy installed by `setup-server.sh`); `deploy.sh` (and `--rollback`) from the Mac.
 
 ## Rules
@@ -20,7 +21,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - Brand: palette, logo, lockup and the frame-versus-trip rule are in [docs/brand.md](docs/brand.md).
 - No dependencies that need AVX (the server CPU is a Celeron N3050). `better-sqlite3` is the only native module allowed.
 - All user-visible text is Italian; code, identifiers, comments and commits are English.
-- Never publish port 3000 (web app) through Tailscale Funnel; only 3001 may be published.
+- Never publish the web app (`/run/cartoline/web.sock` in production, port 3000 in development) through Tailscale Funnel; only 3001 may be published. home-server must keep `tag:cartoline`: without it any local process can act as its owner (`docs/known-issues.md`).
 - Revisions cover the plan only (trip, days, stops, places, guide entries, bookings), never checks or notes.
 - Every change is committed with tests passing. A quality gate (`.claude/hooks/quality-gate.sh`, on `SubagentStop`) runs typecheck, `check:web` and the tests in the subagent's working tree and blocks a subagent that leaves them failing. GitHub Actions (`.github/workflows/test.yml`) run the same checks plus the build on every PR and on `main`.
 - Area rules live in `.claude/rules/` (web UI, MCP, trip schema and revisions, tests) and load when the matching files are touched. Open questions and known limits are in `docs/known-issues.md`.

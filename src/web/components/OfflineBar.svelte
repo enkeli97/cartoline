@@ -5,22 +5,29 @@
 
   // What the user has to know about the connection: that the data is a saved copy and how old it
   // is, how much still has to be sent, and what the server refused for good.
-  let { savedAt, waiting }: { savedAt: string; /** The page shows the saved copy and the server has not answered yet. */ waiting: boolean } = $props();
+  let { savedAt, waiting, failed }: {
+    savedAt: string;
+    /** The page shows the saved copy and the server has not answered yet. */
+    waiting: boolean;
+    /** The page shows the saved copy because the last read failed, with the server there. */
+    failed: boolean;
+  } = $props();
+  const why = $derived($offline ? "offline" : failed ? "aggiornamento non riuscito" : waiting ? "il server tarda a rispondere" : "");
   const { entries, others, stalled, user } = sync;
   const pending = $derived($entries.filter((e) => e.refused === undefined).length);
-  const refused = $derived($entries.filter((e) => e.refused !== undefined));
+  const refused = $derived([...$entries, ...$others].filter((e) => e.refused !== undefined));
   // Online, entries leave within moments: they are worth a line only when a round left some behind.
   const showPending = $derived(pending > 0 && ($offline || $stalled));
   // Entries of another login: the app asks about the ones it cannot be sure of, and tells about the rest.
-  const asked = $derived($others.filter((e) => e.unconfirmed));
-  const waiters = $derived($others.filter((e) => !e.unconfirmed));
+  const asked = $derived($others.filter((e) => e.refused === undefined && e.unconfirmed));
+  const waiters = $derived($others.filter((e) => e.refused === undefined && !e.unconfirmed));
   const waitingFor = $derived([...new Set(waiters.map((e) => e.userId))].map((id) => waiters.filter((e) => e.userId === id)));
   const atRisk = $derived($volatile && showPending);
 </script>
 
-{#if $offline || waiting || showPending}
+{#if why || showPending}
   <div class="offline-bar" role="status">
-    {#if $offline || waiting}<span>{$offline ? "offline" : "il server tarda a rispondere"} — dati del {formatWhen(savedAt)}</span>{/if}
+    {#if why}<span>{why} — dati del {formatWhen(savedAt)}</span>{/if}
     {#if showPending}<span class="pending">{pendingText(pending)}</span>{/if}
     {#if atRisk}<span>non riesco a salvarle su questo dispositivo: non chiudere l'app prima dell'invio</span>{/if}
   </div>
@@ -41,7 +48,7 @@
 {#each refused as e (e.key)}
   <div class="refused" role="alert">
     <div class="refused-text">
-      <p>{refusalText(e)}</p>
+      <p>{refusalText(e, e.userId !== $user?.id)}</p>
       {#if e.kind === "note"}<p class="refused-note">{e.body}</p>{/if}
     </div>
     <button type="button" class="btn-ghost" onclick={() => sync.dismiss(e)}>Ho capito</button>

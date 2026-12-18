@@ -95,6 +95,34 @@ describe("reachability", () => {
   });
 });
 
+describe("reachability with overlapping requests", () => {
+  afterEach(() => watchReachability(() => {}));
+  function overlapping() {
+    const seen: boolean[] = [];
+    watchReachability((ok) => seen.push(ok));
+    const pending: { ok: () => void; fail: () => void }[] = [];
+    vi.stubGlobal("fetch", () => new Promise((res, rej) => pending.push({ ok: () => res(new Response("{}")), fail: () => rej(new TypeError("Failed to fetch")) })));
+    const calls = [api.me(), api.me()].map((p) => p.catch(() => {}));
+    return { seen, pending, calls };
+  }
+  it("a request from a dead connection says nothing once a later one was answered", async () => {
+    const { seen, pending, calls } = overlapping();
+    pending[1]!.ok();
+    await calls[1];
+    pending[0]!.fail();
+    await calls[0];
+    expect(seen).toEqual([true]);
+  });
+  it("a request that started after the last answer does", async () => {
+    const { seen, pending, calls } = overlapping();
+    pending[0]!.ok();
+    await calls[0];
+    pending[1]!.fail();
+    await calls[1];
+    expect(seen).toEqual([true, false]);
+  });
+});
+
 describe("loadErrorKind", () => {
   it("is missing for a 404", () => {
     expect(loadErrorKind(new ApiError(404, "x"))).toBe("missing");

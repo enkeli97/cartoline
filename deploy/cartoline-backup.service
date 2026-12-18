@@ -1,0 +1,62 @@
+# Cartoline: one verified copy of the database in /media/hdd-data/cartoline/backups/
+# (nightly-<UTC>.db, the newest 30 are kept). Started by cartoline-backup.timer.
+# Installed to /etc/systemd/system/cartoline-backup.service by deploy/setup-server.sh.
+# A failed run shows in `systemctl --failed` until the next good one; log: journalctl -u cartoline-backup.
+[Unit]
+Description=Cartoline (backup notturno del database)
+RequiresMountsFor=/media/hdd-data/cartoline
+# Nothing to do before the first deploy. A release that lacks the backup script does fail, on purpose.
+ConditionPathExists=/opt/cartoline/current/dist/node/src/server/main.js
+
+[Service]
+Type=oneshot
+User=cartoline
+Group=cartoline
+EnvironmentFile=/etc/cartoline/env
+WorkingDirectory=/opt/cartoline/current
+# NODE_ENV is forced on the command line, as in cartoline.service.
+ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node dist/node/scripts/db-nightly.js
+# The database is a few MB: a run takes seconds. Longer than this means something is stuck.
+TimeoutStartSec=15min
+# No effect on the exFAT HDD, where the mount options decide (see cartoline.service).
+UMask=0077
+SupplementaryGroups=hdd-data
+
+# Sandboxing: same as cartoline.service, and no network at all.
+# The data dir is writable for the new copy and for SQLite's -shm locks; the code opens the
+# live database read-only.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/media/hdd-data/cartoline
+TemporaryFileSystem=/media:ro
+BindPaths=/media/hdd-data/cartoline
+NoExecPaths=/media/hdd-data/cartoline
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+# Shared box: everything else comes first. Lowest best-effort IO priority rather than idle,
+# which could starve the copy for as long as the disk is busy.
+MemoryMax=256M
+CPUWeight=10
+Nice=19
+IOWeight=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

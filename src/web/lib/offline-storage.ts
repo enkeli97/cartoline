@@ -116,9 +116,21 @@ export class IdbStorage implements OfflineStorage {
       };
     });
   }
+  async dropUpTo(key: string, at: string) {
+    await this.#run("outbox", "readwrite", (s) => {
+      const req = s.get(key) as IDBRequest<OutboxEntry | undefined>;
+      req.onsuccess = () => {
+        if (req.result && req.result.at <= at) s.delete(key);
+      };
+    });
+  }
 }
 
-type Disk = OfflineStorage & { reconnect(): void };
+type Disk = OfflineStorage & {
+  reconnect(): void;
+  /** Removes the entry under `key`, whatever its `rev`, unless it is newer than `at`. */
+  dropUpTo(key: string, at: string): Promise<void>;
+};
 
 /**
  * IndexedDB, with every operation limited in time and tried twice. The two halves fail apart:
@@ -168,6 +180,16 @@ export function browserStorage({ idb = new IdbStorage(), onVolatile, timeoutMs =
     return op(memory);
   }
 
+  /**
+   * In memory since a failure, the disk may still hold an entry that is done with, and would send it
+   * at the next start: this one or, if it never got there, the older one it replaced. A newer one
+   * under the same key is another tab's, still to be sent.
+   */
+  async function clearDisk(queued: MemoryStorage, key: string, rev: string, next: OutboxEntry | null): Promise<void> {
+    const entry = (await queued.entries()).find((e) => e.key === key && e.rev === rev);
+    await (entry && !next ? idb.dropUpTo(key, entry.at) : idb.settleEntry(key, rev, next));
+  }
+
   return {
     async getCache<T>(key: string) {
       if (unsaved.has(key)) return unsaved.get(key) as T;
@@ -210,8 +232,7 @@ export function browserStorage({ idb = new IdbStorage(), onVolatile, timeoutMs =
     },
     settleEntry(key, rev, next) {
       writes++;
-      // In memory since a failure: the disk may still hold the entry and would send it at the next start.
-      if (memory) void idb.settleEntry(key, rev, next).catch((e) => console.error("entry not settled on the disk", e));
+      if (memory) void clearDisk(memory, key, rev, next).catch((e) => console.error("entry not settled on the disk", e));
       return queue((s) => s.settleEntry(key, rev, next), () => {
         writes++;
         settleIn(known, key, rev, next);

@@ -1,5 +1,6 @@
-import { get, writable } from "svelte/store";
+import { derived, get, writable } from "svelte/store";
 import { api, watchReachability } from "./api.js";
+import { holdReloadWhile } from "./app-update.js";
 import { browserStorage } from "./offline-storage.js";
 import { Sync } from "./sync.js";
 
@@ -20,8 +21,12 @@ export const sync = new Sync({
 });
 export const { offline } = sync;
 
+/** Entries of anybody, refused ones too (their text is nowhere else), that a reload would lose. */
+export const reloadLosesEntries = derived([volatile, sync.entries, sync.others], ([v, own, others]) => v && own.length + others.length > 0);
+
 /** Call once, before the app is mounted. */
 export function startOffline(): void {
+  holdReloadWhile(reloadLosesEntries);
   watchReachability((ok) => sync.reachable(ok));
   if (!navigator.onLine) sync.reachable(false);
   window.addEventListener("offline", () => sync.reachable(false));

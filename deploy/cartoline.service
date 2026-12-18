@@ -1,4 +1,4 @@
-# Cartoline: web app on 127.0.0.1:3000 (tailnet via tailscale serve :8443) and
+# Cartoline: web app on /run/cartoline/web.sock (tailnet via tailscale serve :8443) and
 # MCP + OAuth on 127.0.0.1:3001 (public via tailscale funnel :443).
 # Installed to /etc/systemd/system/cartoline.service by deploy/setup-server.sh.
 [Unit]
@@ -28,8 +28,14 @@ UMask=0077
 # Access to /media/hdd-data/cartoline (exFAT, group hdd-data).
 SupplementaryGroups=hdd-data
 
-# Sandboxing: the code is read-only, only the data dir is writable,
-# and the process talks only to loopback (tailscaled proxies to it).
+# Directory of the web app's socket (#59). systemd creates it, owned by cartoline and closed to
+# everyone else, before the app starts, and removes it at every stop: only cartoline and root
+# (tailscaled) can ever reach the socket. It stays writable under ProtectSystem=strict.
+RuntimeDirectory=cartoline
+RuntimeDirectoryMode=0700
+
+# Sandboxing: the code is read-only, only the data dir and the
+# socket dir are writable, and the process talks only to loopback (tailscaled proxies to it).
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/media/hdd-data/cartoline
