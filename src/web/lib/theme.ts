@@ -2,7 +2,7 @@ import type { DisplayFont, MotifName, Theme } from "../../shared/trip.js";
 import { motifFor } from "./motifs.js";
 
 /** Warm off-white page tint used when a trip sets no `paper`. */
-export const DEFAULT_PAPER = "#F5F1E8";
+export const DEFAULT_PAPER = "#F7F2E7";
 const INK = "#1a241f";
 const WHITE = "#ffffff";
 

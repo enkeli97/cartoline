@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import type { Day, Note } from "../../shared/trip.js";
   import { formatStopTime } from "../lib/format.js";
-  import { api, type StopPatch } from "../lib/api.js";
+  import { api, errorMessage, type StopPatch } from "../lib/api.js";
   import {
     actorLabel,
     checkStopTimes,
@@ -39,6 +39,7 @@
     onnav,
     onclose,
     onchanged,
+    onerror,
     returnFocus,
     busy,
     onbusy,
@@ -58,6 +59,8 @@
     onclose: () => void;
     /** Re-fetch the trip doc after a write. */
     onchanged: () => Promise<void>;
+    /** Notice on the trip page, for a write that fails when its stop is no longer open. */
+    onerror: (message: string) => void;
     /** Where focus goes when this presentation goes away; false leaves it (the other one takes over). */
     returnFocus: (from: "panel" | "sheet") => HTMLElement | null | false;
     /** A write is in flight. Kept in DayView so it survives the panel/sheet swap. */
@@ -90,7 +93,8 @@
   /**
    * Runs a write for one stop. True only if it succeeded and that stop is still the open one:
    * the user may have moved on (or the stop vanished) while it was in flight, and then the result
-   * must not touch the draft of whatever is open now. On failure the message goes to `field`.
+   * must not touch the draft of whatever is open now. On failure the message goes to `field`,
+   * or to the trip page if that stop is no longer open.
    */
   async function run(stopId: string, fn: () => Promise<void>, field: "editError" | "deleteError" | "noteError"): Promise<boolean> {
     onbusy(true);
@@ -100,7 +104,8 @@
       return isCurrent(stopId);
     } catch (e) {
       console.error("stop detail write failed", e);
-      if (isCurrent(stopId)) draft[field] = e instanceof Error ? e.message : "Errore di rete, riprova";
+      if (isCurrent(stopId)) draft[field] = errorMessage(e);
+      else onerror(errorMessage(e));
       return false;
     } finally {
       onbusy(false);
@@ -130,10 +135,13 @@
       return;
     }
     const stopId = stop.id;
+    // Read now: after the first await the props may belong to another page, even another trip.
+    const ownTrip = tripId;
+    const moved = moveToDayIds(days, target, stopId);
     const ok = await run(stopId, async () => {
       try {
-        if (Object.keys(patch).length > 0) await api.editStop(tripId, stopId, patch);
-        if (moving) await api.setDayStops(tripId, target, moveToDayIds(days, target, stopId));
+        if (Object.keys(patch).length > 0) await api.editStop(ownTrip, stopId, patch);
+        if (moving) await api.setDayStops(ownTrip, target, moved);
       } finally {
         // A partial success (edit saved, move failed) must still show up.
         await onchanged();

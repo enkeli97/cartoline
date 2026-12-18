@@ -18,6 +18,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 
 ## Rules
 
+- Brand: palette, logo, lockup and the frame-versus-trip rule are in [docs/brand.md](docs/brand.md).
 - No dependencies that need AVX (the server CPU is a Celeron N3050). `better-sqlite3` is the only native module allowed.
 - All user-visible text is Italian; code, identifiers, comments and commits are English.
 - Never publish the web app (`/run/cartoline/web.sock` in production, port 3000 in development) through Tailscale Funnel; only 3001 may be published. home-server must keep `tag:cartoline`: without it any local process can act as its owner (`docs/known-issues.md`).

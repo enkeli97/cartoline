@@ -73,6 +73,9 @@ A server set up before #59 has `PORT=3000` in `/etc/cartoline/env` and `tailscal
 ### Rapid repeated check toggles
 Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
 
+### A save that fails after leaving the trip shows no notice
+A new stop order (`src/web/views/DayView.svelte`) or a stop edit, move, delete or note (`src/web/views/StopDetail.svelte`) can still be in flight when the user goes to the home page or to another trip. The write keeps its own trip and day, but if it fails only the console says so: the notice belongs to the trip page (`showToast` in `src/web/views/TripShell.svelte`), which is gone. On any page of the same trip the notice shows. Found in #56.
+
 ### "Dove sono" needs HTTPS
 Geolocation works only in a secure context, so the "Dove sono" map button works when the app is served over `tailscale serve` HTTPS (port 8443), never over plain http. Tracked in #25.
 

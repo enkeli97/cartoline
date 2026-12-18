@@ -1,15 +1,17 @@
 <script lang="ts">
   import { renderRichText } from "../lib/richtext.js";
-  import { getContext, tick, type Snippet } from "svelte";
+  import { getContext, onDestroy, tick, untrack, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { dndzone } from "svelte-dnd-action";
+  import { SOURCES, TRIGGERS, type DndEvent } from "svelte-dnd-action";
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
   import { safeHttpUrl } from "../lib/format.js";
-  import { api } from "../lib/api.js";
-  import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, sameOrder, withStopOrder, type UserInfo } from "../lib/editing.js";
+  import { api, errorMessage } from "../lib/api.js";
+  import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, withStopOrder, type UserInfo } from "../lib/editing.js";
+  import { createOrderSaver } from "../lib/reorder.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dayMapMode, markerAction, type MapMode } from "../lib/day-map.js";
   import DayMap from "../components/DayMap.svelte";
+  import ReorderList from "../components/ReorderList.svelte";
   import StopCard from "../components/StopCard.svelte";
   import Icon from "../components/Icon.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
@@ -41,31 +43,108 @@
     onerror: (message: string) => void;
   } = $props();
 
-  // Reorder mode: a plain list of draggable rows (cards with images are too heavy to drag).
-  let reordering = $state(false);
-  let order = $state([] as { id: string; title: string }[]);
+  // Props stay live after this view is gone and then follow the page that replaced it (`day` is
+  // another day, or null). A write that outlives the view uses these instead: the trip and the day
+  // it was opened for (the shell makes a new view for each), and the last document seen of that day.
+  const { ownTrip, ownDay } = untrack(() => ({ ownTrip: tripId, ownDay: day.id }));
+  let lastDay = untrack(() => day);
+  function knownDay(): Day {
+    const now = day as Day | null;
+    if (now?.id === ownDay) lastDay = now;
+    return lastDay;
+  }
+  let gone = false;
+  onDestroy(() => (gone = true));
+
+  // Reorder mode: light rows with a drag handle in place of the cards. With fewer than two stops
+  // there is no button to leave it, so it ends by itself.
+  let reorderOn = $state(false);
+  const reordering = $derived(reorderOn && day.stops.length > 1);
+  type Row = { id: string; title: string };
+  let order = $state([] as Row[]);
+  // A row is held: the list belongs to the drag library until it is let go.
+  let held = $state(null as "pointer" | "keyboard" | null);
+  let saving = $state(false);
+  // Order accepted by the server but not yet in `day`; void as soon as a new document arrives.
+  let saved = $state.raw(null as { day: Day; ids: string[] } | null);
+
+  /** The day's rows in the given order; a stop the list does not know yet goes last. */
+  function rowsIn(ids: string[]): Row[] {
+    return withStopOrder(knownDay(), ids).map((s) => ({ id: s.id, title: s.title }));
+  }
+  function savedIds(): string[] {
+    return saved?.day === knownDay() ? saved.ids : [];
+  }
+  const serverOrder = () => rowsIn(savedIds());
   $effect(() => {
-    order = day.stops.map((s) => ({ id: s.id, title: s.title }));
+    const rows = serverOrder();
+    if ((reordering && held) || saving) return;
+    order = rows;
   });
-  function onConsider(e: CustomEvent<{ items: typeof order }>) {
+
+  const saveOrder = createOrderSaver({
+    current: () => serverOrder().map((o) => o.id),
+    save: async (ids) => {
+      await api.setDayStops(ownTrip, ownDay, ids);
+      saved = { day: knownDay(), ids };
+    },
+    refresh: () => onchanged(),
+    failed: (err) => {
+      console.error("reorder save failed", err);
+      onerror(errorMessage(err));
+      // Back to the order on the server, unless a finger holds a row: letting it go saves again.
+      if (!gone && held !== "pointer") order = serverOrder();
+    },
+  }, `${ownTrip}/${ownDay}`);
+
+  function onConsider(e: CustomEvent<DndEvent<Row>>) {
+    const { source, trigger } = e.detail.info;
+    if (trigger === TRIGGERS.DRAG_STOPPED) held = null;
+    else held = source === SOURCES.KEYBOARD ? "keyboard" : "pointer";
     order = e.detail.items;
   }
-  async function onFinalize(e: CustomEvent<{ items: typeof order }>) {
-    order = e.detail.items;
-    const ids = order.map((o) => o.id);
-    if (sameOrder(ids, day.stops.map((s) => s.id))) return;
-    try {
-      await api.setDayStops(tripId, day.id, ids);
-    } catch (err) {
-      order = day.stops.map((s) => ({ id: s.id, title: s.title }));
-      onerror(err instanceof Error ? err.message : "Errore di rete, riprova");
+  async function onFinalize(e: CustomEvent<DndEvent<Row>>) {
+    // The keyboard finalizes every step and keeps the row until it is dropped.
+    if (e.detail.info.source === SOURCES.POINTER) held = null;
+    // A refresh may have added or removed a stop while the row was held: ask for the day as it is now.
+    order = rowsIn(e.detail.items.map((o) => o.id));
+    saving = true;
+    await saveOrder(order.map((o) => o.id));
+    saving = false;
+  }
+
+  // The day as the page shows it (cards, map, detail): in the order in progress, then in the saved
+  // one until the document catches up.
+  const shownDay = $derived.by(() => {
+    const ids = reordering || saving ? order.map((o) => o.id) : savedIds();
+    return ids.length > 0 ? { ...day, stops: withStopOrder(day, ids) } : day;
+  });
+
+  let toggleBtn: HTMLButtonElement | undefined = $state();
+  function toggleReorder() {
+    if (reordering) {
+      setReorder(false);
       return;
     }
-    try {
-      await onchanged();
-    } catch (err) {
-      onerror(err instanceof Error ? err.message : "Errore di rete, riprova");
+    // The open detail covers the map and belongs to the cards: it closes first, asking if needed.
+    const next = leaveDecision(busy, unsavedEdits());
+    if (next === "wait") return;
+    if (next === "confirm") leaving = { to: null, reorder: true };
+    else startReorder();
+  }
+  function startReorder() {
+    if (openId) {
+      lastShown = ""; // the focus goes to the button, not to the card
+      showStop(null);
     }
+    setReorder(true);
+  }
+  function setReorder(on: boolean) {
+    held = null;
+    hoverId = null;
+    reorderOn = on;
+    // The compact map above the button comes and goes: keep the button in view.
+    tick().then(() => toggleBtn?.scrollIntoView({ block: "nearest" }));
   }
 
   let root: HTMLElement | undefined = $state();
@@ -73,12 +152,12 @@
   // here too: the detail is a panel in the aside on desktop and a sheet on the phone, and a resize
   // across 1024 px swaps one for the other without losing either.
   let openId = $state(null as string | null);
-  const openIndex = $derived(openId ? day.stops.findIndex((s) => s.id === openId) : -1);
+  const openIndex = $derived(openId ? shownDay.stops.findIndex((s) => s.id === openId) : -1);
   let draft = $state(emptyDraft());
   // A write of the open stop is in flight; the stop cannot change until it is done.
   let busy = $state(false);
   // Where a close or a move to another stop wanted to go while the form had unsaved changes.
-  let leaving = $state(null as { to: string | null } | null);
+  let leaving = $state(null as { to: string | null; reorder?: boolean } | null);
   let pulseId = $state(null as string | null);
   let pulseTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(pulseTimer));
@@ -103,8 +182,6 @@
     setAside(asideMap);
     return () => setAside(null);
   });
-  // While reordering the map follows the in-progress order.
-  const mapDay = $derived(reordering ? { ...day, stops: withStopOrder(day, order.map((o) => o.id)) } : day);
   const doneIds = $derived(new Set(checks.map((c) => c.stopId)));
 
   $effect(() => {
@@ -139,7 +216,7 @@
     else showStop(to);
   }
   function unsavedEdits(): boolean {
-    return needsLeaveConfirm(day.stops[openIndex], day.id, draft);
+    return needsLeaveConfirm(shownDay.stops[openIndex], day.id, draft);
   }
 
   // Leaving the day (sidebar, sheets, Back, another trip) asks too: App holds the guard.
@@ -152,10 +229,12 @@
   }
   async function confirmLeave() {
     const to = leaving?.to ?? null;
+    const reorder = leaving?.reorder;
     // Close the confirmation first, so its focus return lands before the detail's.
     leaving = null;
     await tick();
-    showStop(to);
+    if (reorder) startReorder();
+    else showStop(to);
   }
   function openById(stopId: string) {
     if (day.stops.some((s) => s.id === stopId)) requestOpen(stopId);
@@ -169,7 +248,7 @@
   /**
    * Focus when the detail goes away: nowhere if the width now asks for the other presentation
    * (it takes over on resize with the same stop), the full map's close button if the phone map is
-   * still expanded (a marker opened it), else the stop's card.
+   * still expanded (a marker opened it), the reorder button if that closed it, else the stop's card.
    * Runs in a teardown, where Svelte state reads give the values from before the change, so it
    * reads the live media query and the DOM instead.
    */
@@ -179,15 +258,16 @@
     if (now !== from) return false;
     const mapClose = root?.querySelector<HTMLElement>(".day-map-wrap.full .map-close");
     if (mapClose) return mapClose;
-    if (!lastShown) return null;
+    if (!lastShown) return toggleBtn ?? null;
     const sel = `[data-stop-id="${CSS.escape(lastShown)}"]`;
     return root?.querySelector<HTMLElement>(`${sel} .stop-open`) ?? root?.querySelector<HTMLElement>(sel) ?? null;
   }
 
   // The map beside the list (panel) points at the card; on the phone a marker opens the detail.
   function onMarker(stopId: string) {
-    if (markerAction(mapMode) === "pulse") pulseStop(stopId, "center");
-    else openById(stopId);
+    const action = markerAction(mapMode, reordering);
+    if (action === "pulse") pulseStop(stopId, "center");
+    else if (action === "open") openById(stopId);
   }
 
   function collapse() {
@@ -203,33 +283,34 @@
   <StopDetail
     {tripId}
     {days}
-    {day}
+    day={shownDay}
     {notes}
     {users}
     {onchanged}
+    {onerror}
     {presentation}
     index={openIndex}
     bind:draft
-    onnav={(i) => requestOpen(day.stops[i]?.id ?? null)}
+    onnav={(i) => requestOpen(shownDay.stops[i]?.id ?? null)}
     onclose={() => requestOpen(null)}
     returnFocus={detailReturn}
     {busy}
     onbusy={(b) => (busy = b)}
-    isCurrent={(id) => openId === id}
+    isCurrent={(id) => !gone && openId === id}
   />
 {/snippet}
 
 {#snippet asideMap()}
   <div class="aside-stack">
-    <DayMap day={mapDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />
+    <DayMap day={shownDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />
     {#if desktop.current && openIndex >= 0}{@render stopDetail("panel")}{/if}
   </div>
 {/snippet}
 
 <div class="day-view" class:split={wide.current && !desktop.current} bind:this={root}>
   <div class="day-main">
-  {#if !wide.current && day.stops.length > 0}
-    <DayMap day={mapDay} {homeBase} {checks} mode={mapMode} highlight={hoverId} onmarker={onMarker} onexpand={() => (expanded = true)} oncollapse={collapse} />
+  {#if !wide.current && day.stops.length > 0 && !reordering}
+    <DayMap day={shownDay} {homeBase} {checks} mode={mapMode} highlight={hoverId} onmarker={onMarker} onexpand={() => (expanded = true)} oncollapse={collapse} />
   {/if}
   <header class="day-head">
     <div class="section-kicker">{day.kicker}</div>
@@ -238,29 +319,21 @@
     {#if day.stops.length > 1 || gmaps}
       <div class="day-actions">
         {#if day.stops.length > 1}
-          <button type="button" class="day-btn" class:on={reordering} aria-pressed={reordering} onclick={() => (reordering = !reordering)}>
+          <button type="button" class="day-btn" class:on={reordering} aria-pressed={reordering} bind:this={toggleBtn} onclick={toggleReorder}>
             <Icon name={reordering ? "check" : "sort"} size={18} />{reordering ? "Fine riordino" : "Riordina"}
           </button>
         {/if}
-        {#if gmaps}
+        {#if gmaps && !reordering}
           <a class="day-btn" href={gmaps} target="_blank" rel="noopener noreferrer"><Icon name="route" size={18} />Percorso in Google Maps</a>
         {/if}
       </div>
     {/if}
   </header>
   {#if reordering}
-    <div class="reorder-list" use:dndzone={{ items: order, flipDurationMs: 150, dropTargetStyle: {} }} onconsider={onConsider} onfinalize={onFinalize}>
-      {#each order as o, i (o.id)}
-        <div class="reorder-item" data-stop-id={o.id}>
-          <span class="stop-num">{i + 1}</span>
-          <span class="reorder-title">{o.title}</span>
-          <span class="drag-handle" aria-label={`Trascina ${o.title}`} role="img">⠿</span>
-        </div>
-      {/each}
-    </div>
+    <ReorderList items={order} onconsider={onConsider} onfinalize={onFinalize} />
   {:else}
   <div class="stop-list">
-    {#each day.stops as stop, i (stop.id)}
+    {#each shownDay.stops as stop, i (stop.id)}
       <StopCard
         {stop}
         index={i}
@@ -328,42 +401,14 @@
     cursor: pointer;
     touch-action: manipulation;
   }
+  .day-btn { scroll-margin: calc(var(--topbar-h) + var(--safe-top) + 16px) 0 calc(var(--tabbar-h) + var(--safe-bottom) + 16px); }
   .day-btn:active { transform: scale(0.97); }
   .day-btn.on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
+  @media (max-width: 767.98px) {
+    .day-btn.on { flex: 1; justify-content: center; }
+  }
 
   .stop-list { display: flex; flex-direction: column; gap: 12px; container: stop-list / inline-size; }
-
-  /* Reorder rows (Task 5 replaces this list). */
-  .reorder-list { display: flex; flex-direction: column; gap: 8px; }
-  .reorder-item {
-    touch-action: none;
-    user-select: none;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 56px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-left: 4px solid var(--c-accent);
-    border-radius: 10px;
-    padding: 6px 10px;
-  }
-  .reorder-item .reorder-title { flex: 1; min-width: 0; font-family: var(--font-display); color: var(--c-primary-deep); }
-  .reorder-item .stop-num {
-    flex: none;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--c-primary-soft);
-    color: var(--c-primary-deep);
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .drag-handle { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; font-size: 1.3rem; color: var(--muted); }
 
   /* Tablet landscape: list and map side by side, the map not sticky. */
   .day-view.split {
