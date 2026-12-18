@@ -1,7 +1,8 @@
 <script lang="ts">
+  import ConfirmDialog from "./ConfirmDialog.svelte";
   import { formatWhen } from "../lib/editing.js";
   import { offline, sync, volatile } from "../lib/offline.js";
-  import { pendingText, refusalText, waitingText, whoseText } from "../lib/outbox.js";
+  import { discardText, pendingText, refusalText, waitingText, whoseText, type OutboxEntry } from "../lib/outbox.js";
 
   // What the user has to know about the connection: that the data is a saved copy and how old it
   // is, how much still has to be sent, and what the server refused for good.
@@ -16,6 +17,12 @@
   const { entries, others, stalled, user } = sync;
   const pending = $derived($entries.filter((e) => e.refused === undefined).length);
   const refused = $derived([...$entries, ...$others].filter((e) => e.refused !== undefined));
+  // The refused note of somebody else that is about to be removed.
+  let discarding = $state.raw(null as OutboxEntry | null);
+  function discard() {
+    if (discarding) void sync.dismiss(discarding);
+    discarding = null;
+  }
   // Online, entries leave within moments: they are worth a line only when a round left some behind.
   const showPending = $derived(pending > 0 && ($offline || $stalled));
   // Entries of another login: the app asks about the ones it cannot be sure of, and tells about the rest.
@@ -51,9 +58,16 @@
       <p>{refusalText(e, e.userId !== $user?.id)}</p>
       {#if e.kind === "note"}<p class="refused-note">{e.body}</p>{/if}
     </div>
-    {#if e.userId === $user?.id}<button type="button" class="btn-ghost" onclick={() => sync.dismiss(e)}>Ho capito</button>{/if}
+    {#if e.kind === "note" && e.userId !== $user?.id}
+      <button type="button" class="btn-ghost" onclick={() => (discarding = e)}>Elimina</button>
+    {:else}
+      <button type="button" class="btn-ghost" onclick={() => sync.dismiss(e)}>Ho capito</button>
+    {/if}
   </div>
 {/each}
+{#if discarding}
+  <ConfirmDialog message={discardText(discarding)} confirmLabel="Elimina" onconfirm={discard} oncancel={() => (discarding = null)} />
+{/if}
 
 <style>
   /* Stays in view under the phone's top bar, and at the top of the column on the desktop. */
