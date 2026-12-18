@@ -11,6 +11,7 @@ const SOURCE = "src/web/public/brand/logo.svg";
 
 it.each([
   "src/web/components/BrandMark.svelte",
+  "src/server/oauth/login-page.ts",
   "src/web/public/favicon.svg",
   "src/web/public/brand/app-icon.svg",
 ])("%s draws the same logo as logo.svg", (file) => {
