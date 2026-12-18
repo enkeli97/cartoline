@@ -17,6 +17,7 @@
   import NavSheet from "../components/NavSheet.svelte";
   import TripHeader from "../components/TripHeader.svelte";
   import Lightbox from "../components/Lightbox.svelte";
+  import StateBox from "../components/StateBox.svelte";
   import OfflineBar from "../components/OfflineBar.svelte";
   import DayView from "./DayView.svelte";
   import GuideFood from "./GuideFood.svelte";
@@ -251,22 +252,20 @@
 <div class="trip-shell" onclick={onImageClick} class:has-aside={desktop.current && !!asideContent && !!trip && !loadError}>
   {#if loadError}
     <main class="trip-error">
-      <div class="state-box" role="alert">
-        {#if loadError.kind === "missing"}
-          <h2>Viaggio non trovato</h2>
+      {#if loadError.kind === "missing"}
+        <StateBox title="Viaggio non trovato" role="alert">
           <p>Questo viaggio non esiste più o il link è sbagliato.</p>
-          <div class="state-actions">
-            <button type="button" class="btn-primary" onclick={home}>← Tutti i viaggi</button>
-          </div>
-        {:else}
-          <h2>Non riesco a caricare il viaggio</h2>
+          {#snippet actions()}<button type="button" class="btn-primary" onclick={home}>← Tutti i viaggi</button>{/snippet}
+        </StateBox>
+      {:else}
+        <StateBox title="Non riesco a caricare il viaggio" role="alert">
           <p>{loadError.message}</p>
-          <div class="state-actions">
+          {#snippet actions()}
             <button type="button" class="btn-primary" onclick={load}>Riprova</button>
             <button type="button" class="btn-ghost" onclick={home}>← Tutti i viaggi</button>
-          </div>
-        {/if}
-      </div>
+          {/snippet}
+        </StateBox>
+      {/if}
     </main>
   {:else if !trip}
     <div class="skeleton skeleton-bar" aria-hidden="true"></div>
@@ -309,13 +308,10 @@
       {:else if section === "history-log"}
         <HistoryView {tripId} {users} {version} onchanged={refresh} />
       {:else}
-        <div class="state-box">
-          <h2>Sezione non trovata</h2>
+        {#snippet toDaysButton()}<button type="button" class="btn-primary" onclick={toDays}>Vai ai giorni</button>{/snippet}
+        <StateBox title="Sezione non trovata" actions={days.length > 0 ? toDaysButton : undefined}>
           <p>Questa pagina del viaggio non esiste, forse il giorno è stato spostato o eliminato.</p>
-          {#if days.length > 0}
-            <button type="button" class="btn-primary" onclick={toDays}>Vai ai giorni</button>
-          {/if}
-        </div>
+        </StateBox>
       {/if}
     </main>
 

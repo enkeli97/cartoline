@@ -338,7 +338,7 @@
     <DayMap day={shownDay} {homeBase} {checks} mode={mapMode} highlight={hoverId} onmarker={onMarker} onexpand={() => (expanded = true)} oncollapse={collapse} />
   {/if}
   <header class="day-head">
-    <div class="section-kicker">{day.kicker}</div>
+    <div class="day-kicker">{day.kicker}</div>
     <h2>{day.title}</h2>
     {#if day.intro}<p class="day-intro">{@html renderRichText(day.intro)}</p>{/if}
     {#if day.stops.length > 1 || gmaps}
@@ -387,6 +387,15 @@
 
 <style>
   .day-head { margin-bottom: 16px; }
+  .day-kicker {
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--brick);
+  }
   .day-head h2 {
     margin: 0 0 6px;
     font-family: var(--font-display);

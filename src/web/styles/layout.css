@@ -26,13 +26,10 @@ body.no-scroll { overflow: hidden; }
   padding: 18px max(14px, var(--safe-right)) calc(var(--tabbar-h) + var(--safe-bottom) + 12px) max(14px, var(--safe-left));
 }
 
-/* Stops scrolled into view stop below the sticky top bar. */
-.trip-shell .stop-card { scroll-margin-top: calc(var(--topbar-h) + var(--safe-top) + 16px); }
-
 /* Toast sits above the tab bar. */
 .trip-shell .toast { bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px); }
 
-/* Trip load error: centred in the page; on the phone the actions fill the width, one per line. */
+/* Trip load error: centred in the page. */
 .trip-error {
   min-height: 100dvh;
   display: flex;
@@ -40,28 +37,6 @@ body.no-scroll { overflow: hidden; }
   padding-top: calc(22px + var(--safe-top));
 }
 .trip-error > .state-box { width: 100%; }
-@media (max-width: 767px) {
-  .trip-error .state-actions { flex-direction: column; }
-}
-
-/* Phone: when the page title repeats the top bar (Info, Diario, Modifiche, Storia, Consigli),
-   the kicker and the heading stay for screen readers only; the subtitle stays visible. */
-@media (max-width: 767.98px) {
-  .section-head.phone-sr > .section-kicker,
-  .section-head.phone-sr > h2 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  /* Nothing visible left (no subtitle): no empty gap under the top bar. */
-  .section-head.phone-sr:not(:has(> p)) { margin-bottom: 0; }
-}
 
 /* Tablet: same navigation, wider content column. */
 @media (min-width: 768px) {
@@ -117,7 +92,6 @@ body.no-scroll { overflow: hidden; }
     border-left: 1px solid var(--border);
   }
 
-  .trip-shell .stop-card { scroll-margin-top: 16px; }
   .trip-shell .toast { bottom: calc(20px + var(--safe-bottom)); }
 }
 @media (min-width: 1280px) {
@@ -129,18 +103,4 @@ body.no-scroll { overflow: hidden; }
 .skeleton-bar { height: calc(var(--topbar-h) + var(--safe-top)); border-radius: 0; border-width: 0 0 1px; }
 @media (min-width: 1024px) {
   .skeleton-bar { height: 100dvh; border-width: 0 1px 0 0; }
-}
-
-.toast {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(20px + var(--safe-bottom));
-  z-index: var(--z-toast);
-  background: var(--c-primary-deep);
-  color: #fff;
-  padding: 10px 16px;
-  border-radius: 10px;
-  font-size: 0.88rem;
-  max-width: 90vw;
 }

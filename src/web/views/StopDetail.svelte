@@ -7,11 +7,9 @@
   import { holdReload } from "../lib/app-update.js";
   import { offline, sync } from "../lib/offline.js";
   import {
-    actorLabel,
     checkStopTimes,
     deleteMessage,
     draftFrom,
-    formatWhen,
     moveToDayIds,
     stopNotes,
     type StopDraft,
@@ -19,7 +17,9 @@
   } from "../lib/editing.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dialogFocus } from "../lib/focus.js";
+  import Badge from "../components/Badge.svelte";
   import ImgFrame from "../components/ImgFrame.svelte";
+  import NoteItem from "../components/NoteItem.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import Icon from "../components/Icon.svelte";
 
@@ -218,7 +218,7 @@
 
   function onKey(e: KeyboardEvent) {
     // The lightbox and the confirmations handle their own Escape first.
-    if (e.key === "Escape" && !document.querySelector(".lightbox.open, .confirm-backdrop")) onclose();
+    if (e.key === "Escape" && !document.querySelector(".lightbox, .confirm-backdrop")) onclose();
   }
 </script>
 
@@ -240,8 +240,8 @@
     {#if editing}<div class="sd-kicker">Modifica tappa</div>{/if}
     <div class="sd-meta">
       <span class="sd-num" aria-hidden="true">{index + 1}</span>
-      {#if time}<span class="badge-time">{time}</span>{/if}
-      {#if stop.badge}<span class="badge-{stop.badgeType}">{stop.badge}</span>{/if}
+      {#if time}<Badge type="time">{time}</Badge>{/if}
+      {#if stop.badge}<Badge type={stop.badgeType}>{stop.badge}</Badge>{/if}
     </div>
     <h2 class="sd-title" id={titleId}>{stop.title}</h2>
     {#if !editing && stop.places.length > 1}
@@ -296,10 +296,7 @@
       <section class="notes-section" aria-label="Note">
         <h3>Note</h3>
         {#each myNotes as n (n.id)}
-          <div class="note-item">
-            <div class="note-meta">{actorLabel(n.author, users)} · {formatWhen(n.createdAt)}</div>
-            {@html renderRichText(n.body)}
-          </div>
+          <NoteItem note={n} {users} />
         {:else}
           <p class="sd-empty">Nessuna nota.</p>
         {/each}
@@ -516,6 +513,33 @@
   .detail-box.tip { background: var(--brick-soft); border-color: color-mix(in srgb, var(--brick) 30%, var(--brick-soft)); }
   .detail-box.tip strong { color: var(--brick); }
 
+  .edit-form { display: flex; flex-direction: column; gap: 12px; }
+  .edit-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--c-primary-deep);
+  }
+  .edit-form input, .edit-form select, .notes-add textarea {
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    color: var(--ink);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .edit-row { display: flex; gap: 10px; }
+  .edit-row > label { flex: 1; min-width: 0; }
+  .form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
   .notes-section h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 1.05rem; color: var(--c-primary-deep); }
   .sd-empty { margin: 0; color: var(--muted); font-size: 0.9rem; }
 
@@ -528,8 +552,9 @@
     padding: 10px 18px calc(10px + var(--safe-bottom));
   }
   .sd-panel .sd-foot { padding: 12px 22px; }
-  .sd-foot .notes-add textarea { min-height: 44px; width: 100%; }
-  .sd-panel .sd-foot .notes-add textarea { min-height: 64px; }
+  .notes-add { display: flex; flex-direction: column; gap: 8px; }
+  .notes-add textarea { width: 100%; resize: vertical; }
+  .sd-panel .notes-add textarea { min-height: 64px; }
   .sd-foot-actions { display: flex; gap: 10px; }
   .sd-foot-actions .btn-primary { flex: 1; }
   .sd-offline { margin: 0; color: var(--muted); font-size: var(--fs-sm); }

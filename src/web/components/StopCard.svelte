@@ -2,6 +2,7 @@
   import { renderRichText } from "../lib/richtext.js";
   import type { Stop } from "../../shared/trip.js";
   import { formatStopTime } from "../lib/format.js";
+  import Badge from "./Badge.svelte";
   import ImgFrame from "./ImgFrame.svelte";
 
   let {
@@ -63,8 +64,8 @@
   </div>
   <div class="stop-main">
     <div class="stop-meta">
-      {#if time}<span class="badge-time">{time}</span>{/if}
-      {#if stop.badge}<span class="badge-{stop.badgeType}">{stop.badge}</span>{/if}
+      {#if time}<Badge type="time">{time}</Badge>{/if}
+      {#if stop.badge}<Badge type={stop.badgeType}>{stop.badge}</Badge>{/if}
     </div>
     <h3 class="stop-title"><button type="button" class="stop-open" onclick={onTitleClick}>{stop.title}</button></h3>
     {#if stop.summary}<p class="stop-summary">{@html renderRichText(stop.summary)}</p>{/if}
@@ -90,6 +91,11 @@
     gap: 12px;
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.15s;
+    /* Scrolled into view it stops below the phone's sticky top bar. */
+    scroll-margin-top: calc(var(--topbar-h) + var(--safe-top) + 16px);
+  }
+  @media (min-width: 1024px) {
+    .stop-card { scroll-margin-top: 16px; }
   }
   .stop-card:hover {
     border-color: var(--c-accent);

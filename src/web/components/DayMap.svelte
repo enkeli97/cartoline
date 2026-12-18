@@ -238,7 +238,7 @@
   // Escape leaves the full-screen map, unless a sheet, the lightbox or a confirmation is on top.
   function onKey(e: KeyboardEvent) {
     if (e.key !== "Escape" || mode !== "full" || !oncollapse) return;
-    if (document.body.classList.contains("no-scroll") || document.querySelector(".lightbox.open, .confirm-backdrop")) return;
+    if (document.body.classList.contains("no-scroll") || document.querySelector(".lightbox, .confirm-backdrop")) return;
     oncollapse();
   }
 </script>

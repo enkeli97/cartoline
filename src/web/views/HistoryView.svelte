@@ -2,6 +2,7 @@
   import { api, errorMessage, type RevisionInfo } from "../lib/api.js";
   import { offline } from "../lib/offline.js";
   import { actorLabel, formatWhen, isRestorable, restoreMessage, type UserInfo } from "../lib/editing.js";
+  import SectionHead from "../components/SectionHead.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
 
   let { tripId, users, version, onchanged }: { tripId: string; users: UserInfo[]; version: number; onchanged: () => Promise<void> } = $props();
@@ -52,11 +53,12 @@
 </script>
 
 <div class="history readable">
-  <div class="section-head phone-sr">
-    <div class="section-kicker">Viaggio</div>
-    <h2>Modifiche al piano</h2>
-    <p>Ogni cambiamento al piano, dal più recente. Spunte e note non sono incluse. Ripristina riporta il piano com'era prima della modifica.</p>
-  </div>
+  <SectionHead
+    kicker="Viaggio"
+    title="Modifiche al piano"
+    intro="Ogni cambiamento al piano, dal più recente. Spunte e note non sono incluse. Ripristina riporta il piano com'era prima della modifica."
+    inTopBar
+  />
 
   {#if $offline}
     <p class="empty-note" role="status">Sei offline: {revs ? "per ripristinare una modifica" : "per vedere le modifiche"} serve la connessione.</p>
