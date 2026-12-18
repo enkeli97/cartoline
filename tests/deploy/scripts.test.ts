@@ -334,7 +334,7 @@ describe("scripts", () => {
   it("systemctl only ever changes the cartoline unit", () => {
     for (const name of SCRIPTS) {
       for (const m of codeLines(read(name)).join("\n").matchAll(/systemctl\s+(stop|start|restart|reload|disable|enable|mask|kill)\b([^\n;&|"]*)/g))
-        expect(`${name}: ${m[0]}`).toMatch(/systemctl \w+ cartoline(\.service)?\s*$/);
+        expect(`${name}: ${m[0]}`).toMatch(/systemctl (\w+ cartoline(\.service)?|enable --now cartoline-backup\.timer)\s*$/);
     }
   });
 

@@ -1,7 +1,6 @@
 import { chmodSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import Database from "better-sqlite3";
-import { backupDatabase } from "../db/backup.js";
+import { backupDatabase, makeSelfContained, verifyBackup } from "../db/backup.js";
 import type { Db } from "../db/index.js";
 import { inTx } from "./plan-store.js";
 
@@ -61,17 +60,6 @@ export async function pruneDoneTrips(
   return { trips, deleted };
 }
 
-/** Opens `file` read-only and throws unless `PRAGMA integrity_check` answers "ok". */
-export function verifyBackup(file: string): void {
-  const b = new Database(file, { readonly: true, fileMustExist: true });
-  try {
-    const result = b.pragma("integrity_check", { simple: true });
-    if (result !== "ok") throw new Error(`Backup non valido (${file}): integrity_check = ${String(result)}`);
-  } finally {
-    b.close();
-  }
-}
-
 const KEEP_BACKUPS = 5;
 const BACKUP_NAME = /^pre-prune-.*\.db$/;
 
@@ -98,13 +86,7 @@ export function backupInto(
     clean();
     try {
       await backupDatabase(db, tmp);
-      // A single self-contained file: the copy inherits WAL mode, which would leave -wal/-shm files.
-      const w = new Database(tmp, { fileMustExist: true });
-      try {
-        w.pragma("journal_mode = DELETE");
-      } finally {
-        w.close();
-      }
+      makeSelfContained(tmp);
       verify(tmp);
       renameSync(tmp, out);
     } catch (err) {
