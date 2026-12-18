@@ -3,16 +3,30 @@ import Database from "better-sqlite3";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, openDb, type Db } from "../../../src/server/db/index.js";
 import { trips } from "../../../src/server/db/schema.js";
 import { createWebApp } from "../../../src/server/http/app.js";
-import { backupInto, pruneDoneTrips, verifyBackup } from "../../../src/server/trips/prune.js";
+import { verifyBackup } from "../../../src/server/db/backup.js";
+import { backupInto, pruneDoneTrips } from "../../../src/server/trips/prune.js";
 import { addNote, loadTripDoc } from "../../../src/server/trips/diary.js";
 import { loadPlan } from "../../../src/server/trips/plan-store.js";
 import { changePlan, createTrip, listRevisions, revertToRevision } from "../../../src/server/trips/revisions.js";
 import { upsertUser } from "../../../src/server/users.js";
 import { call, setup, type Ctx } from "../mcp/helpers.js";
+
+// null: the real chmod. A code: what chmod throws, as on the exFAT HDD, where the files are root's.
+const chmodError = vi.hoisted(() => ({ code: null as string | null }));
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return {
+    ...fs,
+    chmodSync: (...args: Parameters<typeof fs.chmodSync>) => {
+      if (chmodError.code) throw Object.assign(new Error(`${chmodError.code}: chmod`), { code: chmodError.code });
+      fs.chmodSync(...args);
+    },
+  };
+});
 
 const NOW = new Date("2026-12-16T03:00:00Z");
 const THEME = { primary: "#123456", accent: "#abcdef", eyebrow: "Test" };
@@ -35,6 +49,7 @@ beforeEach(() => {
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "antonio@example.com" });
 });
 afterEach(() => {
+  chmodError.code = null;
   closeDb(db);
   rmSync(dir, { recursive: true, force: true });
 });
@@ -175,6 +190,31 @@ describe("backupInto", () => {
     const bytes = statSync(good).size;
     writeFileSync(join(dir, "cut.db"), Buffer.alloc(Math.floor(bytes / 2)));
     expect(() => verifyBackup(join(dir, "cut.db"))).toThrow();
+  });
+
+  it("a chmod refused by the mount (EPERM) stops neither pruning nor the rotation", async () => {
+    trip("old", "done", "2025-01-01");
+    const out = join(dir, "backups");
+    mkdirSync(out);
+    for (let i = 1; i <= 5; i++) writeFileSync(join(out, `pre-prune-2026-0${i}-01T000000.db`), "old");
+    chmodError.code = "EPERM";
+    expect(await pruneDoneTrips(db, NOW, backupInto(db, out))).toEqual({ trips: 1, deleted: 3 });
+    expect(readdirSync(out)).toHaveLength(5);
+    expect(readdirSync(out)).not.toContain("pre-prune-2026-01-01T000000.db");
+    expect(tripsIn(join(out, F))).toBe(1);
+  });
+
+  it("any other chmod error still stops pruning", async () => {
+    trip("old", "done", "2025-01-01");
+    const before = revIds("old");
+    chmodError.code = "EIO";
+    await expect(pruneDoneTrips(db, NOW, backupInto(db, join(dir, "backups")))).rejects.toThrow("EIO");
+    expect(revIds("old")).toEqual(before);
+  });
+
+  it("verifyBackup refuses a valid SQLite file that has no trips table", () => {
+    writeFileSync(join(dir, "empty.db"), "");
+    expect(() => verifyBackup(join(dir, "empty.db"))).toThrow(/trips/);
   });
 
   it("a failing verification leaves no backup and prune deletes nothing", async () => {

@@ -1,0 +1,14 @@
+# Cartoline: starts cartoline-backup.service every night.
+# Installed to /etc/systemd/system/cartoline-backup.timer by deploy/setup-server.sh.
+[Unit]
+Description=Cartoline (ogni notte, backup del database)
+
+[Timer]
+# Local time: after the usual 02:00-05:00 maintenance window of the media server.
+OnCalendar=*-*-* 05:15:00
+RandomizedDelaySec=15min
+# If the server was off at that time, run at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

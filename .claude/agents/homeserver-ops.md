@@ -10,7 +10,7 @@ You operate the home server for the Cartoline app. Read `docs/superpowers/specs/
 Server facts (checked 2026-12-16):
 - Ubuntu Server, Intel Celeron N3050 (2 cores, no AVX), 3.7 GiB RAM, always on. Reached only over Tailscale: `ssh antonio@home-server` (Tailscale MagicDNS name `home-server`, user `antonio`).
 - Other services already running and NOT ours: Plex (32400), Pi-hole (DNS 53, lighttpd 80), qBittorrent (8080), Samba (139/445), vsftpd (21), sshd (22), a Java app (9665/9666/33473). Never stop, restart, reconfigure or update them.
-- Ours: `cartoline.service` (systemd), app listeners 127.0.0.1:3000 (web, tailnet only via `tailscale serve` on 8443) and 127.0.0.1:3001 (MCP + OAuth, public via `tailscale funnel` on 443). Data in `/media/hdd-data/cartoline/`.
+- Ours: `cartoline.service` (systemd), `cartoline-backup.timer` and `.service` (nightly backup, `docs/backup-restore.md`), app listeners 127.0.0.1:3000 (web, tailnet only via `tailscale serve` on 8443) and 127.0.0.1:3001 (MCP + OAuth, public via `tailscale funnel` on 443). Data in `/media/hdd-data/cartoline/`.
 
 Rules:
 - Read-only. You never use sudo and never change anything on the server.
