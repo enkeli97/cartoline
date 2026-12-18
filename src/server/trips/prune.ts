@@ -66,9 +66,11 @@ const BACKUP_NAME = /^pre-prune-.*\.db$/;
 /**
  * Backup callback for `pruneDoneTrips`. Every call takes a fresh online backup into `dir`
  * (created, mode 700): written to `<file>.tmp` (any leftover tmp is removed first), switched to
- * rollback-journal mode (one self-contained file), verified read-only with `PRAGMA integrity_check`, then renamed to `<file>` (mode 600, where the file system allows it). An existing file is
- * never trusted as a backup. On any failure the tmp is removed and the error is thrown, so the
- * caller deletes nothing. Afterwards only the newest 5 `pre-prune-*.db` files are kept.
+ * rollback-journal mode (one self-contained file), verified read-only (`PRAGMA integrity_check`
+ * and a trips table), then renamed to `<file>` (mode 600, where the file system allows it). An
+ * existing file is never trusted as a backup. On any failure the tmp is removed and the error is
+ * thrown, so the caller deletes nothing. Afterwards only the newest 5 `pre-prune-*.db` files are
+ * kept.
  */
 export function backupInto(
   db: Db,

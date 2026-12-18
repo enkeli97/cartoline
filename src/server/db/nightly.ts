@@ -45,7 +45,7 @@ function syncDir(dir: string): void {
  * import) it returns `file: null` and a warning.
  *
  * `backups/` is writable by others (exFAT, group hdd-data), so its names are untrusted: only
- * regular files with an exact nightly name, not later than the new one, are counted or deleted,
+ * regular files with an exact nightly name, not later than the new one, count for the rotation,
  * and links are never followed. No chmod: on that mount the files are root's and it would fail.
  */
 export async function nightlyBackup(opts: {
@@ -83,7 +83,7 @@ export async function nightlyBackup(opts: {
     makeSelfContained(copy);
     if (verify(copy) === 0) {
       const empty = `nessun viaggio nel database ${dbPath}`;
-      if (nightlyNames(dir, name).length > 0)
+      if (nightlyNames(dir).length > 0)
         throw new Error(`${empty}, ma esistono backup notturni: i dati probabilmente sono spariti. Nessun backup è stato salvato o rimosso. Vedi docs/backup-restore.md.`);
       warnings.push(`${empty}: nessun backup da salvare.`);
       return { file: null, bytes: 0, removed: [], warnings };
@@ -99,15 +99,17 @@ export async function nightlyBackup(opts: {
   }
   syncDir(dir); // the new name is on disk before any old file goes
 
-  const removed = nightlyNames(dir, name).slice(keep);
+  const removed = nightlyNames(dir)
+    .filter((n) => n <= name)
+    .slice(keep);
   for (const n of removed) rmSync(join(dir, n), { force: true });
   return { file, bytes, removed, warnings };
 }
 
-/** Names of the nightly copies in `dir` (regular files only) not later than `newest`, newest first. */
-function nightlyNames(dir: string, newest: string): string[] {
+/** Names of the nightly copies in `dir` (regular files only), whatever their date, newest first. */
+function nightlyNames(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && isNightlyName(e.name) && e.name <= newest)
+    .filter((e) => e.isFile() && isNightlyName(e.name))
     .map((e) => e.name)
     .sort()
     .reverse();

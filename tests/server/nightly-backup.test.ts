@@ -124,6 +124,13 @@ describe("nightlyBackup", () => {
     expect(left()).toEqual(old);
   });
 
+  it("a nightly copy dated in the future is enough to fail", async () => {
+    const future = ["nightly-99991231T235959Z.db"]; // the clock went back, for example
+    plant(future);
+    await expect(nightlyBackup({ dbPath: freshDb(), now: NOW })).rejects.toThrow("nessun viaggio");
+    expect(left()).toEqual(future);
+  });
+
   it("before the first import only gives a notice and keeps no copy", async () => {
     const others = ["pre-deploy-20260101T000000Z-abcdef1.db", "nightly-2020.db"]; // not nightly copies
     plant(others);
