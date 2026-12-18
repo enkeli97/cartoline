@@ -20,7 +20,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 
 - No dependencies that need AVX (the server CPU is a Celeron N3050). `better-sqlite3` is the only native module allowed.
 - All user-visible text is Italian; code, identifiers, comments and commits are English.
-- Never publish port 3000 (web app) through Tailscale Funnel; only 3001 may be published.
+- Never publish the web app (`/run/cartoline/web.sock` in production, port 3000 in development) through Tailscale Funnel; only 3001 may be published. home-server must keep `tag:cartoline`: without it any local process can act as its owner (`docs/known-issues.md`).
 - Revisions cover the plan only (trip, days, stops, places, guide entries, bookings), never checks or notes.
 - Every change is committed with tests passing. A quality gate (`.claude/hooks/quality-gate.sh`, on `SubagentStop`) runs typecheck, `check:web` and the tests in the subagent's working tree and blocks a subagent that leaves them failing. GitHub Actions (`.github/workflows/test.yml`) run the same checks plus the build on every PR and on `main`.
 - Area rules live in `.claude/rules/` (web UI, MCP, trip schema and revisions, tests) and load when the matching files are touched. Open questions and known limits are in `docs/known-issues.md`.
