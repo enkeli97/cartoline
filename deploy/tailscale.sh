@@ -88,6 +88,12 @@ case "$ACTION" in
       if ! check_tag; then
         echo "Non pubblico nulla. Assegna il tag dalla console di Tailscale, dopo aver letto le note" >&2
         echo "in deploy/tailscale-acl.example.hujson, poi ripeti up." >&2
+        # An earlier `up` may still be published (the tag can be lost with a new login).
+        if ! published=$(sudo tailscale serve status --json); then
+          echo "Non riesco a leggere se la web app è già pubblicata: controlla con deploy/tailscale.sh status." >&2
+        elif [[ "$published" == *unix:/run/cartoline/web.sock* || "$published" == *http://127.0.0.1:3000* ]]; then
+          echo "ATTENZIONE: la web app è già pubblicata su 8443 senza tag. Toglila subito: deploy/tailscale.sh off --apply" >&2
+        fi
         exit 1
       fi
       if ! check_serve pre; then

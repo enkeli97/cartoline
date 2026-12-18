@@ -57,6 +57,8 @@ check_tag() {
   local out
   if ! command -v node >/dev/null; then
     fail "tag di home-server non verificabile: serve node (deploy/install-node.sh), poi ripeti"
+  elif [[ ! -f "$SCRIPT_DIR/tailscale-check.mjs" ]]; then
+    fail "tag di home-server non verificabile: manca $SCRIPT_DIR/tailscale-check.mjs, copialo da deploy/ accanto a preflight.sh e ripeti"
   elif out=$(tailscale status --self --json 2>/dev/null | node "$SCRIPT_DIR/tailscale-check.mjs" tag 2>&1); then
     ok "home-server ha il tag tag:cartoline"
   else

@@ -10,7 +10,7 @@
 // 3. Unisci queste sezioni alla policy esistente, senza cancellare le regole che
 //    servono ai tuoi dispositivi (Plex, Pi-hole, Samba restano come oggi).
 // 4. Assegna il tag a home-server SOLO dalla console (Machines > home-server >
-//    Edit ACL tags). Non usare "tailscale up --advertise-tags" sul server: tailscale up
+//    Edit tags). Non usare "tailscale up --advertise-tags" sul server: tailscale up
 //    reimposta tutte le opzioni non ripetute (exit node, DNS, ecc.) e può scollegare
 //    il server.
 //    Il tag è OBBLIGATORIO per la web app. Ogni utente o programma di home-server può
@@ -30,10 +30,21 @@
 //    - Accesso dal server: home-server non vale più come sorgente "antonio@..." né
 //      autogroup:member. Se deve raggiungere altri dispositivi (per esempio per un
 //      backup), serve una regola con sorgente "tag:cartoline".
-//    - SSH: OpenSSH normale continua a funzionare se la porta 22 è permessa. Se invece
-//      usi Tailscale SSH, la regola "ssh" con destinazione autogroup:self non vale più:
-//      ne serve una con destinazione "tag:cartoline". Da un dispositivo con tag non si
-//      può usare Tailscale SSH verso i dispositivi di un utente.
+//    - SSH: prima di tutto controlla sul server se Tailscale SSH è attivo:
+//        tailscale debug prefs | grep RunSSH
+//      Con "RunSSH": false usi OpenSSH normale, che continua a funzionare se la porta 22
+//      è permessa: non serve nessuna regola "ssh". Con "RunSSH": true la regola con
+//      destinazione autogroup:self non vale più per il server: aggiungi questa, con il
+//      login reale di Antonio, e salvala PRIMA di assegnare il tag:
+//        "ssh": [
+//          {"action": "check", "src": ["antonio@example.com"], "dst": ["tag:cartoline"], "users": ["antonio"]},
+//        ],
+//      NON limitarti a cambiare "dst" nella regola predefinita: quella ha sorgente
+//      autogroup:member e utenti autogroup:nonroot e root, quindi ogni membro della
+//      tailnet, Francesca compresa, entrerebbe nel server con qualsiasi utente, anche root.
+//      Da un dispositivo con tag non si può usare Tailscale SSH verso i dispositivi di
+//      un utente.
+//    - Taildrop: non funziona da e verso un dispositivo con tag.
 //    - Scadenza della chiave: assegnare il tag dalla console non la cambia; viene
 //      disattivata solo da una nuova autenticazione con il tag. Controllala in Machines
 //      e, se serve, usa "Disable key expiry": se scade, il server esce dalla tailnet.

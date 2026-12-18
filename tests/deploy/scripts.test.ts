@@ -364,7 +364,7 @@ describe("scripts", () => {
   });
 
   /** A PATH where this machine looks like home-server; `tailscale` answers with the given files. */
-  function homeServer(status: string, tailscaleExit = 0) {
+  function homeServer(status: string, tailscaleExit = 0, serveStatus?: string) {
     const root = mkdtempSync(join(tmpdir(), "cartoline-hs-"));
     const bin = join(root, "bin");
     mkdirSync(bin);
@@ -379,7 +379,7 @@ describe("scripts", () => {
       },
       AllowFunnel: { [`${H59}:443`]: true },
     };
-    writeFileSync(join(root, "serve.json"), JSON.stringify(serve));
+    writeFileSync(join(root, "serve.json"), serveStatus ?? JSON.stringify(serve));
     const stubs: Record<string, string> = {
       uname: "echo Linux",
       hostname: "echo home-server",
@@ -398,8 +398,8 @@ describe("scripts", () => {
   }
 
   it("tailscale.sh up publishes nothing unless home-server has the tag", () => {
-    const up = (status: string, exit = 0) => {
-      const hs = homeServer(status, exit);
+    const up = (status: string, exit = 0, serveStatus?: string) => {
+      const hs = homeServer(status, exit, serveStatus);
       try {
         const r = spawnSync("bash", [join(DEPLOY, "tailscale.sh"), "up", "--apply"], { encoding: "utf8", env: hs.env });
         return { ...r, calls: hs.calls() };
@@ -416,6 +416,16 @@ describe("scripts", () => {
       expect(r.status, name).toBe(1);
       expect(r.stderr, name).toMatch(/tailscale-acl\.example\.hujson/);
       expect(r.calls, name).not.toMatch(/--bg/);
+      // Already published without the tag: exposed right now.
+      expect(r.stderr, name).toMatch(/subito.*deploy\/tailscale\.sh off --apply/);
+    }
+    const untagged = JSON.stringify({ Self: {} });
+    const old = JSON.stringify({ Web: { [`${H59}:8443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } } } } });
+    expect(up(untagged, 0, old).stderr).toMatch(/off --apply/);
+    for (const other of ["{}", JSON.stringify({ Web: { [`${H59}:8443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:9" } } } } })]) {
+      const r = up(untagged, 0, other);
+      expect(r.status).toBe(1);
+      expect(r.stderr).not.toMatch(/off --apply/);
     }
   });
 
@@ -423,11 +433,11 @@ describe("scripts", () => {
     const fn = /^check_tag\(\) \{[\s\S]*?^\}$/m.exec(read("preflight.sh"))?.[0];
     expect(fn).toBeDefined();
     expect(codeLines(read("preflight.sh")).some((l) => /^\s*check_tag$/.test(l))).toBe(true);
-    const run = (status: string, opts: { exit?: number; node?: boolean } = {}) => {
+    const run = (status: string, opts: { exit?: number; node?: boolean; dir?: string } = {}) => {
       const hs = homeServer(status, opts.exit);
       try {
         if (opts.node === false) rmSync(join(hs.bin, "node"));
-        const code = `set -euo pipefail\nok() { echo "OK $*"; }\nfail() { echo "FAIL $*"; }\nSCRIPT_DIR=${DEPLOY}\n${fn}\ncheck_tag`;
+        const code = `set -euo pipefail\nok() { echo "OK $*"; }\nfail() { echo "FAIL $*"; }\nSCRIPT_DIR=${opts.dir ?? DEPLOY}\n${fn}\ncheck_tag`;
         return spawnSync("/bin/bash", ["-c", code], { encoding: "utf8", env: opts.node === false ? { PATH: hs.bin } : hs.env }).stdout;
       } finally {
         rmSync(hs.root, { recursive: true, force: true });
@@ -437,6 +447,9 @@ describe("scripts", () => {
     for (const [name, status] of BAD_STATUS) expect(run(status), name).toMatch(/^FAIL /);
     expect(run(GOOD_STATUS, { exit: 1 })).toMatch(/^FAIL /);
     expect(run(GOOD_STATUS, { node: false })).toMatch(/^FAIL .*node/);
+    // Only preflight.sh was copied to the server: one clear line, no Node stack trace.
+    const alone = run(GOOD_STATUS, { dir: "/nonexistent" });
+    expect(alone).toMatch(/^FAIL .*manca \/nonexistent\/tailscale-check\.mjs[^\n]*\n$/);
   });
 
   it("tailscale.sh checks the serve config before and after up, with sudo for status", () => {
@@ -540,11 +553,11 @@ describe("scripts", () => {
       release("old", "env.PORT");
       release("good", "env.CARTOLINE_WEB_SOCKET");
       release("live", "env.CARTOLINE_WEB_SOCKET");
-      const rollback = (previous: string, curlExit = "0") => {
+      const rollback = (previous: string | null, curlExit = "0") => {
         writeFileSync(calls, "");
         for (const [link, to] of [["current", "live"], ["previous", previous]] as const) {
           rmSync(join(root, link), { force: true });
-          symlinkSync(join(root, to), join(root, link));
+          if (to !== null) symlinkSync(join(root, to), join(root, link));
         }
         const r = spawnSync("sh", ["-c", remote.replaceAll("/opt/cartoline", root)], {
           encoding: "utf8",
@@ -567,6 +580,14 @@ describe("scripts", () => {
       expect(broken.stderr).not.toMatch(/3000/);
       expect(broken.current).toBe(join(root, "live"));
       expect(broken.calls).toBe("");
+
+      for (const previous of [null, "deleted"]) {
+        const none = rollback(previous);
+        expect(none.status).toBe(1);
+        expect(none.stderr).toMatch(/^Errore: nessuna release precedente.*\n$/);
+        expect(none.current).toBe(join(root, "live"));
+        expect(none.calls).toBe("");
+      }
 
       const refused = rollback("old");
       expect(refused.status).toBe(1);
