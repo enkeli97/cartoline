@@ -7,12 +7,12 @@ import { sameOrder } from "./editing.js";
  * The returned promise settles when nothing is left to save; it never rejects.
  */
 export function createOrderSaver(deps: {
-  /** Order on the server as far as the page knows; read when a run starts. */
+  /** Order on the server as far as the page knows; read before the first save and after every refresh. */
   current: () => string[];
   save: (ids: string[]) => Promise<unknown>;
-  /** Re-reads the trip after the last save of a run. */
+  /** Re-reads the trip after the last save of a run, and after a failed one (it may have been applied). */
   refresh: () => Promise<unknown>;
-  /** A save failed (what was waiting is dropped) or the refresh did. */
+  /** A save failed (what was waiting is dropped), or the refresh after a good one. */
   failed: (err: unknown) => void;
 }): (ids: string[]) => Promise<void> {
   let next: string[] | null = null;
@@ -20,10 +20,11 @@ export function createOrderSaver(deps: {
   let run = Promise.resolve();
 
   async function drain() {
-    let saved = deps.current();
     try {
       while (next) {
+        let saved = deps.current();
         let wrote = false;
+        let broke = false;
         try {
           while (next) {
             const order: string[] = next;
@@ -35,13 +36,16 @@ export function createOrderSaver(deps: {
           }
         } catch (err) {
           next = null;
+          broke = true;
           deps.failed(err);
         }
-        if (!wrote) continue;
+        if (!wrote && !broke) continue;
         try {
           await deps.refresh();
         } catch (err) {
-          deps.failed(err);
+          // One notice is enough when the save had already failed.
+          if (broke) console.error("refresh after a failed save failed", err);
+          else deps.failed(err);
         }
       }
     } finally {

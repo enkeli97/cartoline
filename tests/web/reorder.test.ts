@@ -85,9 +85,35 @@ describe("createOrderSaver", () => {
     await done;
     expect(failed.mock.calls).toEqual([[err]]);
     expect(save).toHaveBeenCalledTimes(1);
-    expect(refresh).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
     await request(["c", "b", "a"]);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares with the re-read order after a failed save that was applied anyway", async () => {
+    let server = ["a", "b"];
+    const save = vi.fn<(ids: string[]) => Promise<void>>(async () => {}).mockRejectedValueOnce(new Error("timeout"));
+    const reload = deferred();
+    const request = createOrderSaver({ current: () => server, save, refresh: () => reload.promise, failed: vi.fn() });
+    const done = request(["b", "a"]);
+    await flush();
+    void request(["a", "b"]);
+    server = ["b", "a"];
+    reload.resolve();
+    await done;
+    expect(save.mock.calls.map((c) => c[0])).toEqual([["b", "a"], ["a", "b"]]);
+  });
+
+  it("gives one notice and does not reject when the refresh after a failed save fails too", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = vi.fn();
+    const down = async () => {
+      throw new Error("offline");
+    };
+    await createOrderSaver({ current: () => ["a", "b"], save: down, refresh: down, failed })(["b", "a"]);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 
   it("reports a failed refresh and saves an order requested meanwhile", async () => {

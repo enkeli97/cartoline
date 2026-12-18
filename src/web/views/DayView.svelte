@@ -1,6 +1,6 @@
 <script lang="ts">
   import { renderRichText } from "../lib/richtext.js";
-  import { getContext, tick, type Snippet } from "svelte";
+  import { getContext, onDestroy, tick, untrack, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { SOURCES, TRIGGERS, type DndEvent } from "svelte-dnd-action";
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
@@ -43,6 +43,19 @@
     onerror: (message: string) => void;
   } = $props();
 
+  // Props stay live after this view is gone and then follow the page that replaced it (`day` is
+  // another day, or null). A write that outlives the view uses these instead: the trip and the day
+  // it was opened for (the shell makes a new view for each), and the last document seen of that day.
+  const { ownTrip, ownDay } = untrack(() => ({ ownTrip: tripId, ownDay: day.id }));
+  let lastDay = untrack(() => day);
+  function knownDay(): Day {
+    const now = day as Day | null;
+    if (now?.id === ownDay) lastDay = now;
+    return lastDay;
+  }
+  let gone = false;
+  onDestroy(() => (gone = true));
+
   // Reorder mode: light rows with a drag handle in place of the cards. With fewer than two stops
   // there is no button to leave it, so it ends by itself.
   let reorderOn = $state(false);
@@ -55,10 +68,14 @@
   // Order accepted by the server but not yet in `day`; void as soon as a new document arrives.
   let saved = $state.raw(null as { day: Day; ids: string[] } | null);
 
-  function serverOrder(): Row[] {
-    const ids = saved?.day === day ? saved.ids : [];
-    return withStopOrder(day, ids).map((s) => ({ id: s.id, title: s.title }));
+  /** The day's rows in the given order; a stop the list does not know yet goes last. */
+  function rowsIn(ids: string[]): Row[] {
+    return withStopOrder(knownDay(), ids).map((s) => ({ id: s.id, title: s.title }));
   }
+  function savedIds(): string[] {
+    return saved?.day === knownDay() ? saved.ids : [];
+  }
+  const serverOrder = () => rowsIn(savedIds());
   $effect(() => {
     const rows = serverOrder();
     if ((reordering && held) || saving) return;
@@ -68,15 +85,15 @@
   const saveOrder = createOrderSaver({
     current: () => serverOrder().map((o) => o.id),
     save: async (ids) => {
-      await api.setDayStops(tripId, day.id, ids);
-      saved = { day, ids };
+      await api.setDayStops(ownTrip, ownDay, ids);
+      saved = { day: knownDay(), ids };
     },
     refresh: () => onchanged(),
     failed: (err) => {
       console.error("reorder save failed", err);
-      // Back to the order on the server, unless a finger holds a row: letting it go saves again.
-      if (held !== "pointer") order = serverOrder();
       onerror(errorMessage(err));
+      // Back to the order on the server, unless a finger holds a row: letting it go saves again.
+      if (!gone && held !== "pointer") order = serverOrder();
     },
   });
 
@@ -89,12 +106,19 @@
   async function onFinalize(e: CustomEvent<DndEvent<Row>>) {
     // The keyboard finalizes every step and keeps the row until it is dropped.
     if (e.detail.info.source === SOURCES.POINTER) held = null;
-    order = e.detail.items;
-    const ids = order.map((o) => o.id);
+    // A refresh may have added or removed a stop while the row was held: ask for the day as it is now.
+    order = rowsIn(e.detail.items.map((o) => o.id));
     saving = true;
-    await saveOrder(ids);
+    await saveOrder(order.map((o) => o.id));
     saving = false;
   }
+
+  // The day as the page shows it (cards, map, detail): in the order in progress, then in the saved
+  // one until the document catches up.
+  const shownDay = $derived.by(() => {
+    const ids = reordering || saving ? order.map((o) => o.id) : savedIds();
+    return ids.length > 0 ? { ...day, stops: withStopOrder(day, ids) } : day;
+  });
 
   let toggleBtn: HTMLButtonElement | undefined = $state();
   function toggleReorder() {
@@ -128,7 +152,7 @@
   // here too: the detail is a panel in the aside on desktop and a sheet on the phone, and a resize
   // across 1024 px swaps one for the other without losing either.
   let openId = $state(null as string | null);
-  const openIndex = $derived(openId ? day.stops.findIndex((s) => s.id === openId) : -1);
+  const openIndex = $derived(openId ? shownDay.stops.findIndex((s) => s.id === openId) : -1);
   let draft = $state(emptyDraft());
   // A write of the open stop is in flight; the stop cannot change until it is done.
   let busy = $state(false);
@@ -158,8 +182,6 @@
     setAside(asideMap);
     return () => setAside(null);
   });
-  // The map follows the order in progress; so do the cards until its save is done.
-  const shownDay = $derived(reordering || saving ? { ...day, stops: withStopOrder(day, order.map((o) => o.id)) } : day);
   const doneIds = $derived(new Set(checks.map((c) => c.stopId)));
 
   $effect(() => {
@@ -194,7 +216,7 @@
     else showStop(to);
   }
   function unsavedEdits(): boolean {
-    return needsLeaveConfirm(day.stops[openIndex], day.id, draft);
+    return needsLeaveConfirm(shownDay.stops[openIndex], day.id, draft);
   }
 
   // Leaving the day (sidebar, sheets, Back, another trip) asks too: App holds the guard.
@@ -261,19 +283,19 @@
   <StopDetail
     {tripId}
     {days}
-    {day}
+    day={shownDay}
     {notes}
     {users}
     {onchanged}
     {presentation}
     index={openIndex}
     bind:draft
-    onnav={(i) => requestOpen(day.stops[i]?.id ?? null)}
+    onnav={(i) => requestOpen(shownDay.stops[i]?.id ?? null)}
     onclose={() => requestOpen(null)}
     returnFocus={detailReturn}
     {busy}
     onbusy={(b) => (busy = b)}
-    isCurrent={(id) => openId === id}
+    isCurrent={(id) => !gone && openId === id}
   />
 {/snippet}
 

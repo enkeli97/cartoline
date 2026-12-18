@@ -130,10 +130,13 @@
       return;
     }
     const stopId = stop.id;
+    // Read now: after the first await the props may belong to another page, even another trip.
+    const ownTrip = tripId;
+    const moved = moveToDayIds(days, target, stopId);
     const ok = await run(stopId, async () => {
       try {
-        if (Object.keys(patch).length > 0) await api.editStop(tripId, stopId, patch);
-        if (moving) await api.setDayStops(tripId, target, moveToDayIds(days, target, stopId));
+        if (Object.keys(patch).length > 0) await api.editStop(ownTrip, stopId, patch);
+        if (moving) await api.setDayStops(ownTrip, target, moved);
       } finally {
         // A partial success (edit saved, move failed) must still show up.
         await onchanged();
