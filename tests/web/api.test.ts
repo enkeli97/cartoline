@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, isUnreachable, loadErrorKind, watchReachability } from "../../src/web/lib/api.js";
+import { api, ApiError, errorMessage, isUnreachable, loadErrorKind, watchReachability } from "../../src/web/lib/api.js";
 
 function mockFetch(status: number, body?: unknown) {
   const f = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
@@ -104,5 +104,23 @@ describe("loadErrorKind", () => {
     expect(loadErrorKind(new ApiError(502, "Errore di rete, riprova"))).toBe("network");
     expect(loadErrorKind(new Error("x"))).toBe("network");
     expect(loadErrorKind(new TypeError("Failed to fetch"))).toBe("network");
+  });
+});
+
+describe("errorMessage", () => {
+  it("shows the server's Italian message", () => {
+    expect(errorMessage(new ApiError(409, "Le tappe sono cambiate"))).toBe("Le tappe sono cambiate");
+  });
+  it("never shows the browser's own English text", () => {
+    expect(errorMessage(new TypeError("Failed to fetch"))).toBe("Errore di rete, riprova");
+    expect(errorMessage("boom")).toBe("Errore di rete, riprova");
+    expect(errorMessage(new DOMException("The quota has been exceeded."), "Impossibile salvare")).toBe("Impossibile salvare");
+  });
+  it("is Italian when the server cannot be reached", async () => {
+    const failure = () => api.trips().then(() => "", errorMessage);
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    expect(await failure()).toBe("Errore di rete, riprova");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Bad Gateway</html>", { status: 502 })));
+    expect(await failure()).toBe("Errore di rete, riprova");
   });
 });

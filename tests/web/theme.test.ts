@@ -27,6 +27,7 @@ describe("applyTheme", () => {
   it("falls back to neutral defaults for the optional fields", () => {
     const el = document.createElement("div");
     const r = applyTheme(el, { primary: "#1a6b3c", accent: "#c9a227", eyebrow: "x" });
+    expect(DEFAULT_PAPER).toBe("#F7F2E7");
     expect(v(el, "--c-paper")).toBe(DEFAULT_PAPER);
     expect(v(el, "--bg")).toBe(DEFAULT_PAPER);
     expect(v(el, "--font-display")).toBe(fontStack("fraunces"));

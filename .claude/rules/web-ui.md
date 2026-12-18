@@ -5,7 +5,7 @@ paths:
 ---
 # Web app (`src/web`)
 
-- **Look.** The editorial style of `legacy/dublino_26_antonio_francesca.html`. Colours, fonts, stripe and motif come only from the trip theme through CSS variables set by `applyTheme` (`src/web/lib/theme.ts`); no hard-coded trip colours in components.
+- **Look.** The editorial style of `legacy/dublino_26_antonio_francesca.html`. Colours, fonts, stripe and motif come only from the trip theme through CSS variables set by `applyTheme` (`src/web/lib/theme.ts`); no hard-coded trip colours in components. The Cartoline frame tokens (`--brand-*`, `--airmail` in `tokens.css`, see `docs/brand.md`) are for frame UI only (home, its empty and loading states, OAuth pages, the home link), never on themed trip pages.
 - **Text.** Every user-visible string is Italian. Code, identifiers and comments are English.
 - **Rich text.** Long text fields (stop summary, place history/observe/curiosity/tips, day and trip intro, guide body and `extra.where`, booking details and planB, note bodies) are a minimal markdown subset (`**bold**`, `*italic*`, newline). They render only through `{@html renderRichText(text)}` (`src/web/lib/richtext.ts`, escape-first). No other `{@html}`. Titles, badges and names render as plain text.
 - **Links.** Every href built from data goes through `safeHttpUrl` (`src/web/lib/format.ts`); a value that is not absolute http(s) renders no link.

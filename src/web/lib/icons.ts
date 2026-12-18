@@ -11,7 +11,6 @@ export const ICONS = {
   info: ["M12 3a9 9 0 100 18 9 9 0 000-18z", "M12 11v6M12 7.5v.5"],
   diary: ["M6 3h11a2 2 0 012 2v16H8a2 2 0 01-2-2V3zM6 7H4M6 12H4M6 17H4"],
   undo: ["M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-3"],
-  home: ["M4 11l8-7 8 7v9H4zM10 20v-6h4v6"],
   fork: ["M7 3v7a2 2 0 002 2v9M11 3v7a2 2 0 01-2 2M16 21V3c-2 2-3 5-3 8h3"],
   palette: ["M12 3a9 9 0 100 18c1.6 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 003-3c0-5-4-11-8-11z", "M8 10a1 1 0 100 2 1 1 0 000-2zM12 6.5a1 1 0 100 2 1 1 0 000-2zM16 9a1 1 0 100 2 1 1 0 000-2z"],
   column: ["M4 8l8-4 8 4M6 10v8M10 10v8M14 10v8M18 10v8M4 20h16"],
@@ -20,6 +19,7 @@ export const ICONS = {
   expand: ["M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"],
   route: ["M6 17a2 2 0 100 4 2 2 0 000-4zM18 3a2 2 0 100 4 2 2 0 000-4z", "M8 19h7a3 3 0 000-6H9a3 3 0 010-6h7"],
   sort: ["M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"],
+  grip: ["M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01"],
   check: ["M5 12.5l4.5 4.5L19 7.5"],
   bulb: ["M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"],
 } as const satisfies Record<string, readonly string[]>;
@@ -35,5 +35,4 @@ export const NAV_ICONS: Record<string, IconName> = {
   info: "info",
   diary: "diary",
   "history-log": "undo",
-  home: "home",
 };

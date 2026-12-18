@@ -16,6 +16,11 @@ describe("markerAction", () => {
   it("points at the card when the list is beside the map", () => {
     expect(markerAction("panel")).toBe("pulse");
   });
+  it("does nothing while the stops are being reordered", () => {
+    expect(markerAction("panel", true)).toBe("none");
+    expect(markerAction("compact", true)).toBe("none");
+    expect(markerAction("full", true)).toBe("none");
+  });
   it("opens the detail on the phone, collapsed or full screen", () => {
     expect(markerAction("compact")).toBe("open");
     expect(markerAction("full")).toBe("open");

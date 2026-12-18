@@ -190,6 +190,8 @@ describe("authorize validation", () => {
     for (const url of [authQuery("nope"), authQuery(clientId, { redirect_uri: "https://evil.example/cb" })]) {
       const r = await app.request(url);
       expect(r.status).toBe(400);
+      expect(r.headers.get("content-security-policy")).toMatch(/^default-src 'none'; .*frame-ancestors 'none'$/);
+      expect(r.headers.get("x-frame-options")).toBe("DENY");
       expect(r.headers.get("location")).toBeNull();
       expect(await r.text()).toContain("Richiesta non valida");
     }

@@ -185,7 +185,7 @@ export class Sync {
   /** Resolves once the entry is stored; sending goes on by itself. */
   async #enqueue(make: (userId: string, rev: string) => OutboxEntry): Promise<void> {
     await this.#identify();
-    if (!this.#user) throw new Error(UNKNOWN_USER);
+    if (!this.#user) throw new ApiError(0, UNKNOWN_USER);
     await this.#deps.storage.putEntry(make(this.#user.id, this.#deps.uuid()));
     await this.#reload();
     void this.flush();

@@ -2,7 +2,7 @@
   import { onMount, setContext, tick, untrack, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { TripDoc } from "../../shared/trip.js";
-  import { ApiError, isUnreachable, loadErrorKind } from "../lib/api.js";
+  import { ApiError, errorMessage, isUnreachable, loadErrorKind } from "../lib/api.js";
   import { sync } from "../lib/offline.js";
   import { applyEntries } from "../lib/outbox.js";
   import type { Loaded } from "../lib/sync.js";
@@ -28,7 +28,10 @@
   import HistoryView from "./HistoryView.svelte";
   import type { UserInfo } from "../lib/editing.js";
 
-  let { tripId, section }: { tripId: string; section: string } = $props();
+  let { tripId: routeTripId, section }: { tripId: string; section: string } = $props();
+  // Fixed for the life of the shell (App makes a new one per trip). Props stay live after unmount:
+  // a write that ends once another trip is open must still refresh the trip it was made for.
+  const tripId = untrack(() => routeTripId);
 
   const { entries, resynced } = sync;
   // What the server last said (or the saved copy of it), and the same with this user's checks and
@@ -222,7 +225,7 @@
     const seenAt = trip.checks.find((c) => c.stopId === stopId)?.doneAt;
     sync.toggleCheck(tripId, stop, done, seenAt).catch((e) => {
       console.error("check not stored", e);
-      showToast(e instanceof Error ? e.message : "Impossibile salvare la spunta, riprova");
+      showToast(errorMessage(e, "Impossibile salvare la spunta, riprova"));
     });
   }
 

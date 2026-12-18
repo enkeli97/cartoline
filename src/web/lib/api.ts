@@ -30,6 +30,13 @@ export function watchReachability(fn: (reachable: boolean) => void): void {
   onReachability = fn;
 }
 
+const NETWORK_ERROR = "Errore di rete, riprova";
+
+/** Italian text for a failure: an ApiError's own message, never the browser's (fetch and storage fail in English). */
+export function errorMessage(e: unknown, fallback = NETWORK_ERROR): string {
+  return e instanceof ApiError ? e.message : fallback;
+}
+
 export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
 export type RevisionInfo = { id: number; createdAt: string; actor: string; summary: string };
 export type StopPatch = {
@@ -67,7 +74,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
       signal: ctrl.signal,
     });
     if (!res.ok) {
-      let message = "Errore di rete, riprova";
+      let message = NETWORK_ERROR;
       try {
         const data = (await res.json()) as { error?: unknown };
         if (typeof data.error === "string") message = data.error;
@@ -81,7 +88,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch (err) {
     if (ctrl.signal.aborted) throw new ApiError(0, "Il server non risponde, riprova");
     // fetch() reports a missing network as a TypeError with an English message.
-    if (err instanceof TypeError) throw new ApiError(0, "Errore di rete, riprova");
+    if (err instanceof TypeError) throw new ApiError(0, NETWORK_ERROR);
     throw err;
   } finally {
     clearTimeout(timer);

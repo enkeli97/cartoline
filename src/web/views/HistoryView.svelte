@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, ApiError, type RevisionInfo } from "../lib/api.js";
+  import { api, errorMessage, type RevisionInfo } from "../lib/api.js";
   import { offline } from "../lib/offline.js";
   import { actorLabel, formatWhen, isRestorable, restoreMessage, type UserInfo } from "../lib/editing.js";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
@@ -14,9 +14,6 @@
   let pending = $state(null as RevisionInfo | null);
   let busy = $state(false);
 
-  // fetch() itself fails with an English TypeError: only server messages are shown as they are.
-  const message = (e: unknown) => (e instanceof ApiError ? e.message : "Errore di rete, riprova");
-
   async function load() {
     loading = true;
     try {
@@ -25,7 +22,7 @@
     } catch (e) {
       console.error("revisions load failed", e);
       // The "Riprova" button sits next to it, so a network failure needs no "riprova" of its own.
-      loadError = e instanceof ApiError ? e.message : "Controlla la connessione.";
+      loadError = errorMessage(e, "Controlla la connessione.");
     } finally {
       loading = false;
     }
@@ -46,7 +43,7 @@
       restoreError = "";
     } catch (e) {
       console.error("restore failed", e);
-      restoreError = message(e);
+      restoreError = errorMessage(e);
     } finally {
       busy = false;
       pending = null;

@@ -3,7 +3,8 @@
   import { tick } from "svelte";
   import type { Day, Note } from "../../shared/trip.js";
   import { formatStopTime } from "../lib/format.js";
-  import { api, type StopPatch } from "../lib/api.js";
+  import { api, errorMessage, type StopPatch } from "../lib/api.js";
+  import { holdReload } from "../lib/app-update.js";
   import { offline, sync } from "../lib/offline.js";
   import {
     actorLabel,
@@ -95,15 +96,17 @@
    */
   async function run(stopId: string, fn: () => Promise<void>, field: "editError" | "deleteError" | "noteError"): Promise<boolean> {
     onbusy(true);
+    const release = holdReload(); // here, not in the view: the write goes on if the view goes away
     draft[field] = "";
     try {
       await fn();
       return isCurrent(stopId);
     } catch (e) {
       console.error("stop detail write failed", e);
-      if (isCurrent(stopId)) draft[field] = e instanceof Error ? e.message : "Errore di rete, riprova";
+      if (isCurrent(stopId)) draft[field] = errorMessage(e, field === "noteError" ? "Impossibile salvare la nota, riprova" : undefined);
       return false;
     } finally {
+      release();
       onbusy(false);
     }
   }

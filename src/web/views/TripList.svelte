@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ApiError, type TripSummary } from "../lib/api.js";
+  import { ApiError, errorMessage, type TripSummary } from "../lib/api.js";
   import { sync } from "../lib/offline.js";
   import { formatDateRange } from "../lib/format.js";
   import { featuredTrip, localISODate, tripSections } from "../lib/home.js";
@@ -22,8 +22,7 @@
       console.error("trips load failed", e);
       // A reload in the background that fails for the moment leaves the list as it is.
       if (trips && !(e instanceof ApiError && [401, 403].includes(e.status))) return;
-      // fetch() itself fails with an English TypeError: only server messages are shown as they are.
-      error = e instanceof ApiError ? e.message : "Errore di rete, riprova";
+      error = errorMessage(e);
     }
   }
   // At start, then whenever the server is back.
