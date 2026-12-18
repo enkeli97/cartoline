@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, loadErrorKind } from "../../src/web/lib/api.js";
+import { api, ApiError, isUnreachable, loadErrorKind, watchReachability } from "../../src/web/lib/api.js";
 
 function mockFetch(status: number, body?: unknown) {
   const f = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
@@ -25,18 +25,19 @@ describe("api client", () => {
   });
   it("sends JSON and handles 204", async () => {
     const f = mockFetch(204);
-    await expect(api.setCheck("t", "s", true)).resolves.toBeUndefined();
+    await expect(api.setCheck("t", "s", true, "2026-05-01T10:00:00Z")).resolves.toBeUndefined();
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/trips/t/checks/s");
     expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body as string)).toEqual({ done: true });
+    expect(JSON.parse(init.body as string)).toEqual({ done: true, doneAt: "2026-05-01T10:00:00Z" });
   });
   it("encodes path segments and posts notes", async () => {
     const f = mockFetch(201, { id: "n" });
-    await api.addNote("t", null, "ciao");
+    const note = { id: "n", stopId: null, body: "ciao", createdAt: "2026-05-01T10:00:00Z" };
+    await api.addNote("t", note);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/trips/t/notes");
-    expect(JSON.parse(init.body as string)).toEqual({ stopId: null, body: "ciao" });
+    expect(JSON.parse(init.body as string)).toEqual(note);
     mockFetch(200, {});
     await api.restore("t", 3);
     await api.setDayStops("t", "d/1", ["a"]);
@@ -45,7 +46,7 @@ describe("api client", () => {
     const f = mockFetch(200, {});
     await api.restore("t", 3);
     await api.deleteStop("t", "s");
-    await api.addNote("t", null, "x");
+    await api.addNote("t", { id: "n", stopId: null, body: "x", createdAt: "2026-05-01T10:00:00Z" });
     for (const call of f.mock.calls as unknown as [string, RequestInit][]) {
       const headers = new Headers(call[1].headers);
       expect(headers.get("Content-Type")).toBe("application/json");
@@ -70,6 +71,27 @@ describe("api client", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("reachability", () => {
+  afterEach(() => watchReachability(() => {}));
+
+  it("only network failures and gateway errors mean the server cannot be reached", async () => {
+    const seen: boolean[] = [];
+    watchReachability((ok) => seen.push(ok));
+    for (const status of [502, 503, 504, 401, 404, 500]) {
+      mockFetch(status, {});
+      await api.me().catch(() => {});
+    }
+    mockFetch(200, {});
+    await api.me();
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    const err = await api.me().catch((e) => e);
+    expect(seen).toEqual([false, false, false, true, true, true, true, false]);
+    expect(isUnreachable(err)).toBe(true);
+    expect(err.message).toBe("Errore di rete, riprova");
+    expect(isUnreachable(new Error("bug"))).toBe(false);
   });
 });
 

@@ -63,6 +63,11 @@ export function markerState(stop: Pick<Stop, "id">, checks: { stopId: string }[]
   return checks.some((c) => c.stopId === stop.id) ? "done" : "todo";
 }
 
+/** Google Maps on a point, in the app where there is one; it works with the areas downloaded there. */
+export function mapsPointUrl(p: { lat: number; lng: number }): string {
+  return `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+}
+
 /** Returns the URL only when it is an absolute http(s) URL, else null. */
 export function safeHttpUrl(u: string | null | undefined): string | null {
   if (!u) return null;

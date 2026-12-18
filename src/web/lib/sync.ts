@@ -1,0 +1,286 @@
+import { writable } from "svelte/store";
+import type { TripDoc } from "../../shared/trip.js";
+import { ApiError, isUnreachable, type api, type TripSummary } from "./api.js";
+import type { UserInfo } from "./editing.js";
+import type { OfflineStorage } from "./offline-storage.js";
+import { applyEntries, bySendOrder, checkKey, noteKey, sendFailure, type OutboxEntry } from "./outbox.js";
+
+/** A server answer and when it was read: `savedAt` is the time in the offline banner. */
+export type Loaded<T> = { value: T; savedAt: string };
+
+export type SyncDeps = {
+  storage: OfflineStorage;
+  api: Pick<typeof api, "me" | "users" | "trips" | "trip" | "setCheck" | "addNote">;
+  now: () => Date;
+  uuid: () => string;
+  /** Runs `fn` in one tab at a time. */
+  lock: (fn: () => Promise<void>) => Promise<void>;
+  /** How long to wait for a server that does not answer before showing the cached copy. */
+  graceMs: number;
+};
+
+export const UNKNOWN_USER = "Non so ancora chi sei: riprova quando c'è connessione";
+
+/**
+ * The offline layer: cached copies of what was read, a queue for checks and notes, and the
+ * connection state. Views read through it and enqueue into it; `reachable` is fed by every request.
+ */
+export class Sync {
+  /** The server cannot be reached. */
+  readonly offline = writable(false);
+  /** This user's entries still in the queue, refused ones included, oldest first. */
+  readonly entries = writable<OutboxEntry[]>([]);
+  /** A sending round ended with entries left over. */
+  readonly stalled = writable(false);
+  /** Grows when the server's data may differ from the screen (back online, entry refused): views reload. */
+  readonly resynced = writable(0);
+
+  #deps: SyncDeps;
+  #offline = false;
+  #user: UserInfo | null = null;
+  #identity: Promise<void> | null = null;
+  #all: OutboxEntry[] = [];
+  #sent: OutboxEntry[] = [];
+  #sentListeners = new Set<(entries: OutboxEntry[]) => void>();
+  #sending: Promise<void> | null = null;
+  #again = false;
+
+  constructor(deps: SyncDeps) {
+    this.#deps = deps;
+  }
+
+  // ---- connection ----
+
+  reachable(ok: boolean): void {
+    if (ok === !this.#offline) return;
+    this.#offline = !ok;
+    this.offline.set(!ok);
+    if (ok) void this.#recover();
+  }
+
+  async #recover(): Promise<void> {
+    await this.flush();
+    if (!this.#offline) this.resynced.update((n) => n + 1);
+  }
+
+  /** Reads the stored queue and finds out who is using the app; call once at start. */
+  async start(): Promise<void> {
+    await this.#reload();
+    await this.#identify();
+    await this.flush();
+  }
+
+  /** The app came back to the foreground, the network changed, or it is time to retry. */
+  async wake(): Promise<void> {
+    await this.#reload(); // another tab may have changed the queue
+    if (this.#offline) {
+      try {
+        this.#setUser(await this.#deps.api.me());
+      } catch (e) {
+        if (!isUnreachable(e)) console.error("me failed", e);
+        return;
+      }
+    }
+    await this.flush();
+  }
+
+  // ---- reading ----
+
+  /** The server's answer, or the cached copy if the server cannot be reached. Other errors (401, 404…) are thrown. */
+  async #load<T>(key: string, read: () => Promise<T>): Promise<Loaded<T>> {
+    const { storage, graceMs } = this.#deps;
+    const cached = storage.getCache<Loaded<T>>(key);
+    const fresh = this.#fresh(key, read);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Loaded<T>>((resolve, reject) => {
+      const settle = async () => {
+        const copy = await cached;
+        if (!copy) return; // nothing to show: wait for the server
+        this.reachable(false); // the answer, if it comes, flips it back and views reload
+        resolve(copy);
+      };
+      timer = setTimeout(() => void settle().catch(reject), this.#offline ? 0 : graceMs);
+    });
+    try {
+      return await Promise.race([fresh, late]);
+    } catch (e) {
+      const copy = isUnreachable(e) ? await cached : undefined;
+      if (!copy) throw e;
+      return copy;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async #fresh<T>(key: string, read: () => Promise<T>): Promise<Loaded<T>> {
+    const loaded = { value: await read(), savedAt: this.#deps.now().toISOString() };
+    await this.#deps.storage.putCache(key, loaded);
+    return loaded;
+  }
+
+  trips(): Promise<Loaded<TripSummary[]>> {
+    return this.#load("trips", () => this.#deps.api.trips());
+  }
+  users(): Promise<Loaded<UserInfo[]>> {
+    return this.#load("users", () => this.#deps.api.users());
+  }
+
+  /** Entries sent while the request was under way are applied again: the answer may predate them. */
+  async #readTrip(id: string): Promise<TripDoc> {
+    const before = this.#sent.length;
+    return applyEntries(await this.#deps.api.trip(id), this.#sent.slice(before));
+  }
+  async trip(id: string): Promise<Loaded<TripDoc>> {
+    try {
+      return await this.#load(`trip:${id}`, () => this.#readTrip(id));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) await this.#deps.storage.deleteCache(`trip:${id}`);
+      throw e;
+    }
+  }
+  /** From the server only: after a change to the plan the cached copy would show the old one. */
+  freshTrip(id: string): Promise<Loaded<TripDoc>> {
+    return this.#fresh(`trip:${id}`, () => this.#readTrip(id));
+  }
+
+  // ---- identity ----
+
+  #identify(): Promise<void> {
+    return (this.#identity ??= this.#load("me", async () => {
+      const me = await this.#deps.api.me();
+      this.#setUser(me);
+      return me;
+    }).then(
+      (me) => {
+        if (!this.#user) this.#setUser(me.value);
+      },
+      (e) => {
+        console.error("me failed", e);
+        this.#identity = null;
+      },
+    ));
+  }
+  #setUser(me: UserInfo): void {
+    if (this.#user?.id === me.id) return;
+    this.#user = me;
+    this.#publish();
+  }
+
+  // ---- queue ----
+
+  /** `seenAt` is the `doneAt` of the check being toggled: this write comes after it, whatever the clocks say. */
+  toggleCheck(tripId: string, stop: { id: string; title: string }, done: boolean, seenAt?: string): Promise<void> {
+    const now = this.#deps.now().toISOString();
+    const at = seenAt && Date.parse(seenAt) > Date.parse(now) ? seenAt : now;
+    return this.#enqueue((userId, rev) => ({
+      kind: "check", key: checkKey(userId, tripId, stop.id), rev, userId, tripId, stopId: stop.id, title: stop.title, at, done,
+    }));
+  }
+  addNote(tripId: string, stop: { id: string; title: string }, body: string): Promise<void> {
+    const at = this.#deps.now().toISOString();
+    return this.#enqueue((userId, rev) => ({
+      kind: "note", key: noteKey(rev), rev, userId, tripId, stopId: stop.id, title: stop.title, at, noteId: rev, body,
+    }));
+  }
+  /** Resolves once the entry is stored; sending goes on by itself. */
+  async #enqueue(make: (userId: string, rev: string) => OutboxEntry): Promise<void> {
+    await this.#identify();
+    if (!this.#user) throw new Error(UNKNOWN_USER);
+    await this.#deps.storage.putEntry(make(this.#user.id, this.#deps.uuid()));
+    await this.#reload();
+    void this.flush();
+  }
+  /** Takes a refused entry off the screen. */
+  async dismiss(entry: OutboxEntry): Promise<void> {
+    await this.#deps.storage.settleEntry(entry.key, entry.rev, null);
+    await this.#reload();
+  }
+
+  /** Called with entries the server has accepted, before they leave `entries`. */
+  onSent(fn: (entries: OutboxEntry[]) => void): () => void {
+    this.#sentListeners.add(fn);
+    return () => this.#sentListeners.delete(fn);
+  }
+
+  /** Re-reads the queue. A pending entry that is gone was sent, by this tab or by another one. */
+  async #reload(): Promise<void> {
+    const all = (await this.#deps.storage.entries()).sort(bySendOrder);
+    const keys = new Set(all.map((e) => e.key));
+    const sent = this.#all.filter((e) => e.refused === undefined && !keys.has(e.key));
+    this.#all = all;
+    if (sent.length > 0) {
+      this.#sent.push(...sent);
+      for (const fn of this.#sentListeners) fn(sent);
+    }
+    this.#publish();
+    for (const id of new Set(sent.map((e) => e.tripId)))
+      await this.#deps.storage.updateCache<Loaded<TripDoc>>(`trip:${id}`, (c) => ({ ...c, value: applyEntries(c.value, sent) }));
+  }
+  #publish(): void {
+    this.entries.set(this.#all.filter((e) => e.userId === this.#user?.id));
+  }
+
+  /** Sends what can be sent. A call during a round adds another round after it. */
+  flush(): Promise<void> {
+    this.#again = true;
+    return (this.#sending ??= this.#rounds());
+  }
+  async #rounds(): Promise<void> {
+    try {
+      while (this.#again) {
+        this.#again = false;
+        await this.#deps.lock(() => this.#round());
+      }
+    } catch (e) {
+      console.error("sending the queue failed", e);
+    } finally {
+      this.#sending = null;
+    }
+  }
+
+  async #round(): Promise<void> {
+    const { storage, api } = this.#deps;
+    const tried = new Set<string>();
+    const pending = async (userId?: string) =>
+      (await storage.entries())
+        .filter((e) => e.refused === undefined && (userId === undefined || e.userId === userId))
+        .sort(bySendOrder);
+    if ((await pending()).length === 0) return this.stalled.set(false);
+
+    let me: UserInfo;
+    try {
+      // Asked every time: the server signs an entry with the login of the moment, not with its author.
+      me = await api.me();
+    } catch (e) {
+      if (!isUnreachable(e)) console.error("me failed, queue not sent", e);
+      return this.stalled.set(true);
+    }
+    this.#setUser(me);
+
+    for (;;) {
+      const next = (await pending(me.id)).find((e) => !tried.has(e.rev));
+      if (!next) break;
+      tried.add(next.rev);
+      try {
+        await this.#send(next);
+        await storage.settleEntry(next.key, next.rev, null);
+      } catch (e) {
+        const what = sendFailure(e);
+        if (!isUnreachable(e)) console.error("queued entry not accepted", e);
+        if (what === "stop") break;
+        if (what === "refused") {
+          await storage.settleEntry(next.key, next.rev, { ...next, refused: (e as ApiError).message });
+          this.resynced.update((n) => n + 1);
+        }
+      }
+      await this.#reload();
+    }
+    this.stalled.set((await pending(me.id)).length > 0);
+  }
+
+  async #send(e: OutboxEntry): Promise<void> {
+    const { api } = this.#deps;
+    if (e.kind === "check") await api.setCheck(e.tripId, e.stopId, e.done, e.at);
+    else await api.addNote(e.tripId, { id: e.noteId, stopId: e.stopId, body: e.body, createdAt: e.at });
+  }
+}

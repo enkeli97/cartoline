@@ -1,28 +1,35 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { api, ApiError, type TripSummary } from "../lib/api.js";
+  import { untrack } from "svelte";
+  import { ApiError, type TripSummary } from "../lib/api.js";
+  import { sync } from "../lib/offline.js";
   import { formatDateRange } from "../lib/format.js";
   import { featuredTrip, localISODate, tripSections } from "../lib/home.js";
   import { toHash } from "../lib/router.js";
   import { themed } from "../lib/theme.js";
+  import OfflineBar from "../components/OfflineBar.svelte";
   import MotifIcon from "../components/MotifIcon.svelte";
   import TripCard from "../components/TripCard.svelte";
 
   let trips: TripSummary[] | null = $state(null);
+  let savedAt = $state("");
   let error = $state("");
 
   async function load() {
     error = "";
-    trips = null;
     try {
-      trips = await api.trips();
+      ({ value: trips, savedAt } = await sync.trips());
     } catch (e) {
       console.error("trips load failed", e);
       // fetch() itself fails with an English TypeError: only server messages are shown as they are.
       error = e instanceof ApiError ? e.message : "Errore di rete, riprova";
     }
   }
-  onMount(load);
+  // At start, then whenever the server is back.
+  const { resynced } = sync;
+  $effect(() => {
+    void $resynced;
+    untrack(() => void load());
+  });
 
   // Recomputed when the tab becomes visible again, so a tab left open past midnight updates.
   let today = $state(localISODate());
@@ -43,6 +50,7 @@
 </header>
 
 <main class="home" aria-busy={trips === null && !error}>
+  {#if trips}<OfflineBar {savedAt} />{/if}
   {#if error}
     <div class="state-box" role="alert">
       <h2>Impossibile caricare i viaggi</h2>

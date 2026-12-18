@@ -18,6 +18,18 @@ export function loadErrorKind(e: unknown): "missing" | "network" {
   return e instanceof ApiError && e.status === 404 ? "missing" : "network";
 }
 
+/** The server did not answer: no network, timeout, or the proxy in front of it has no app to talk to. */
+const GATEWAY_ERRORS = [502, 503, 504];
+export function isUnreachable(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 0 || GATEWAY_ERRORS.includes(e.status));
+}
+
+let onReachability: (reachable: boolean) => void = () => {};
+/** Told after every request whether the server answered. One listener: the offline layer. */
+export function watchReachability(fn: (reachable: boolean) => void): void {
+  onReachability = fn;
+}
+
 export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
 export type RevisionInfo = { id: number; createdAt: string; actor: string; summary: string };
 export type StopPatch = {
@@ -30,6 +42,17 @@ export type StopPatch = {
 export const REQUEST_TIMEOUT_MS = 15_000;
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  try {
+    const value = await send<T>(method, path, body);
+    onReachability(true);
+    return value;
+  } catch (err) {
+    onReachability(!isUnreachable(err));
+    throw err;
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   // Writes always declare JSON (the server refuses other types) and stay same-origin.
   const write = method !== "GET" && method !== "HEAD";
   // A hung connection must end in the normal error path, not wait forever (the timer covers the body read too).
@@ -57,6 +80,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     return (await res.json()) as T;
   } catch (err) {
     if (ctrl.signal.aborted) throw new ApiError(0, "Il server non risponde, riprova");
+    // fetch() reports a missing network as a TypeError with an English message.
+    if (err instanceof TypeError) throw new ApiError(0, "Errore di rete, riprova");
     throw err;
   } finally {
     clearTimeout(timer);
@@ -72,10 +97,10 @@ export const api = {
   trips: () => request<TripSummary[]>("GET", "/api/trips"),
   trip: (id: string) => request<TripDoc>("GET", trip(id)),
   revisions: (id: string) => request<RevisionInfo[]>("GET", `${trip(id)}/revisions`),
-  setCheck: (tripId: string, stopId: string, done: boolean, doneAt?: string) =>
-    request<void>("PUT", `${trip(tripId)}/checks/${e(stopId)}`, doneAt ? { done, doneAt } : { done }),
-  addNote: (tripId: string, stopId: string | null, body: string) =>
-    request<Note>("POST", `${trip(tripId)}/notes`, { stopId, body }),
+  setCheck: (tripId: string, stopId: string, done: boolean, doneAt: string) =>
+    request<void>("PUT", `${trip(tripId)}/checks/${e(stopId)}`, { done, doneAt }),
+  addNote: (tripId: string, note: { id: string; stopId: string | null; body: string; createdAt: string }) =>
+    request<Note>("POST", `${trip(tripId)}/notes`, note),
   editStop: (tripId: string, stopId: string, patch: StopPatch) =>
     request<TripPlan>("PATCH", `${trip(tripId)}/stops/${e(stopId)}`, patch),
   deleteStop: (tripId: string, stopId: string) => request<TripPlan>("DELETE", `${trip(tripId)}/stops/${e(stopId)}`),

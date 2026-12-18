@@ -9,6 +9,7 @@
     index,
     done,
     pulse = false,
+    mapsUrl = null,
     onopen,
     ontoggle,
     onhover,
@@ -17,6 +18,8 @@
     index: number;
     done: boolean;
     pulse?: boolean;
+    /** Link to Google Maps, for when there is no map beside or above the list. */
+    mapsUrl?: string | null;
     onopen: () => void;
     ontoggle: (done: boolean) => void;
     /** Pointer over or focus inside the card (true) and out again (false): highlights the marker. */
@@ -25,8 +28,8 @@
   const time = $derived(formatStopTime(stop));
 
   function onCardClick(e: MouseEvent) {
-    // The check toggles; it does not open the detail. The image opens the detail like the rest of the card.
-    if ((e.target as HTMLElement).closest(".check-hit")) return;
+    // The check toggles and the link leaves; they do not open the detail. The image opens the detail like the rest of the card.
+    if ((e.target as HTMLElement).closest(".check-hit, .stop-maps")) return;
     onopen();
   }
   function onTitleClick(e: MouseEvent) {
@@ -70,6 +73,7 @@
         {#each stop.places as p (p.id)}<span class="sub-pill">{p.name}</span>{/each}
       </div>
     {/if}
+    {#if mapsUrl}<a class="stop-maps" href={mapsUrl} target="_blank" rel="noopener noreferrer" aria-label={`Apri in Google Maps: ${stop.title}`}>Apri in Google Maps</a>{/if}
   </div>
   <ImgFrame title={stop.title} wiki={stop.wiki} commons={stop.commons} />
 </article>
@@ -181,6 +185,15 @@
     margin: 0 0 8px;
     font-size: 0.88rem;
     color: var(--muted);
+  }
+  .stop-maps {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-bottom: -10px;
+    color: var(--c-primary-deep);
+    font-size: var(--fs-sm);
+    font-weight: 600;
   }
   .subplace-tags {
     display: flex;

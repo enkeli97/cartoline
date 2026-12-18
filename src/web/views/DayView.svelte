@@ -4,12 +4,15 @@
   import { MediaQuery } from "svelte/reactivity";
   import { dndzone } from "svelte-dnd-action";
   import type { Day, Note, TripDoc } from "../../shared/trip.js";
-  import { safeHttpUrl } from "../lib/format.js";
+  import { mapsPointUrl, safeHttpUrl } from "../lib/format.js";
   import { api } from "../lib/api.js";
+  import { holdReload } from "../lib/app-update.js";
+  import { offline } from "../lib/offline.js";
   import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, sameOrder, withStopOrder, type UserInfo } from "../lib/editing.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dayMapMode, markerAction, type MapMode } from "../lib/day-map.js";
   import DayMap from "../components/DayMap.svelte";
+  import OfflineStops from "../components/OfflineStops.svelte";
   import StopCard from "../components/StopCard.svelte";
   import Icon from "../components/Icon.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
@@ -106,6 +109,16 @@
   // While reordering the map follows the in-progress order.
   const mapDay = $derived(reordering ? { ...day, stops: withStopOrder(day, order.map((o) => o.id)) } : day);
   const doneIds = $derived(new Set(checks.map((c) => c.stopId)));
+
+  // Offline the plan cannot change and there is no map to expand.
+  $effect(() => {
+    if (!$offline) return;
+    reordering = false;
+    expanded = false;
+  });
+  // No automatic update of the app under an edit, a note being written or a write in flight.
+  const writing = $derived(reordering || busy || draft.editing || draft.note.trim() !== "");
+  $effect(() => (writing ? holdReload() : undefined));
 
   $effect(() => {
     day;
@@ -221,14 +234,14 @@
 
 {#snippet asideMap()}
   <div class="aside-stack">
-    <DayMap day={mapDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />
+    {#if $offline}<OfflineStops {day} {homeBase} />{:else}<DayMap day={mapDay} {homeBase} {checks} mode="panel" highlight={hoverId} onmarker={onMarker} />{/if}
     {#if desktop.current && openIndex >= 0}{@render stopDetail("panel")}{/if}
   </div>
 {/snippet}
 
 <div class="day-view" class:split={wide.current && !desktop.current} bind:this={root}>
   <div class="day-main">
-  {#if !wide.current && day.stops.length > 0}
+  {#if !wide.current && !$offline && day.stops.length > 0}
     <DayMap day={mapDay} {homeBase} {checks} mode={mapMode} highlight={hoverId} onmarker={onMarker} onexpand={() => (expanded = true)} oncollapse={collapse} />
   {/if}
   <header class="day-head">
@@ -238,13 +251,14 @@
     {#if day.stops.length > 1 || gmaps}
       <div class="day-actions">
         {#if day.stops.length > 1}
-          <button type="button" class="day-btn" class:on={reordering} aria-pressed={reordering} onclick={() => (reordering = !reordering)}>
+          <button type="button" class="day-btn" class:on={reordering} aria-pressed={reordering} disabled={$offline} onclick={() => (reordering = !reordering)}>
             <Icon name={reordering ? "check" : "sort"} size={18} />{reordering ? "Fine riordino" : "Riordina"}
           </button>
         {/if}
         {#if gmaps}
           <a class="day-btn" href={gmaps} target="_blank" rel="noopener noreferrer"><Icon name="route" size={18} />Percorso in Google Maps</a>
         {/if}
+        {#if $offline && day.stops.length > 1}<span class="day-offline">Offline il programma non si può modificare.</span>{/if}
       </div>
     {/if}
   </header>
@@ -266,6 +280,7 @@
         index={i}
         done={doneIds.has(stop.id)}
         pulse={pulseId === stop.id}
+        mapsUrl={$offline && !wide.current ? mapsPointUrl(stop) : null}
         onopen={() => requestOpen(stop.id)}
         ontoggle={(d) => ontoggle(stop.id, d)}
         onhover={(on) => (hoverId = on ? stop.id : hoverId === stop.id ? null : hoverId)}
@@ -328,6 +343,8 @@
     cursor: pointer;
     touch-action: manipulation;
   }
+  .day-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .day-offline { align-self: center; color: var(--muted); font-size: var(--fs-sm); }
   .day-btn:active { transform: scale(0.97); }
   .day-btn.on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
 

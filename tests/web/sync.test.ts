@@ -1,0 +1,332 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { get } from "svelte/store";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runImport } from "../../scripts/import-dublino/main.js";
+import { closeDb, openDb, type Db } from "../../src/server/db/index.js";
+import { createWebApp } from "../../src/server/http/app.js";
+import { loadTripDoc } from "../../src/server/trips/diary.js";
+import { upsertUser } from "../../src/server/users.js";
+import type { TripDoc } from "../../src/shared/trip.js";
+import { api, ApiError, watchReachability } from "../../src/web/lib/api.js";
+import { MemoryStorage } from "../../src/web/lib/offline-storage.js";
+import { applyEntries } from "../../src/web/lib/outbox.js";
+import { Sync } from "../../src/web/lib/sync.js";
+
+// The real API client against the real server, with a network that can fail in between.
+const T = "dublino-2026";
+type Net = "up" | "down" | "gateway" | "hung";
+let dir: string;
+let db: Db;
+let net: Net;
+let login: string;
+let calls: string[];
+/** Runs instead of the plain request, to lose an answer or hold it back. */
+let intercept: ((path: string, method: string, go: () => Promise<Response>) => Promise<Response>) | null;
+let clock: number;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "cartoline-sync-"));
+  const dbPath = join(dir, "t.db");
+  runImport({ dbPath, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
+  db = openDb(dbPath);
+  for (const id of ["antonio", "francesca"]) upsertUser(db, { id, name: id, tailscaleLogin: `${id}@example.com` });
+  const app = createWebApp(db, { env: {} });
+  net = "up";
+  login = "antonio";
+  calls = [];
+  intercept = null;
+  clock = Date.now() - 3_600_000;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (net === "down") throw new TypeError("Failed to fetch");
+    if (net === "gateway") return new Response("bad gateway", { status: 502 });
+    if (net === "hung") return new Promise<Response>(() => {});
+    calls.push(`${init.method} ${path}`);
+    const go = async () =>
+      app.request(path, { ...init, headers: { ...(init.headers as object), "Tailscale-User-Login": `${login}@example.com` } });
+    return intercept ? intercept(path, init.method!, go) : go();
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  closeDb(db);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function open(storage = new MemoryStorage()) {
+  const sync = new Sync({
+    storage, api, graceMs: 30, uuid: randomUUID,
+    now: () => new Date((clock += 1000)),
+    lock: (fn) => fn(),
+  });
+  watchReachability((ok) => sync.reachable(ok));
+  return { sync, storage };
+}
+const server = () => loadTripDoc(db, T)!;
+const stops = () => server().days.flatMap((d) => d.stops);
+const settled = async (sync: Sync) => {
+  for (let i = 0; i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+    await sync.flush();
+  }
+};
+
+describe("reading", () => {
+  it("shows the last trip, list and people when the server is down or the proxy answers 502", async () => {
+    const { sync, storage } = open();
+    await sync.start();
+    const online = await sync.trip(T);
+    await sync.trips();
+    await sync.users();
+    for (const state of ["down", "gateway"] as const) {
+      net = state;
+      const { sync: later } = open(storage);
+      await later.start();
+      expect(await later.trip(T)).toEqual(online);
+      expect((await later.trips()).value[0]!.id).toBe(T);
+      expect((await later.users()).value).toHaveLength(2);
+      expect(get(later.offline)).toBe(true);
+    }
+  });
+
+  it("shows the cached copy while a server that does not answer keeps it waiting", async () => {
+    const { sync, storage } = open();
+    await sync.trip(T);
+    net = "hung";
+    const { sync: later } = open(storage);
+    expect((await later.trip(T)).value.id).toBe(T);
+    expect(get(later.offline)).toBe(true);
+  });
+
+  it("fails when there is nothing cached", async () => {
+    net = "down";
+    const { sync } = open();
+    await expect(sync.trip(T)).rejects.toMatchObject({ status: 0 });
+  });
+
+  it("a 401 is not offline: no cached data", async () => {
+    const { sync, storage } = open();
+    await sync.trip(T);
+    login = "stranger";
+    const { sync: later } = open(storage);
+    await expect(later.trip(T)).rejects.toMatchObject({ status: 401 });
+    expect(get(later.offline)).toBe(false);
+  });
+
+  it("forgets a trip that no longer exists", async () => {
+    const { sync, storage } = open();
+    await storage.putCache("trip:gone", { value: {}, savedAt: "x" });
+    await expect(sync.trip("gone")).rejects.toBeInstanceOf(ApiError);
+    expect(await storage.getCache("trip:gone")).toBeUndefined();
+  });
+
+  it("an answer that predates a check sent meanwhile does not undo it", async () => {
+    const { sync } = open();
+    await sync.start();
+    const stop = stops()[0]!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    intercept = async (path, method, go) => {
+      const res = await go();
+      if (method === "GET" && path.endsWith(T)) await held;
+      return res;
+    };
+    const slow = sync.trip(T);
+    await new Promise((r) => setTimeout(r, 5));
+    await sync.toggleCheck(T, stop, true);
+    await settled(sync);
+    release();
+    expect((await slow).value.checks.map((c) => c.stopId)).toEqual([stop.id]);
+  });
+});
+
+describe("queue", () => {
+  it("check on, off and on again offline, plus a note: the server gets the final state when it is back", async () => {
+    const { sync, storage } = open();
+    await sync.start();
+    const { value: doc } = await sync.trip(T);
+    const [a, b] = stops();
+    net = "down";
+    await sync.toggleCheck(T, a!, true);
+    await sync.toggleCheck(T, a!, false);
+    await sync.toggleCheck(T, a!, true);
+    await sync.toggleCheck(T, b!, true);
+    await sync.toggleCheck(T, b!, false);
+    await sync.addNote(T, a!, "Scritta offline");
+    await settled(sync);
+    expect(server().checks).toEqual([]);
+    expect(get(sync.offline)).toBe(true);
+    // One pending check per stop; the screen already shows the result.
+    expect(get(sync.entries)).toHaveLength(3);
+    const shown = applyEntries(doc, get(sync.entries));
+    expect(shown.checks.map((c) => c.stopId)).toEqual([a!.id]);
+    expect(shown.notes.map((n) => n.body)).toEqual(["Scritta offline"]);
+
+    // The app is closed and opened again, still offline, then the server comes back.
+    const { sync: later } = open(storage);
+    await later.start();
+    expect(get(later.entries)).toHaveLength(3);
+    const resynced = get(later.resynced);
+    net = "up";
+    await later.wake();
+    await settled(later);
+    expect(get(later.offline)).toBe(false);
+    expect(get(later.resynced)).toBeGreaterThan(resynced);
+    expect(get(later.entries)).toEqual([]);
+    expect(get(later.stalled)).toBe(false);
+    expect(server().checks).toEqual(shown.checks);
+    expect(server().notes).toEqual(shown.notes);
+    // The other person sees it.
+    login = "francesca";
+    expect((await api.trip(T)).checks).toEqual([{ stopId: a!.id, doneAt: expect.any(String), doneBy: "antonio" }]);
+  });
+
+  it("a note whose answer was lost is not duplicated by the retry", async () => {
+    const { sync } = open();
+    await sync.start();
+    let lose = true;
+    intercept = async (_path, method, go) => {
+      const res = await go();
+      if (method === "POST" && lose) {
+        lose = false;
+        throw new TypeError("connection lost");
+      }
+      return res;
+    };
+    await sync.addNote(T, stops()[0]!, "Una volta sola");
+    await settled(sync);
+    await sync.wake();
+    await settled(sync);
+    expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(2);
+    expect(server().notes).toHaveLength(1);
+    expect(get(sync.entries)).toEqual([]);
+  });
+
+  it("a refused entry does not block the others and is reported until dismissed", async () => {
+    const { sync, storage } = open();
+    await sync.start();
+    const stop = stops()[0]!;
+    net = "down";
+    await sync.addNote(T, { id: "cancellata", title: "Tappa sparita" }, "Testo da non perdere");
+    await sync.toggleCheck(T, stop, true);
+    net = "up";
+    await sync.wake();
+    await settled(sync);
+    expect(server().checks).toHaveLength(1);
+    const left = get(sync.entries);
+    expect(left).toMatchObject([{ kind: "note", body: "Testo da non perdere", refused: "Tappa non trovata" }]);
+    expect(get(sync.stalled)).toBe(false);
+    // Not sent again, still there after a restart, gone once dismissed.
+    calls = [];
+    await sync.flush();
+    expect(calls).toEqual([]);
+    const { sync: later } = open(storage);
+    await later.start();
+    expect(get(later.entries)).toHaveLength(1);
+    await later.dismiss(left[0]!);
+    expect(get(later.entries)).toEqual([]);
+  });
+
+  it("a server error on one entry leaves it queued and goes on", async () => {
+    const { sync } = open();
+    await sync.start();
+    const [a, b] = stops();
+    let broken = true;
+    intercept = async (path, _m, go) =>
+      broken && path.endsWith(`/checks/${a!.id}`) ? new Response(JSON.stringify({ error: "Errore interno" }), { status: 500 }) : go();
+    await sync.toggleCheck(T, a!, true);
+    await sync.toggleCheck(T, b!, true);
+    await settled(sync);
+    expect(server().checks.map((c) => c.stopId)).toEqual([b!.id]);
+    expect(get(sync.stalled)).toBe(true);
+    broken = false;
+    await sync.wake();
+    await settled(sync);
+    expect(server().checks).toHaveLength(2);
+  });
+
+  it("entries are never sent as another person, and wait for their author", async () => {
+    const { sync, storage } = open();
+    await sync.start();
+    net = "down";
+    await sync.addNote(T, stops()[0]!, "Di Antonio");
+    net = "up";
+    login = "francesca";
+    const { sync: hers } = open(storage);
+    await hers.start();
+    await settled(hers);
+    expect(server().notes).toEqual([]);
+    expect(get(hers.entries)).toEqual([]);
+    await hers.toggleCheck(T, stops()[0]!, true);
+    await settled(hers);
+    expect(server().checks[0]!.doneBy).toBe("francesca");
+    login = "antonio";
+    const { sync: his } = open(storage);
+    await his.start();
+    await settled(his);
+    expect(server().notes).toMatchObject([{ author: "antonio", body: "Di Antonio" }]);
+  });
+
+  it("the login changes while the app is open: the entry stays in the queue", async () => {
+    const { sync } = open();
+    await sync.start();
+    login = "francesca";
+    await sync.addNote(T, stops()[0]!, "Di Antonio");
+    await settled(sync);
+    expect(server().notes).toEqual([]);
+  });
+
+  it("a toggle made while the previous one is being sent wins", async () => {
+    const { sync } = open();
+    await sync.start();
+    const stop = stops()[0]!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    intercept = async (_p, method, go) => {
+      if (method === "PUT") await held;
+      return go();
+    };
+    await sync.toggleCheck(T, stop, true);
+    await new Promise((r) => setTimeout(r, 5));
+    await sync.toggleCheck(T, stop, false);
+    release();
+    await settled(sync);
+    expect(calls.filter((c) => c.startsWith("PUT"))).toHaveLength(2);
+    expect(server().checks).toEqual([]);
+    expect(get(sync.entries)).toEqual([]);
+  });
+
+  it("a toggle comes after the check it changes, even with a slow clock", async () => {
+    const { sync } = open();
+    await sync.start();
+    const stop = stops()[0]!;
+    const doneAt = new Date().toISOString();
+    await api.setCheck(T, stop.id, true, doneAt);
+    await sync.toggleCheck(T, stop, false, doneAt);
+    await settled(sync);
+    expect(server().checks).toEqual([]);
+  });
+
+  it("tells views which entries arrived and keeps the cached copy in step", async () => {
+    const { sync, storage } = open();
+    await sync.start();
+    await sync.trip(T);
+    const arrived: string[] = [];
+    sync.onSent((entries) => arrived.push(...entries.map((e) => e.kind)));
+    await sync.toggleCheck(T, stops()[0]!, true);
+    await settled(sync);
+    expect(arrived).toEqual(["check"]);
+    expect((await storage.getCache<{ value: TripDoc }>(`trip:${T}`))!.value.checks).toHaveLength(1);
+  });
+
+  it("without knowing who the user is nothing is queued", async () => {
+    net = "down";
+    const { sync } = open();
+    await sync.start();
+    await expect(sync.addNote(T, { id: "x", title: "X" }, "ciao")).rejects.toThrow(/Non so ancora chi sei/);
+  });
+});

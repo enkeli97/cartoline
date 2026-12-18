@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, ApiError, type RevisionInfo } from "../lib/api.js";
+  import { offline } from "../lib/offline.js";
   import { actorLabel, formatWhen, isRestorable, restoreMessage, type UserInfo } from "../lib/editing.js";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
 
@@ -60,14 +61,16 @@
     <p>Ogni cambiamento al piano, dal più recente. Spunte e note non sono incluse. Ripristina riporta il piano com'era prima della modifica.</p>
   </div>
 
-  {#if loadError}
+  {#if $offline}
+    <p class="empty-note" role="status">Sei offline: {revs ? "per ripristinare una modifica" : "per vedere le modifiche"} serve la connessione.</p>
+  {:else if loadError}
     <div class="load-error" role="alert">
       <span>Non riesco a caricare le modifiche. {loadError}</span>
       <button type="button" class="btn-ghost" disabled={loading} onclick={load}>Riprova</button>
     </div>
   {/if}
   {#if restoreError}<p class="form-error restore-error" role="alert">{restoreError}</p>{/if}
-  {#if !revs && !loadError}
+  {#if !revs && !loadError && !$offline}
     <p class="empty-note">Caricamento…</p>
   {:else if revs}
     {#each revs as r (r.id)}
@@ -78,7 +81,7 @@
           <div class="history-meta">{actorLabel(r.actor, users)} · {formatWhen(r.createdAt)}</div>
         </div>
         {#if isRestorable(revs, r)}
-          <button type="button" class="btn-ghost" onclick={() => (pending = r)}>Ripristina</button>
+          <button type="button" class="btn-ghost" disabled={$offline} onclick={() => (pending = r)}>Ripristina</button>
         {/if}
       </div>
     {:else}
@@ -88,7 +91,7 @@
 </div>
 
 {#if pending}
-  <ConfirmDialog message={restoreMessage(pending.summary)} confirmLabel="Sì, ripristina" {busy} onconfirm={restore} oncancel={() => (pending = null)} />
+  <ConfirmDialog message={restoreMessage(pending.summary)} confirmLabel="Sì, ripristina" busy={busy || $offline} onconfirm={restore} oncancel={() => (pending = null)} />
 {/if}
 
 <style>
