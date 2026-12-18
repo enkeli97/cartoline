@@ -20,6 +20,8 @@
       ({ value: trips, savedAt } = await sync.trips());
     } catch (e) {
       console.error("trips load failed", e);
+      // A reload in the background that fails for the moment leaves the list as it is.
+      if (trips && !(e instanceof ApiError && [401, 403].includes(e.status))) return;
       // fetch() itself fails with an English TypeError: only server messages are shown as they are.
       error = e instanceof ApiError ? e.message : "Errore di rete, riprova";
     }

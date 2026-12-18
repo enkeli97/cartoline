@@ -15,8 +15,11 @@ Deleting a stop (web API `deleteStop` in `src/server/trips/edits.ts`, MCP `delet
 
 ## Known limits
 
-### Map tiles offline
-Map tiles come from OpenStreetMap (`src/web/lib/map-tiles.ts`); CARTO basemaps now need an API key. The OpenStreetMap tile policy forbids bulk prefetching, so offline support (#27) can only cache tiles already viewed.
+### Offline: what needs the connection
+- Map tiles (OpenStreetMap, `src/web/lib/map-tiles.ts`; its policy forbids bulk prefetching) and Wikipedia photos are never cached. Offline the stops link to Google Maps instead.
+- A trip can be read offline only after it was opened once on that device. The plan cannot be changed offline.
+- Checks are last-write-wins by the time of the tap, but an unchecked stop leaves no row in the database. An offline check made before the other person unchecked the stop therefore comes back when it is sent. Closing this needs a tombstone column, so a migration (`setCheck` in `src/server/trips/diary.ts`).
+- Offline the app trusts the last login it saw. Entries wait for that person: if someone else signs in on the same browser profile, they stay in its queue and nobody is told.
 
 ### English prefix on MCP validation errors
 When the MCP SDK rejects tool arguments, the message starts with "MCP error -32602: Input validation error:", in English; the detail after it is Italian (`z.config(z.locales.it())` in `src/server/mcp/server.ts`). Claude rephrases these errors, so users rarely see them. Tracked in #30.
@@ -54,14 +57,8 @@ The database is backed up before every deploy (`deploy/deploy.sh`, `pre-deploy-*
 ### Local processes can spoof headers on the loopback listeners
 The app listens on `127.0.0.1:3000` and `127.0.0.1:3001`, and any local process (qBittorrent, Plex, the Java app, a compromised service) can connect there directly. On 3000 it can send forged `Tailscale-User-Login` headers and act as Antonio or Francesca; on 3001 it can choose its own `X-Forwarded-For` bucket. The opt-in `deploy/loopback-guard.sh` closes this: it adds one nftables rule in its own table `inet cartoline` (`oifname "lo" tcp dport {3000,3001} meta skuid != 0 reject`), so only root (tailscaled, uid reported by `deploy/preflight.sh`) can connect, and reloads it at every start of `cartoline` through a systemd drop-in. It never touches other tables. With it on, local `curl` to 127.0.0.1:3000 from a normal user is refused too. A `systemctl restart nftables` (or anything else that flushes the whole ruleset) drops the guard until the next start of `cartoline`; `deploy/loopback-guard.sh --apply` restores it at once.
 
-### Rapid repeated check toggles
-Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.
-
 ### "Dove sono" needs HTTPS
 Geolocation works only in a secure context, so the "Dove sono" map button works when the app is served over `tailscale serve` HTTPS (port 8443), never over plain http. Tracked in #25.
 
 ### OAuth code replay guard is short-lived
 Reuse of an authorization code revokes its grant only while the used code row still exists; the hourly purge deletes expired codes (minutes to about an hour after use). Accepted: the code is also single use and bound to the PKCE verifier.
-
-### Check tapped during a reload after a failure
-When a check request fails, the trip is reloaded. A check tapped during that reload can be overwritten visually until the next refresh; the request itself is still saved.

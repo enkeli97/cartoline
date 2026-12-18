@@ -67,7 +67,15 @@
 
   /** Single source of truth: re-read the trip doc after any change to the plan. */
   async function refresh() {
-    base = await sync.freshTrip(tripId);
+    show(++reads, await sync.freshTrip(tripId));
+  }
+  // Reads can overlap (back online while an edit is saved): an older one never replaces a newer one.
+  let reads = 0;
+  let shown = 0;
+  function show(read: number, loaded: Loaded<TripDoc>) {
+    if (read < shown) return;
+    shown = read;
+    base = loaded;
     version++;
   }
   // Back online, or an entry was refused: the server may know more than the screen.
@@ -88,9 +96,8 @@
   async function load() {
     if (!base) loadError = null;
     try {
-      base = await sync.trip(tripId);
+      show(++reads, await sync.trip(tripId));
       loadError = null;
-      version++;
     } catch (e) {
       console.error("trip load failed", e);
       // A reload in the background that fails for the moment leaves the page as it is.
@@ -119,10 +126,11 @@
 
   // The theme goes on <html> so the page background, iOS overscroll and the
   // status bar colour follow the trip; it is removed when leaving the trip.
+  const theme = $derived(trip?.theme); // the same object after a check, so the effect does not run again
   $effect(() => {
-    if (!trip) return;
+    if (!theme) return;
     const root = document.documentElement;
-    const { primaryDeep } = applyTheme(root, trip.theme);
+    const { primaryDeep } = applyTheme(root, theme);
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const before = meta?.content;
     meta?.setAttribute("content", primaryDeep);
