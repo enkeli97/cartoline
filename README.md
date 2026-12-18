@@ -26,7 +26,7 @@ telefono / Mac (rete Tailscale)              Claude (cloud Anthropic)
           ▼  tailscale serve                          ▼  tailscale funnel (solo questa porta)
 ┌──────────────────────────── home-server ───────────────────────────┐
 │  un processo Node                                                   │
-│   ├─ 127.0.0.1:3000  web app + API JSON   (solo rete privata)       │
+│   ├─ socket unix     web app + API JSON   (solo rete privata)       │
 │   └─ 127.0.0.1:3001  server MCP + OAuth    (unico accesso pubblico) │
 │                      │                                              │
 │                      ▼                                              │
@@ -66,7 +66,7 @@ npm run build                                  # compila la web app in dist/web
 CARTOLINE_DB=./cartoline.db CARTOLINE_DEV_USER=antonio CARTOLINE_MCP_DEV_USER=antonio npm start
 ```
 
-L'app è su http://127.0.0.1:3000 e il server MCP su http://127.0.0.1:3001/mcp.
+In locale l'app è su http://127.0.0.1:3000 e il server MCP su http://127.0.0.1:3001/mcp.
 
 Per lavorare sull'interfaccia con il ricaricamento automatico: `npm run dev:server` in un terminale e `npm run dev:web` in un altro (Vite su :5173, che inoltra le chiamate `/api` al server).
 
@@ -75,7 +75,8 @@ Per lavorare sull'interfaccia con il ricaricamento automatico: `npm run dev:serv
 | Variabile | Uso |
 |---|---|
 | `CARTOLINE_DB` | percorso del file SQLite (obbligatoria) |
-| `PORT` | porta della web app, default 3000 |
+| `PORT` | porta della web app su 127.0.0.1, default 3000; solo fuori produzione |
+| `CARTOLINE_WEB_SOCKET` | percorso assoluto del socket unix della web app, al posto di `PORT`; obbligatoria in produzione (`/run/cartoline/web.sock`), dove la web app non ascolta mai su una porta TCP |
 | `MCP_PORT` | porta del server MCP, default 3001 |
 | `API_PORT` | porta del server a cui Vite inoltra `/api` in sviluppo, default 3000 |
 | `CARTOLINE_DEV_USER` | utente usato dalla web app senza Tailscale, solo fuori produzione |
@@ -106,8 +107,8 @@ Su ogni pull request GitHub Actions lancia controllo dei tipi, test e build.
 
 ## Sicurezza
 
-- Solo il server MCP (porta 3001) sarà pubblicato su internet con Tailscale Funnel, dietro OAuth 2.1. La porta 3000 non va mai su Funnel.
-- Entrambi i server ascoltano solo su 127.0.0.1.
+- Solo il server MCP (porta 3001) sarà pubblicato su internet con Tailscale Funnel, dietro OAuth 2.1. La web app non va mai su Funnel.
+- Sul server di casa la web app ascolta solo su un socket unix (`/run/cartoline/web.sock`) che possono aprire soltanto il servizio e root, cioè Tailscale. Inoltre `home-server` deve avere il tag Tailscale `tag:cartoline`: senza, un programma del server che apre `https://<host>:8443` riceverebbe da Tailscale l'identità del proprietario del server. `deploy/tailscale.sh up` non pubblica nulla se il tag manca. Con entrambe le condizioni gli altri programmi del server non possono fingersi uno di noi due; i limiti che restano sono in [docs/known-issues.md](docs/known-issues.md). Il server MCP ascolta solo su 127.0.0.1.
 - I testi scritti da Claude sono trattati come dati non fidati: l'app li mostra con un renderer che fa prima l'escape di tutto e accetta solo grassetto, corsivo e a capo, e apre solo link http(s).
 - Il server MCP rifiuta le richieste multiple, controlla Host e Origin, limita la dimensione dei dati e risponde con errori in italiano senza dettagli interni.
 

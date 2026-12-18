@@ -188,7 +188,7 @@ describe("mcp http", () => {
 
   describe("public host and dev actor guards", () => {
     const cfg = {
-      nodeEnv: "production" as const, dbPath: "x", port: 3000, mcpPort: 3001,
+      nodeEnv: "production" as const, dbPath: "x", webListen: { path: "/run/cartoline/web.sock" }, mcpPort: 3001,
       publicUrl: "https://home-server.tail1234.ts.net", publicHost: "home-server.tail1234.ts.net", redirectUris: [],
     };
     const LIST = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
