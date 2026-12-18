@@ -22,6 +22,8 @@ journalctl -u cartoline-backup -n 20
 ls -l /media/hdd-data/cartoline/backups/
 ```
 
+Look at the date of the newest `nightly-*.db` too. If the HDD is not mounted, the backup does not start at all: `systemctl --failed` then lists the mount unit (`media-hdd\x2ddata.mount`), not `cartoline-backup.service`. A warning `nessun viaggio nel database` in the log means the database is empty: the copy is kept, but no old backup is deleted.
+
 To run it now: `sudo systemctl start cartoline-backup.service`. The units are installed by `deploy/setup-server.sh --apply`; run it again after changing them. Installed before a release that contains the backup script is live, the job fails visibly until that release is deployed.
 
 ## Prove that a backup can be restored
@@ -41,19 +43,29 @@ Everything written after the backup is lost, so check the backup first (above) a
 
 The release that is live must be the one that made the backup or a later one: the app migrates an older database when it starts, but an older release does not know a newer schema.
 
-Run the block in one shell on the server, after putting the chosen file name in `B`. It stops at the first error.
+Run the block in one shell on the server, after putting the chosen file name in `B`. It stops at the first error, and it proves the backup restorable before it stops anything.
 
 ```bash
 sudo bash -euo pipefail -c '
 B=nightly-<UTC>.db
 cd /media/hdd-data/cartoline
-test -f "backups/$B"
-test ! -L "backups/$B"
+if [ ! -f "backups/$B" ] || [ -L "backups/$B" ]; then
+  echo "Errore: backups/$B non esiste o non è un file normale. Nulla è stato modificato." >&2
+  exit 1
+fi
 
-# 1. Stop the service, and a nightly backup if one is running: nothing may have the database open.
-systemctl stop cartoline cartoline-backup.service
+# 1. Prove that the backup can be restored, on a temporary copy. The service is still running.
+runuser -u cartoline -- /usr/bin/node /opt/cartoline/current/dist/node/scripts/db-check-backup.js --file "$PWD/backups/$B"
 
-# 2. Keep the current database aside, together with its -wal and -shm. An old -wal left
+# 2. Stop the nightly backup (if installed) and the service: nothing may have the database open.
+TIMER=no
+if systemctl cat cartoline-backup.timer >/dev/null 2>&1; then
+  TIMER=yes
+  systemctl stop cartoline-backup.timer cartoline-backup.service
+fi
+systemctl stop cartoline
+
+# 3. Keep the current database aside, together with its -wal and -shm. An old -wal left
 #    beside the restored file could corrupt it, and without its -wal the old one loses data.
 OLD="prima-del-ripristino-$(date -u +%Y%m%dT%H%M%SZ)"
 runuser -u cartoline -- mkdir "$OLD"
@@ -61,14 +73,15 @@ for f in cartoline.db cartoline.db-wal cartoline.db-shm; do
   if [ -e "$f" ]; then runuser -u cartoline -- mv -- "$f" "$OLD/"; fi
 done
 
-# 3. Copy the backup into place (copy, not move: the backup stays) and compare.
+# 4. Copy the backup into place (copy, not move: the backup stays) and compare.
 runuser -u cartoline -- cp -- "backups/$B" cartoline.db
 cmp "backups/$B" cartoline.db
 sync
 
-# 4. Start.
+# 5. Start.
 systemctl start cartoline
-echo "Previous database kept in $PWD/$OLD"
+if [ "$TIMER" = yes ]; then systemctl start cartoline-backup.timer; fi
+echo "Ripristino completato. Il database precedente è in $PWD/$OLD"
 '
 ```
 
@@ -78,4 +91,4 @@ Then check:
 2. In the app, open a trip: days, notes, checks and `Modifiche` are there.
 3. Passwords and Claude's access are restored too, as they were at backup time. If a password was changed or an access revoked after the backup, do it again: `sudo cartoline-admin set-password --user <id>`, `sudo cartoline-admin oauth-revoke --user <id>`.
 
-If the block stopped after step 1, the service is still stopped. **To go back**, with the service stopped: move any new `cartoline.db`, `cartoline.db-wal` and `cartoline.db-shm` out of the way, move the three files back from `prima-del-ripristino-…`, then `sudo systemctl start cartoline`. Delete that directory by hand once the restored data has been checked; nothing does it automatically.
+If the block stopped in step 1 or before, nothing was changed: choose another file. If it stopped later, the service and the backup timer may still be stopped. **To go back**, with the service stopped: move any new `cartoline.db`, `cartoline.db-wal` and `cartoline.db-shm` out of the way, move the three files back from `prima-del-ripristino-…`, then `sudo systemctl start cartoline cartoline-backup.timer` (leave the timer out if it is not installed). Delete that directory by hand once the restored data has been checked; nothing does it automatically.

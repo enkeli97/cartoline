@@ -1,4 +1,4 @@
-import { copyFileSync, lstatSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -81,4 +81,5 @@ export function cli(argv: string[] = process.argv.slice(2), exit: (code: number)
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) cli();
+// realpath: import.meta.url is already resolved, argv is not (/opt/cartoline/current is a link).
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) cli();

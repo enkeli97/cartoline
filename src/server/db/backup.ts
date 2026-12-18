@@ -24,12 +24,18 @@ export function makeSelfContained(file: string): void {
   }
 }
 
-/** Opens `file` read-only and throws unless `PRAGMA integrity_check` answers "ok". */
-export function verifyBackup(file: string): void {
+/**
+ * Opens `file` read-only and throws unless `PRAGMA integrity_check` answers "ok" and there is a
+ * trips table (an empty file is a valid SQLite database too). Returns how many trips it holds.
+ */
+export function verifyBackup(file: string): number {
   const b = new Database(file, { readonly: true, fileMustExist: true });
   try {
     const result = b.pragma("integrity_check", { simple: true });
     if (result !== "ok") throw new Error(`Backup non valido (${file}): integrity_check = ${String(result)}`);
+    const table = b.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trips'").get();
+    if (!table) throw new Error(`Backup non valido (${file}): manca la tabella trips`);
+    return b.prepare("SELECT count(*) FROM trips").pluck().get() as number;
   } finally {
     b.close();
   }

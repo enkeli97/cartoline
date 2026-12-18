@@ -35,22 +35,12 @@ function syncDir(dir: string): void {
   }
 }
 
-/** integrity_check, plus the trips table: an empty file is a valid SQLite database too. */
-function verifyCartoline(file: string): void {
-  verifyBackup(file);
-  const db = new Database(file, { readonly: true, fileMustExist: true });
-  try {
-    db.prepare("SELECT count(*) FROM trips").get();
-  } finally {
-    db.close();
-  }
-}
-
 /**
  * Nightly backup (#28): copies `dbPath` to `backups/nightly-<UTC stamp>.db` beside it, then keeps
  * the newest `keep` nightly files. The copy is made and checked in a new directory inside
  * `backups/` and only then renamed, so a nightly name never points to an unchecked file; if
- * anything fails before that, nothing is deleted.
+ * anything fails before that, nothing is deleted. A copy without any trip is kept but rotates
+ * nothing: `openDb` recreates a missing database, and empty copies must not push good ones out.
  *
  * `backups/` is writable by others (exFAT, group hdd-data), so its names are untrusted: only
  * regular files with an exact nightly name, not later than the new one, are counted or deleted,
@@ -60,9 +50,9 @@ export async function nightlyBackup(opts: {
   dbPath: string;
   now?: Date;
   keep?: number;
-  verify?: (file: string) => void;
+  verify?: (file: string) => number;
 }): Promise<{ file: string; bytes: number; removed: string[]; warnings: string[] }> {
-  const { dbPath, now = new Date(), keep = KEEP, verify = verifyCartoline } = opts;
+  const { dbPath, now = new Date(), keep = KEEP, verify = verifyBackup } = opts;
   if (!existsSync(dbPath)) throw new Error(`Il database ${dbPath} non esiste.`);
   const dir = join(dirname(dbPath), "backups");
   mkdirSync(dir, { recursive: true });
@@ -76,17 +66,21 @@ export async function nightlyBackup(opts: {
   const warnings = removeStaleStages(dir, now);
   const stage = mkdtempSync(join(dir, ".nightly-"));
   let bytes: number;
+  let trips: number;
   try {
     const copy = join(stage, COPY);
     // Read-only and without openDb: the job never migrates or changes the live database.
     const live = new Database(dbPath, { readonly: true, fileMustExist: true });
     try {
+      // Pins the snapshot: writes by the service during the copy neither restart it nor end up in it.
+      live.exec("BEGIN");
+      live.prepare("SELECT count(*) FROM sqlite_master").get();
       bytes = await backupDatabase({ $client: live }, copy);
     } finally {
       live.close();
     }
     makeSelfContained(copy);
-    verify(copy);
+    trips = verify(copy);
     renameSync(copy, file);
   } finally {
     // Must not hide the real error, nor fail a run whose copy is already in place.
@@ -97,6 +91,11 @@ export async function nightlyBackup(opts: {
     }
   }
   syncDir(dir); // the new name is on disk before any old file goes
+
+  if (trips === 0) {
+    warnings.push(`nessun viaggio nel database ${dbPath}: copia salvata, ma nessun vecchio backup è stato rimosso. Controlla il database.`);
+    return { file, bytes, removed: [], warnings };
+  }
 
   const removed = readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isFile() && isNightlyName(e.name) && e.name <= name)

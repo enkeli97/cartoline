@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../../scripts/db-nightly.js";
 import { closeDb, openDb, type Db } from "../../src/server/db/index.js";
 import { nightlyBackup } from "../../src/server/db/nightly.js";
+import { createTrip } from "../../src/server/trips/revisions.js";
 import { upsertUser } from "../../src/server/users.js";
 
 const NOW = new Date("2026-12-18T04:20:07.123Z");
@@ -23,6 +25,11 @@ beforeEach(() => {
   mkdirSync(backups);
   db = openDb(dbPath); // stays open, like the running service
   upsertUser(db, { id: "antonio", name: "Antonio", tailscaleLogin: "antonio@example.com" });
+  createTrip(db, "antonio", "Creato", {
+    id: "x", slug: "x", title: "X", destination: "X", startDate: "2027-01-01", endDate: "2027-01-02", status: "planned",
+    intro: "", timezone: "Europe/Rome", theme: { primary: "#123456", accent: "#abcdef", eyebrow: "Test" },
+    homeBase: null, days: [], guide: [], bookings: [],
+  });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -103,7 +110,30 @@ describe("nightlyBackup", () => {
     expect(left()).toEqual(old);
   });
 
-  it("refuses a database without trips, so empty copies never replace good ones", async () => {
+  it("keeps the copy of a database with no trips, but warns and rotates nothing", async () => {
+    // What openDb leaves when the real database has disappeared: good backups must outlive it.
+    const fresh = join(dir, "fresh.db");
+    closeDb(openDb(fresh));
+    const old = past(31);
+    plant(old);
+    const r = await nightlyBackup({ dbPath: fresh, now: NOW });
+    expect(r.removed).toEqual([]);
+    expect(r.warnings).toEqual([expect.stringContaining("nessun viaggio")]);
+    expect(left()).toEqual([...old, NEW].sort());
+  });
+
+  it("copies the state at the start, whatever is written meanwhile", async () => {
+    const running = nightlyBackup({ dbPath, now: NOW });
+    upsertUser(db, { id: "francesca", name: "Francesca", tailscaleLogin: "francesca@example.com" });
+    const copy = new Database((await running).file, { readonly: true });
+    try {
+      expect(copy.prepare("SELECT id FROM users").pluck().all()).toEqual(["antonio"]);
+    } finally {
+      copy.close();
+    }
+  });
+
+  it("refuses a database without the trips table, so empty copies never replace good ones", async () => {
     const empty = join(dir, "empty.db");
     writeFileSync(empty, "");
     const old = past(31);
@@ -177,6 +207,24 @@ describe("db-nightly CLI", () => {
     await expect(cli({ CARTOLINE_DB: join(dir, "missing.db") }, exit)).rejects.toThrow("exit 1");
     expect(err).toHaveBeenLastCalledWith(expect.stringContaining("non esiste"));
   });
+
+  it("prints the no-trips warning and does not fail", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const fresh = join(dir, "fresh.db");
+    closeDb(openDb(fresh));
+    await cli({ CARTOLINE_DB: fresh }, exit);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^Attenzione: .*nessun viaggio/));
+  });
+
+  it.each(["db-nightly.ts", "db-check-backup.ts"])("%s runs through a link such as /opt/cartoline/current", (script) => {
+    const current = join(dir, "current");
+    symlinkSync(process.cwd(), current);
+    const { CARTOLINE_DB: _unused, ...env } = process.env;
+    const r = spawnSync(process.execPath, ["--import", "tsx", join(current, "scripts", script)], { encoding: "utf8", env });
+    expect(r.stderr).toMatch(/CARTOLINE_DB|Uso:/);
+    expect(r.status).toBe(1);
+  }, 30_000);
 
   it("reports the new file", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
