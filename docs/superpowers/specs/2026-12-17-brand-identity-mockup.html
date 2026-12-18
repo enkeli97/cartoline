@@ -1,0 +1,174 @@
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@500&display=swap" rel="stylesheet" />
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <g transform="rotate(-7 32 32)">
+        <rect x="6" y="14" width="52" height="36" rx="3" fill="#fff" stroke="#1F3642" stroke-width="3"/>
+        <path d="M34 21v22" stroke="#1F3642" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M39 36h13 M39 42h10" stroke="#1F3642" stroke-width="2.4" stroke-linecap="round"/>
+        <rect x="43" y="19" width="10" height="11" rx="1" fill="#B5452F"/>
+        <path d="M12 27q3.5-3.5 7 0t7 0 M12 35q3.5-3.5 7 0t7 0" fill="none" stroke="#3C5A99" stroke-width="2.6" stroke-linecap="round"/>
+      </g>
+    </symbol>
+    <symbol id="shamrock" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C9.8 2 8 3.8 8 6c0 1.4.7 2.6 1.8 3.3C8.5 9.1 7.3 9 6 9c-2.2 0-4 1.8-4 4s1.8 4 4 4c1.6 0 3-.9 3.6-2.3-.2 2.4-.9 4.7-2.2 6.8l1.7 1c1.6-2.6 2.5-5.5 2.7-8.5.6 1.8 2.3 3 4.2 3 2.2 0 4-1.8 4-4s-1.8-4-4-4c-1.3 0-2.5.1-3.8.3C15.3 8.6 16 7.4 16 6c0-2.2-1.8-4-4-4z"/></symbol>
+    <symbol id="tram" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="4" y="7" width="16" height="11" rx="2"/><path d="M4 12h16M8 7V4M16 7V4M6 4h12M8 18l-1.5 2.5M16 18l1.5 2.5"/><rect x="6.5" y="8.5" width="4" height="2.5"/><rect x="13.5" y="8.5" width="4" height="2.5"/></g></symbol>
+    <symbol id="compass" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z"/><path d="M15.6 8.4l-2.3 4.9-4.9 2.3 2.3-4.9z"/><path d="M12 .8v2.2 M12 21v2.2 M.8 12h2.2 M21 12h2.2"/></g></symbol>
+    <symbol id="annullo" viewBox="0 0 90 60">
+      <circle cx="28" cy="30" r="24" fill="none" stroke="currentColor" stroke-width="2"/>
+      <circle cx="28" cy="30" r="18" fill="none" stroke="currentColor" stroke-width=".8"/>
+      <path d="M54 20q6-4 12 0t12 0 M54 30q6-4 12 0t12 0 M54 40q6-4 12 0t12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+<style>
+  .hm { font-family: 'DM Sans', sans-serif; }
+  .screen { background: #F7F2E7; border-radius: 10px; overflow: hidden; padding-bottom: 18px; }
+  .air { height: 6px; background: repeating-linear-gradient(135deg, #C8423B 0 9px, transparent 9px 13px, #3C5A99 13px 22px, transparent 22px 26px); }
+  .hd { display: flex; align-items: center; gap: 10px; padding: 14px 18px 8px; }
+  .w { font-family: 'Fraunces', serif; font-style: italic; font-weight: 500; font-size: 24px; color: #1F3642; line-height: 1; }
+  .k { font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: .14em; color: #3C5A99; margin-top: 3px; }
+  .sec { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .14em; color: #8a7f6c; margin: 14px 18px 8px; }
+  .row { display: flex; gap: 14px; padding: 0 18px; flex-wrap: wrap; align-items: flex-start; }
+  .pc { position: relative; overflow: hidden; color: #fff; border-radius: 3px; box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 6px 16px -6px rgba(40,30,10,.35); flex: none; }
+  .pc.big { width: 420px; height: 230px; }
+  .pc.sm { width: 200px; height: 132px; }
+  .pc .wm { position: absolute; right: -24px; bottom: -24px; opacity: .14; }
+  .pc .t { position: absolute; left: 16px; bottom: 14px; font-family: 'Fraunces', serif; font-weight: 600; line-height: 1; }
+  .pc.big .t { font-size: 40px; } .pc.sm .t { font-size: 22px; left: 12px; bottom: 10px; }
+  .pc .d { position: absolute; left: 16px; font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .08em; opacity: .9; }
+  .pc.big .d { bottom: 62px; } .pc.sm .d { bottom: 38px; left: 12px; font-size: 9px; }
+  .pc .badge { position: absolute; left: 16px; top: 14px; font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .1em; background: #F7F2E7; color: #1F3642; padding: 3px 8px; border-radius: 2px; }
+  .pc .strip { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; display: flex; }
+  .pc .strip i { flex: 1; }
+  .stamp { position: absolute; right: 12px; top: 12px; background: #fff; padding: 4px; outline: 2px dotted #fff; outline-offset: 1px; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .stamp > div { display: flex; align-items: center; justify-content: center; }
+  .pc.sm .stamp { right: 9px; top: 9px; padding: 3px; }
+  .pc .pm { position: absolute; color: rgba(255,255,255,.88); }
+  .pc .pmtxt { position: absolute; font-family: 'IBM Plex Mono', monospace; font-size: 6.5px; text-align: center; color: rgba(255,255,255,.9); line-height: 1.25; }
+  .idea { background: #fffaf0 !important; color: #1F3642 !important; border: 1.5px dashed #b9ab8f; box-shadow: none !important; }
+  .idea .t { color: #1F3642; }
+  .tilt1 { transform: rotate(-2.5deg); } .tilt2 { transform: rotate(1.8deg); } .tilt3 { transform: rotate(-1deg); }
+  .back { background: #fffaf0 !important; color: #1F3642 !important; }
+  .back .div { position: absolute; left: 55%; top: 14px; bottom: 14px; border-left: 1px solid #d5c9b2; }
+  .back .msg { position: absolute; left: 12px; top: 12px; width: 48%; font-family: 'Caveat', cursive; font-size: 15px; line-height: 1.1; color: #3C5A99; }
+  .back .addr { position: absolute; left: 60%; right: 10px; bottom: 16px; font-family: 'IBM Plex Mono', monospace; font-size: 8px; line-height: 1.8; color: #1F3642; border-top: 1px solid #d5c9b2; padding-top: 2px; }
+  .note { font-size: 13px; color: #555; }
+</style>
+
+<h2>La home come raccolta di cartoline</h2>
+<p class="subtitle">Logo b in testata. Stesse quattro cartoline in tre impaginazioni: Lisbona (prossimo viaggio, in evidenza), Dublino (passato), Islanda (idea). Ogni cartolina ha il <b>francobollo della città</b> col simbolo del viaggio; quelle passate lo hanno <b>annullato</b>. Clicca l'impaginazione che preferisci.</p>
+
+<div class="options">
+
+  <!-- A: ordinata -->
+  <div class="option hm" data-choice="ordinata" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content" style="width:100%">
+      <h3>Ordinata</h3>
+      <p>Cartoline dritte in griglia, divise per sezione. La più chiara da usare; il "ricordo" sta nei francobolli e negli annulli.</p>
+      <div class="screen">
+        <div class="air"></div>
+        <div class="hd"><svg width="40" height="40"><use href="#logo"/></svg><div><div class="w">Cartoline</div><div class="k">ANTONIO &amp; FRANCESCA</div></div></div>
+        <div class="row" style="margin-top:8px">
+          <div class="pc big" style="background:linear-gradient(135deg,#143a66,#1d4e89)">
+            <svg class="wm" width="200" height="200" style="color:#fff"><use href="#tram"/></svg>
+            <span class="badge">TRA 126 GIORNI</span>
+            <div class="stamp"><div style="width:44px;height:52px;background:#1d4e89;color:#E8B931"><svg width="30" height="30"><use href="#tram"/></svg></div></div>
+            <div class="d">22 – 25 APR 2027 · PORTOGALLO</div><div class="t">Lisbona</div>
+            <div class="strip"><i style="background:#1d4e89"></i><i style="background:#E8B931"></i><i style="background:#fff"></i></div>
+          </div>
+        </div>
+        <div class="sec">PASSATI</div>
+        <div class="row">
+          <div class="pc sm" style="background:linear-gradient(135deg,#123d2e,#1f5c46)">
+            <svg class="wm" width="120" height="120" style="color:#fff"><use href="#shamrock"/></svg>
+            <div class="stamp"><div style="width:28px;height:33px;background:#1f5c46;color:#fff"><svg width="18" height="18"><use href="#shamrock"/></svg></div></div>
+            <svg class="pm" width="78" height="52" style="right:6px;top:22px"><use href="#annullo"/></svg>
+            <div class="pmtxt" style="right:57px;top:39px;width:30px">DUBLINO<br>12·12·26</div>
+            <div class="d">10 – 12 DIC 2026</div><div class="t">Dublino</div>
+            <div class="strip"><i style="background:#169b62"></i><i style="background:#fff"></i><i style="background:#ff883e"></i></div>
+          </div>
+        </div>
+        <div class="sec">IDEE</div>
+        <div class="row">
+          <div class="pc sm idea">
+            <div class="stamp" style="background:transparent;outline:1.5px dashed #b9ab8f;box-shadow:none"><div style="width:28px;height:33px;color:#b9ab8f"><svg width="18" height="18"><use href="#compass"/></svg></div></div>
+            <div class="d" style="color:#8a7f6c">DATE DA DECIDERE</div><div class="t">Islanda</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B: sparsa -->
+  <div class="option hm" data-choice="sparsa" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content" style="width:100%">
+      <h3>Sparsa sul tavolo</h3>
+      <p>Come A, ma le cartoline sono leggermente inclinate, ognuna a modo suo, come appoggiate su un tavolo. Più calda e "oggetto"; un po' meno ordinata. Sul telefono l'inclinazione resta minima.</p>
+      <div class="screen">
+        <div class="air"></div>
+        <div class="hd"><svg width="40" height="40"><use href="#logo"/></svg><div><div class="w">Cartoline</div><div class="k">ANTONIO &amp; FRANCESCA</div></div></div>
+        <div class="row" style="margin-top:14px">
+          <div class="pc big tilt1" style="background:linear-gradient(135deg,#143a66,#1d4e89)">
+            <svg class="wm" width="200" height="200" style="color:#fff"><use href="#tram"/></svg>
+            <span class="badge">TRA 126 GIORNI</span>
+            <div class="stamp"><div style="width:44px;height:52px;background:#1d4e89;color:#E8B931"><svg width="30" height="30"><use href="#tram"/></svg></div></div>
+            <div class="d">22 – 25 APR 2027 · PORTOGALLO</div><div class="t">Lisbona</div>
+            <div class="strip"><i style="background:#1d4e89"></i><i style="background:#E8B931"></i><i style="background:#fff"></i></div>
+          </div>
+        </div>
+        <div class="sec" style="margin-top:22px">PASSATI E IDEE</div>
+        <div class="row">
+          <div class="pc sm tilt2" style="background:linear-gradient(135deg,#123d2e,#1f5c46)">
+            <svg class="wm" width="120" height="120" style="color:#fff"><use href="#shamrock"/></svg>
+            <div class="stamp"><div style="width:28px;height:33px;background:#1f5c46;color:#fff"><svg width="18" height="18"><use href="#shamrock"/></svg></div></div>
+            <svg class="pm" width="78" height="52" style="right:6px;top:22px"><use href="#annullo"/></svg>
+            <div class="pmtxt" style="right:57px;top:39px;width:30px">DUBLINO<br>12·12·26</div>
+            <div class="d">10 – 12 DIC 2026</div><div class="t">Dublino</div>
+            <div class="strip"><i style="background:#169b62"></i><i style="background:#fff"></i><i style="background:#ff883e"></i></div>
+          </div>
+          <div class="pc sm idea tilt3">
+            <div class="stamp" style="background:transparent;outline:1.5px dashed #b9ab8f;box-shadow:none"><div style="width:28px;height:33px;color:#b9ab8f"><svg width="18" height="18"><use href="#compass"/></svg></div></div>
+            <div class="d" style="color:#8a7f6c">DATE DA DECIDERE</div><div class="t">Islanda</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- C: fronte e retro -->
+  <div class="option hm" data-choice="fronte-retro" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content" style="width:100%">
+      <h3>I viaggi passati mostrano il retro</h3>
+      <p>Prossimi viaggi dal fronte, come A. I viaggi passati si girano: sul retro una riga scritta da voi (presa dal diario o scritta apposta), francobollo annullato, "indirizzo" con le date. Il ricordo più forte, ma chiede una riga per ogni viaggio.</p>
+      <div class="screen">
+        <div class="air"></div>
+        <div class="hd"><svg width="40" height="40"><use href="#logo"/></svg><div><div class="w">Cartoline</div><div class="k">ANTONIO &amp; FRANCESCA</div></div></div>
+        <div class="row" style="margin-top:8px">
+          <div class="pc big" style="background:linear-gradient(135deg,#143a66,#1d4e89)">
+            <svg class="wm" width="200" height="200" style="color:#fff"><use href="#tram"/></svg>
+            <span class="badge">TRA 126 GIORNI</span>
+            <div class="stamp"><div style="width:44px;height:52px;background:#1d4e89;color:#E8B931"><svg width="30" height="30"><use href="#tram"/></svg></div></div>
+            <div class="d">22 – 25 APR 2027 · PORTOGALLO</div><div class="t">Lisbona</div>
+            <div class="strip"><i style="background:#1d4e89"></i><i style="background:#E8B931"></i><i style="background:#fff"></i></div>
+          </div>
+        </div>
+        <div class="sec">PASSATI</div>
+        <div class="row">
+          <div class="pc sm back">
+            <div class="msg">Pioggia, Guinness e quella libreria a Temple Bar. Da rifare. A&amp;F</div>
+            <div class="div"></div>
+            <div class="stamp"><div style="width:28px;height:33px;background:#1f5c46;color:#fff"><svg width="18" height="18"><use href="#shamrock"/></svg></div></div>
+            <svg class="pm" width="78" height="52" style="right:6px;top:22px;color:#B5452F"><use href="#annullo"/></svg>
+            <div class="pmtxt" style="right:57px;top:39px;width:30px;color:#B5452F">DUBLINO<br>12·12·26</div>
+            <div class="addr">DUBLINO<br>10 – 12 DIC 2026</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<p class="note">Valido per tutte: il francobollo usa colori e simbolo già presenti nel tema del viaggio, quindi nessun dato nuovo serve per A e B. La C richiede una frase per viaggio (nuovo campo, oppure la prima riga del diario).</p>
