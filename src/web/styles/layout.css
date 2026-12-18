@@ -76,9 +76,10 @@ body.no-scroll { overflow: hidden; }
     margin: 0;
     padding: 0 var(--content-px) 56px;
   }
-  /* Compact header bleeds to the column edges; running text keeps a readable width. */
+  /* Compact header bleeds to the column edges; running text keeps a readable width,
+     and a confirmation asked by a page still covers the whole window. */
   .trip-shell .trip-content > .trip-header { margin: 0 calc(var(--content-px) * -1) 24px; }
-  .trip-shell .trip-content > :not(.trip-header) { max-width: 1180px; }
+  .trip-shell .trip-content > :not(.trip-header, .confirm-backdrop) { max-width: 1180px; }
   /* Running-text pages (Info, Diario, Modifiche) keep a readable line length. */
   .trip-shell .trip-content > .readable { max-width: 880px; }
   /* "Sezione non trovata" stays a compact box, aligned with the content. */
