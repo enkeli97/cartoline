@@ -517,7 +517,8 @@ describe("scripts", () => {
     const s = read("deploy.sh");
     for (const part of ["package.json", "package-lock.json", "drizzle", "dist", "legacy", "verify-runtime.sh", "cartoline-admin.sh"]) expect(s).toContain(part);
     expect(s).toContain("npm ci --omit=dev --ignore-scripts");
-    expect(s).toContain("npm rebuild better-sqlite3");
+    // better-sqlite3 ships its binary; a rebuild would need make on the server (#49).
+    expect(codeLines(s).join("\n")).not.toContain("npm rebuild");
     expect(s).toContain("--force");
     expect(s).toMatch(/run rm -rf dist\nrun npm run build:all/);
     expect(codeLines(s).join("\n")).not.toMatch(/drizzle-kit|git pull/);

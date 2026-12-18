@@ -22,8 +22,7 @@ Dal Mac, con l'albero git pulito:
   2. prepara la release (dist/, drizzle/, legacy/, package.json, package-lock.json,
      deploy/verify-runtime.sh, deploy/cartoline-admin.sh) e la copia con rsync in
      /opt/cartoline/releases/<sha>;
-  3. sul server: npm ci --omit=dev --ignore-scripts, npm rebuild better-sqlite3
-     e deploy/verify-runtime.sh;
+  3. sul server: npm ci --omit=dev --ignore-scripts e deploy/verify-runtime.sh;
   4. ssh -t (chiede la password di sudo): backup del database (tiene gli ultimi
      10 pre-deploy), current -> nuova release, controllo di /health sul socket
      della web app dopo sudo systemctl restart cartoline;
@@ -178,10 +177,11 @@ run cp -R drizzle legacy package.json package-lock.json "$STAGE/release/"
 run cp deploy/verify-runtime.sh deploy/cartoline-admin.sh "$STAGE/release/deploy/"
 
 run rsync -a --delete --exclude=/node_modules/ "$STAGE/release/" "$REMOTE:$REL/"
-# Install scripts are off for every package; only better-sqlite3 is rebuilt (prebuilt binary).
+# Install scripts are off for every package: better-sqlite3 ships its Linux binary in the npm package.
+# No `npm rebuild`: it runs node-gyp, which needs make even when there is nothing to compile.
 # go-w on the server: the release must not be writable by anyone but antonio (cartoline only
 # reads it). Done there because the Mac's openrsync ignores rsync's --chmod.
-run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; npm rebuild better-sqlite3; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh; cmp -s deploy/cartoline-admin.sh /usr/local/sbin/cartoline-admin || echo 'Attenzione: /usr/local/sbin/cartoline-admin è diverso da quello della release: rilancia deploy/setup-server.sh --apply'"
+run ssh "$REMOTE" "set -e; cd $REL; npm ci --omit=dev --ignore-scripts --no-audit --no-fund; chmod -R go-w,go+rX .; bash deploy/verify-runtime.sh; cmp -s deploy/cartoline-admin.sh /usr/local/sbin/cartoline-admin || echo 'Attenzione: /usr/local/sbin/cartoline-admin è diverso da quello della release: rilancia deploy/setup-server.sh --apply'"
 
 # Backup (old code, old schema) before current moves, then switch and restart.
 # cartoline-admin is the root-owned copy installed by setup-server.sh, never the release's own.
