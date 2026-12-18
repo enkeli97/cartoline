@@ -97,7 +97,7 @@
     position: absolute;
     right: -24px;
     bottom: -28px;
-    opacity: 0.14;
+    opacity: 0.14; /* WATERMARK in theme.ts */
     color: var(--c-accent-bright);
   }
   .stripe { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--stripe); }

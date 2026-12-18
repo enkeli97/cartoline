@@ -180,6 +180,8 @@ describe("postcard front", () => {
   it("is the trip's own colour when light text reads on it", () => {
     expect(front("#1C4532", "#B8860B").front).toBe("#1C4532");
     expect(front("#1d4e89", "#f2b705").front).toBe("#1d4e89");
+    expect(front("#c8102e", "#f2b705").front).toBe("#c8102e");
+    expect(front("#1a6b3c", "#c9a227").front).toBe("#1a6b3c");
   });
   it.each(["#f3e9c8", "#ffffff", "#e8743b", "#7fb7be", "#ffd400", "#808080", "#000000", "#1C4532"])(
     "keeps every text readable on %s, also where it crosses the watermark",

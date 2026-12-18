@@ -7,8 +7,8 @@ const INK = "#1a241f";
 const WHITE = "#ffffff";
 /** Light text on a postcard front (Postcard.svelte). */
 const FRONT_TEXT = "#f8f5ee";
-/** Above AA, so that text crossing the faint watermark still has 4.5:1. */
-const FRONT_RATIO = 7;
+/** Opacity of the motif watermark on the front (Postcard.svelte). */
+const WATERMARK = 0.14;
 
 type RGB = [number, number, number];
 
@@ -47,6 +47,19 @@ export function contrastRatio(a: string, b: string): number {
 function reach(hex: string, bg: string, target: 0 | 255, ratio = 4.5): string {
   let c = hex;
   for (let i = 1; i <= 20 && contrastRatio(c, bg) < ratio; i++) c = mix(hex, target, i / 20);
+  return c;
+}
+
+/** `top` at `alpha` opacity over `under`. */
+function blend(top: string, under: string, alpha: number): string {
+  const b = parse(under);
+  return "#" + parse(top).map((c, i) => Math.round(c * alpha + b[i]! * (1 - alpha)).toString(16).padStart(2, "0")).join("");
+}
+
+/** The primary, darkened only until light text reads on it (AA), also where it crosses the watermark. */
+function postcardFront(primary: string, watermark: string): string {
+  let c = primary;
+  for (let i = 1; i <= 20 && contrastRatio(FRONT_TEXT, blend(watermark, c, WATERMARK)) < 4.5; i++) c = mix(primary, 0, i / 20);
   return c;
 }
 
@@ -96,7 +109,8 @@ export function applyTheme(el: HTMLElement, theme: Theme): ResolvedTheme {
   const paper = theme.paper ?? DEFAULT_PAPER;
   const primaryDeep = reach(mix(primary, 0, 0.35), WHITE, 0);
   const accentSoft = mix(accent, 255, 0.82);
-  const front = reach(primary, FRONT_TEXT, 0, FRONT_RATIO);
+  const accentBright = reach(mix(accent, 255, 0.2), primaryDeep, 255);
+  const front = postcardFront(primary, accentBright);
   const motif = motifFor(theme.motif).name;
   const set: Record<(typeof VARS)[number], string> = {
     "--c-primary": primary,
@@ -104,15 +118,14 @@ export function applyTheme(el: HTMLElement, theme: Theme): ResolvedTheme {
     "--c-primary-deep": primaryDeep,
     "--c-accent-soft": accentSoft,
     "--c-primary-soft": mix(primary, 255, 0.88),
-    "--c-accent-bright": reach(mix(accent, 255, 0.2), primaryDeep, 255),
+    "--c-accent-bright": accentBright,
     "--c-accent-ink": reach(mix(accent, 0, 0.6), accentSoft, 0),
     "--c-on-primary": onColor(primary),
     "--c-on-accent": onColor(accent),
     // The motif on the stamp: 3:1 is the WCAG level for graphics.
     "--c-stamp-ink": contrastRatio(accent, primary) >= 3 ? accent : onColor(primary),
-    // The postcard front: the primary itself, darkened only as far as its light text needs.
     "--c-front": front,
-    "--c-front-accent": reach(mix(accent, 255, 0.45), front, 255, FRONT_RATIO),
+    "--c-front-accent": reach(mix(accent, 255, 0.45), blend(accentBright, front, WATERMARK), 255),
     "--c-paper": paper,
     "--bg": paper,
     "--font-display": fontStack(theme.displayFont),
