@@ -11,9 +11,12 @@ describe("OAuth pages", () => {
     expect(html).toContain("&lt;b&gt;no&lt;/b&gt;");
   });
   it("keeps the form as it was", () => {
-    expect(login).toContain('<form method="post" action="/oauth/authorize"><input type="hidden" name="request_id" value="r&quot;1">');
-    expect(login).toContain('autocomplete="username"');
-    expect(login).toContain('autocomplete="current-password"');
+    expect(login.match(/<form[\s\S]*<\/form>/)?.[0]).toBe(
+      '<form method="post" action="/oauth/authorize"><input type="hidden" name="request_id" value="r&quot;1">' +
+        '<label for="u">Nome utente</label><input id="u" name="username" autocomplete="username" autocapitalize="none" required maxlength="64">' +
+        '<label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required maxlength="200">' +
+        '<button type="submit">Accedi</button></form>',
+    );
     expect(login).toContain("Continua solo se hai appena aggiunto Cartoline in Claude da questo dispositivo.");
   });
   it("keeps the CSP", () => {
