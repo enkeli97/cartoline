@@ -2,7 +2,7 @@
 
 ## What exists
 
-All in `/media/hdd-data/cartoline/backups/`, each a complete copy of the database:
+On the server, all in `/media/hdd-data/cartoline/backups/`, each a complete copy of the database:
 
 | File | Made | Kept |
 |---|---|---|
@@ -11,7 +11,7 @@ All in `/media/hdd-data/cartoline/backups/`, each a complete copy of the databas
 | `pre-prune-<UTC>.db` | before old revisions are pruned | newest 5 |
 | `manuale-<UTC>.db` | `sudo cartoline-admin db-backup` | until deleted by hand |
 
-They sit on the same disk as the database: they protect from mistakes and corruption, **not** from losing the disk. The weekly offsite copy is still open: Antonio has to choose its destination (spec section 13, #28).
+They sit on the same disk as the database: they protect from mistakes and corruption, **not** from losing the disk. For that there is a weekly copy on Antonio's Mac, in `~/Library/Application Support/Cartoline/backups/` (newest 12): see "The weekly copy on the Mac".
 
 Did the last night work?
 
@@ -36,6 +36,37 @@ An empty database is never copied and never makes old copies go away.
   3. Otherwise restore the newest nightly copy with the block below. It keeps the empty database aside.
   4. Run `sudo systemctl start cartoline-backup.service`: when it succeeds, the failure is cleared.
 - **The job succeeded with that notice** (`nessun backup da salvare`): there are no nightly copies yet, which is normal before the first import. If trips had already been entered, treat it as the case above and look for a `pre-deploy-*.db` or `manuale-*.db`.
+
+## The weekly copy on the Mac
+
+The Mac pulls the copy over Tailscale with the same ssh access as `deploy/deploy.sh`; the server has no access to the Mac. Every day at 12:30, or at the next wake-up, and at every login, a launchd agent runs `copy`. It does nothing until the newest copy on the Mac is 7 days old. Then it takes the newest `nightly-*.db`, proves it restorable with the check below, and only then gives it its final name and deletes all but the newest 12. A failed run never deletes a copy.
+
+Antonio runs these from the repo (without `--apply` they only show the plan):
+
+```bash
+deploy/mac-backup.sh install --apply   # compile, install and activate; the first copy starts at once
+deploy/mac-backup.sh status            # agent, copies and log
+deploy/mac-backup.sh copy --apply      # run it now (still only if 7 days have passed)
+deploy/mac-backup.sh remove --apply    # deactivate; the copies stay
+```
+
+Install it after the first nightly backup exists on the server, with ssh already working from the Terminal: the host key must be known, because the job never accepts a new one. `install` makes its own copy of the script and of the restore check in `~/Library/Application Support/Cartoline/copia-settimanale/`, so moving the repo or changing branch does not matter. Run `install --apply` again after a release that changes the database schema, after a new Node major version, or after changing the script.
+
+**ssh key.** The job cannot ask for a passphrase. If the key has one, store it once with `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`; the job loads it from the keychain.
+
+**Notifications.** The log is `~/Library/Logs/cartoline-copia-settimanale.log`. A macOS notification appears when something needs attention; if the one sent by `install` does not show up, allow them in System Settings > Notifications (Script Editor).
+
+| Notification | What to do |
+|---|---|
+| `home-server non raggiungibile …` | Only after 14 days without a new copy. Check Tailscale on both sides and `ssh antonio@home-server`; the log has the ssh error |
+| `il backup notturno … sembra fermo` | The newest nightly on the server is 3 or more days old: see "Did the last night work?" above |
+| `nessun backup notturno valido`, `… non si legge` | Same check; also that the HDD is mounted |
+| `… non supera la prova di ripristino` | The file was discarded. If the log says the database is damaged, look at the server's backups now. If a deploy has just changed the schema, run `install --apply` again |
+| `il controllo dei backup non parte` | Node was upgraded or removed: `install --apply` again |
+
+Because the server is contacted about once a week, a stopped nightly backup can take up to about ten days to be noticed here.
+
+**Privacy.** The file holds password and token hashes. The directory is 0700 and the files are 0600; it is not a folder that iCloud Drive syncs. Keep FileVault on. Time Machine does include it, which is one more copy, so the Time Machine disk should be encrypted too; to leave it out: `tmutil addexclusion ~/Library/Application\ Support/Cartoline/backups`.
 
 ## Prove that a backup can be restored
 
@@ -125,6 +156,18 @@ Then check:
 1. `systemctl status cartoline` is active and `sudo curl -fsS --unix-socket /run/cartoline/web.sock http://localhost/health` answers (only root and `cartoline` can open the socket).
 2. In the app, open a trip: days, notes, checks and `Modifiche` are there.
 3. Passwords and Claude's access are restored too, as they were at backup time. If a password was changed or an access revoked after the backup, do it again: `sudo cartoline-admin set-password --user <id>`, `sudo cartoline-admin oauth-revoke --user <id>`.
+
+### From the copy on the Mac
+
+When the server's disk, or all its backups, are gone. If the disk was replaced, first run `deploy/setup-server.sh --apply` and `deploy/deploy.sh --apply`, so that the app runs (with an empty database). Then, on the Mac, choose the file and send it to the server:
+
+```bash
+F=nightly-AAAAMMGGTHHMMSSZ.db
+npm run db:check-backup -- --file "$HOME/Library/Application Support/Cartoline/backups/$F"
+scp "$HOME/Library/Application Support/Cartoline/backups/$F" antonio@home-server:/media/hdd-data/cartoline/backups/
+```
+
+Run the restore block above on the server with the same name in `B`. Up to a week of changes is lost, or more if the last copies failed. On a disk that is not exFAT `antonio` cannot write there: `scp` the file to `/tmp/` and then, on the server, `sudo install -o cartoline -g cartoline -m 600 /tmp/<file> /media/hdd-data/cartoline/backups/ && rm /tmp/<file>`.
 
 ### If the block stops before the end
 

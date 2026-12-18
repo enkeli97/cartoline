@@ -19,8 +19,9 @@ const SCRIPTS = [
   "deploy.sh",
   "verify-runtime.sh",
   "cartoline-admin.sh",
+  "mac-backup.sh",
 ];
-const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "loopback-guard.sh", "deploy.sh"];
+const MUTATING = ["install-node.sh", "setup-server.sh", "tailscale.sh", "loopback-guard.sh", "deploy.sh", "mac-backup.sh"];
 const STUBS = ["sudo", "systemctl", "tailscale", "useradd", "usermod", "apt-get", "ssh", "rsync", "npm", "curl", "install", "ln", "chown", "chmod", "nft", "rm"];
 
 /** Every text file git knows about (tracked or new and not ignored). */

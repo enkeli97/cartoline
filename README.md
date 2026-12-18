@@ -100,6 +100,7 @@ In produzione `CARTOLINE_DEV_USER` e `CARTOLINE_MCP_DEV_USER` non si impostano m
 | `npm run build` | compila la web app |
 | `npm run import:dublino -- --db <file>` | importa il viaggio di Dublino |
 | `npm run user:set-login -- --user <id> --login <login>` | collega un utente al suo login Tailscale |
+| `deploy/mac-backup.sh install --apply` | attiva sul Mac la copia settimanale del database del server ([docs/backup-restore.md](docs/backup-restore.md)) |
 | `npm run db:generate` | genera una migration dopo una modifica allo schema |
 
 Su ogni pull request GitHub Actions lancia controllo dei tipi, test e build.
