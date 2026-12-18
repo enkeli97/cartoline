@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { TripDoc } from "../../shared/trip.js";
   import { GUIDE_SECTIONS, TRIP_SECTIONS, dayEntries, tripDatesLine } from "../lib/navigation.js";
-  import Icon from "./Icon.svelte";
+  import BrandMark from "./BrandMark.svelte";
 
   let {
     trip,
@@ -81,7 +81,7 @@
   </nav>
 
   <div class="sb-foot">
-    <button type="button" class="sb-home" onclick={onhome}><Icon name="left" size={16} /> Tutti i viaggi</button>
+    <button type="button" class="sb-home" onclick={onhome}><BrandMark size={24} /> Tutti i viaggi</button>
   </div>
 </aside>
 

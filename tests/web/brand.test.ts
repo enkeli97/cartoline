@@ -18,6 +18,14 @@ it.each([
   expect(logoGroup(file)).toBe(logoGroup(SOURCE));
 });
 
+it.each(["Sidebar", "NavSheet"])("%s uses the logo on its single way home", (name) => {
+  const src = readFileSync(`src/web/components/${name}.svelte`, "utf8");
+  const buttons = src.match(/<button[^>]*onclick=\{onhome\}>[\s\S]*?<\/button>/g) ?? [];
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0]).toContain("<BrandMark size={24} />");
+  expect(buttons[0]).toContain("Tutti i viaggi");
+});
+
 const PUBLIC = "src/web/public";
 const pngSize = (name: string) => {
   const b = readFileSync(`${PUBLIC}/${name}`);
