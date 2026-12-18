@@ -52,7 +52,7 @@ describe("nightlyBackup", () => {
     expect(r.file).toBe(join(backups, NEW));
     expect(r.removed).toEqual([]);
     expect(left()).toEqual([NEW]);
-    const copy = new Database(r.file, { readonly: true });
+    const copy = new Database(r.file!, { readonly: true });
     try {
       expect(copy.pragma("integrity_check", { simple: true })).toBe("ok");
       expect(copy.pragma("journal_mode", { simple: true })).toBe("delete");
@@ -110,22 +110,32 @@ describe("nightlyBackup", () => {
     expect(left()).toEqual(old);
   });
 
-  it("keeps the copy of a database with no trips, but warns and rotates nothing", async () => {
-    // What openDb leaves when the real database has disappeared: good backups must outlive it.
+  // What openDb leaves when the real database has disappeared.
+  const freshDb = () => {
     const fresh = join(dir, "fresh.db");
     closeDb(openDb(fresh));
+    return fresh;
+  };
+
+  it("fails on a database with no trips when nightly copies exist: no new copy, nothing rotated", async () => {
     const old = past(31);
     plant(old);
-    const r = await nightlyBackup({ dbPath: fresh, now: NOW });
-    expect(r.removed).toEqual([]);
-    expect(r.warnings).toEqual([expect.stringContaining("nessun viaggio")]);
-    expect(left()).toEqual([...old, NEW].sort());
+    await expect(nightlyBackup({ dbPath: freshDb(), now: NOW })).rejects.toThrow(/nessun viaggio.*probabilmente sono spariti/);
+    expect(left()).toEqual(old);
+  });
+
+  it("before the first import only gives a notice and keeps no copy", async () => {
+    const others = ["pre-deploy-20260101T000000Z-abcdef1.db", "nightly-2020.db"]; // not nightly copies
+    plant(others);
+    const r = await nightlyBackup({ dbPath: freshDb(), now: NOW });
+    expect(r).toEqual({ file: null, bytes: 0, removed: [], warnings: [expect.stringContaining("nessun viaggio")] });
+    expect(left()).toEqual(others.sort());
   });
 
   it("copies the state at the start, whatever is written meanwhile", async () => {
     const running = nightlyBackup({ dbPath, now: NOW });
     upsertUser(db, { id: "francesca", name: "Francesca", tailscaleLogin: "francesca@example.com" });
-    const copy = new Database((await running).file, { readonly: true });
+    const copy = new Database((await running).file!, { readonly: true });
     try {
       expect(copy.prepare("SELECT id FROM users").pluck().all()).toEqual(["antonio"]);
     } finally {
@@ -208,13 +218,18 @@ describe("db-nightly CLI", () => {
     expect(err).toHaveBeenLastCalledWith(expect.stringContaining("non esiste"));
   });
 
-  it("prints the no-trips warning and does not fail", async () => {
+  it("on a database with no trips exits 0 without nightly copies, 1 with them", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const fresh = join(dir, "fresh.db");
     closeDb(openDb(fresh));
     await cli({ CARTOLINE_DB: fresh }, exit);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^Attenzione: .*nessun viaggio/));
+    expect(log).not.toHaveBeenCalled(); // no "verificato" line without a copy
+    plant(past(1));
+    await expect(cli({ CARTOLINE_DB: fresh }, exit)).rejects.toThrow("exit 1");
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Errore: .*nessun viaggio/));
   });
 
   it.each(["db-nightly.ts", "db-check-backup.ts"])("%s runs through a link such as /opt/cartoline/current", (script) => {

@@ -11,6 +11,7 @@
 - The live database is opened read-only, so the job can never migrate, change or create it.
 - `backups/` is writable by others, so names read from it are untrusted. Only regular files named exactly `nightly-<UTC stamp>.db`, with a real date not later than the copy just made, are counted or deleted. A planted file dated in the future therefore cannot push real backups out.
 - The copy is built in a new `.nightly-XXXXXX` directory inside `backups/`, checked there, then renamed. A final name never points to an unchecked file.
+- A database without trips is never copied. If nightly copies already exist the run fails, because the data has probably disappeared; before the first import it only gives a notice.
 - A failure exits non-zero. The unit is `Type=oneshot`, so the failure shows in `systemctl --failed` until the next good run.
 - The weekly offsite copy is **not** built: its destination is still open for Antonio (spec section 13). #28 stays open for it.
 

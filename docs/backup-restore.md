@@ -22,9 +22,20 @@ journalctl -u cartoline-backup -n 20
 ls -l /media/hdd-data/cartoline/backups/
 ```
 
-Look at the date of the newest `nightly-*.db` too. If the HDD is not mounted, the backup does not start at all: `systemctl --failed` then lists the mount unit (`media-hdd\x2ddata.mount`), not `cartoline-backup.service`. A warning `nessun viaggio nel database` in the log means the database is empty: the copy is kept, but no old backup is deleted.
+Look at the date of the newest `nightly-*.db` too. If the HDD is not mounted, the backup does not start at all: `systemctl --failed` then lists the mount unit (`media-hdd\x2ddata.mount`), not `cartoline-backup.service`.
 
 To run it now: `sudo systemctl start cartoline-backup.service`. The units are installed by `deploy/setup-server.sh --apply`; run it again after changing them. Installed before a release that contains the backup script is live, the job fails visibly until that release is deployed.
+
+### If the log says `nessun viaggio nel database`
+
+An empty database is never copied and never makes old copies go away.
+
+- **The job failed** (`… i dati probabilmente sono spariti`): nightly copies exist, but the live database has no trips. The file was probably deleted or replaced, and the app made a new, empty one when it started. It fails every night until this is solved.
+  1. Do not import or create trips, and do not deploy: both write to the wrong database.
+  2. Check that the disk is mounted and which database is in use: `findmnt /media/hdd-data`, `sudo grep CARTOLINE_DB /etc/cartoline/env`, `ls -la /media/hdd-data/cartoline`. If the disk or the path is wrong, fix that first: the real database may still be there.
+  3. Otherwise restore the newest nightly copy with the block below. It keeps the empty database aside.
+  4. Run `sudo systemctl start cartoline-backup.service`: when it succeeds, the failure is cleared.
+- **The job succeeded with that notice** (`nessun backup da salvare`): there are no nightly copies yet, which is normal before the first import. If trips had already been entered, treat it as the case above and look for a `pre-deploy-*.db` or `manuale-*.db`.
 
 ## Prove that a backup can be restored
 

@@ -31,7 +31,7 @@ beforeEach(async () => {
   setCheck(live, T, stops.at(-1)!.id, true, "francesca");
   addNote(live, T, { stopId: stops[0]!.id, author: "francesca", body: "Bellissimo" });
   addNote(live, T, { stopId: null, author: "antonio", body: "Da rifare" });
-  ({ file } = await nightlyBackup({ dbPath }));
+  file = (await nightlyBackup({ dbPath })).file!;
 });
 afterEach(() => {
   vi.restoreAllMocks();

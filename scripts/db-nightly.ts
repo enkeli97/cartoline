@@ -17,7 +17,7 @@ export async function cli(
     const { file, bytes, removed, warnings } = await nightlyBackup({ dbPath });
     for (const w of warnings) console.warn(`Attenzione: ${w}`);
     for (const n of removed) console.log(`Rimosso il vecchio backup ${n}`);
-    console.log(`Backup notturno verificato: ${file} (${Math.ceil(bytes / 1024)} KB)`);
+    if (file) console.log(`Backup notturno verificato: ${file} (${Math.ceil(bytes / 1024)} KB)`);
   } catch (e) {
     console.error(`Errore: backup notturno non riuscito. ${(e as Error).message}`);
     exit(1);

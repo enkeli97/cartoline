@@ -39,8 +39,10 @@ function syncDir(dir: string): void {
  * Nightly backup (#28): copies `dbPath` to `backups/nightly-<UTC stamp>.db` beside it, then keeps
  * the newest `keep` nightly files. The copy is made and checked in a new directory inside
  * `backups/` and only then renamed, so a nightly name never points to an unchecked file; if
- * anything fails before that, nothing is deleted. A copy without any trip is kept but rotates
- * nothing: `openDb` recreates a missing database, and empty copies must not push good ones out.
+ * anything fails before that, nothing is deleted. A copy without any trip is never
+ * kept, so it cannot push good ones out: `openDb` recreates a missing database, so if nightly
+ * copies exist the data has probably disappeared and this throws. Without any (before the first
+ * import) it returns `file: null` and a warning.
  *
  * `backups/` is writable by others (exFAT, group hdd-data), so its names are untrusted: only
  * regular files with an exact nightly name, not later than the new one, are counted or deleted,
@@ -51,7 +53,7 @@ export async function nightlyBackup(opts: {
   now?: Date;
   keep?: number;
   verify?: (file: string) => number;
-}): Promise<{ file: string; bytes: number; removed: string[]; warnings: string[] }> {
+}): Promise<{ file: string | null; bytes: number; removed: string[]; warnings: string[] }> {
   const { dbPath, now = new Date(), keep = KEEP, verify = verifyBackup } = opts;
   if (!existsSync(dbPath)) throw new Error(`Il database ${dbPath} non esiste.`);
   const dir = join(dirname(dbPath), "backups");
@@ -66,7 +68,6 @@ export async function nightlyBackup(opts: {
   const warnings = removeStaleStages(dir, now);
   const stage = mkdtempSync(join(dir, ".nightly-"));
   let bytes: number;
-  let trips: number;
   try {
     const copy = join(stage, COPY);
     // Read-only and without openDb: the job never migrates or changes the live database.
@@ -80,7 +81,13 @@ export async function nightlyBackup(opts: {
       live.close();
     }
     makeSelfContained(copy);
-    trips = verify(copy);
+    if (verify(copy) === 0) {
+      const empty = `nessun viaggio nel database ${dbPath}`;
+      if (nightlyNames(dir, name).length > 0)
+        throw new Error(`${empty}, ma esistono backup notturni: i dati probabilmente sono spariti. Nessun backup è stato salvato o rimosso. Vedi docs/backup-restore.md.`);
+      warnings.push(`${empty}: nessun backup da salvare.`);
+      return { file: null, bytes: 0, removed: [], warnings };
+    }
     renameSync(copy, file);
   } finally {
     // Must not hide the real error, nor fail a run whose copy is already in place.
@@ -92,19 +99,18 @@ export async function nightlyBackup(opts: {
   }
   syncDir(dir); // the new name is on disk before any old file goes
 
-  if (trips === 0) {
-    warnings.push(`nessun viaggio nel database ${dbPath}: copia salvata, ma nessun vecchio backup è stato rimosso. Controlla il database.`);
-    return { file, bytes, removed: [], warnings };
-  }
-
-  const removed = readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && isNightlyName(e.name) && e.name <= name)
-    .map((e) => e.name)
-    .sort()
-    .reverse()
-    .slice(keep);
+  const removed = nightlyNames(dir, name).slice(keep);
   for (const n of removed) rmSync(join(dir, n), { force: true });
   return { file, bytes, removed, warnings };
+}
+
+/** Names of the nightly copies in `dir` (regular files only) not later than `newest`, newest first. */
+function nightlyNames(dir: string, newest: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile() && isNightlyName(e.name) && e.name <= newest)
+    .map((e) => e.name)
+    .sort()
+    .reverse();
 }
 
 /** Cleans up after runs that were killed; a problem here is a warning, never a missed backup. */
