@@ -40,7 +40,7 @@ Pruning keeps the first and last revision of an old `done` trip. The first is us
 The per-username lock answers 429 only for existing usernames, so a caller can learn that a username exists. Accepted: there are two users.
 
 ### X-Forwarded-For can be spoofed locally
-Local processes on home-server can reach `127.0.0.1:3001` and set `X-Forwarded-For`, choosing their own per-IP bucket. The per-username and global limits still bound the damage. The opt-in loopback guard closes this too: see "Local processes can spoof headers on the loopback listeners" below.
+Local processes on home-server can reach `127.0.0.1:3001` and set `X-Forwarded-For`, choosing their own per-IP bucket. The per-username and global limits still bound the damage. The opt-in loopback guard closes this too: see "Local processes can spoof headers on the MCP listener" below.
 
 ### Funnel hostname is public
 `*.ts.net` names appear in Certificate Transparency logs, so expect scanners on the public surface (`/mcp`, `/oauth/*`, `/.well-known/*`).
@@ -51,8 +51,24 @@ The database and its backups live on `/media/hdd-data/cartoline`, an exFAT disk 
 ### No offsite backup yet
 The database is copied every night (`deploy/cartoline-backup.timer`, `nightly-*.db`, the newest 30), before every deploy (`pre-deploy-*.db`, the newest 10) and before pruning (`pre-prune-*.db`, the last 5), but always to `/media/hdd-data/cartoline/backups/`, on the same disk as the database: losing the disk loses everything. The weekly offsite copy of spec §10 waits for Antonio to choose its destination (spec §13: the Mac over Tailscale, or a cloud drive via rclone); tracked in #28. Restore procedure: [backup-restore.md](backup-restore.md).
 
-### Local processes can spoof headers on the loopback listeners
-The app listens on `127.0.0.1:3000` and `127.0.0.1:3001`, and any local process (qBittorrent, Plex, the Java app, a compromised service) can connect there directly. On 3000 it can send forged `Tailscale-User-Login` headers and act as Antonio or Francesca; on 3001 it can choose its own `X-Forwarded-For` bucket. The opt-in `deploy/loopback-guard.sh` closes this: it adds one nftables rule in its own table `inet cartoline` (`oifname "lo" tcp dport {3000,3001} meta skuid != 0 reject`), so only root (tailscaled, uid reported by `deploy/preflight.sh`) can connect, and reloads it at every start of `cartoline` through a systemd drop-in. It never touches other tables. With it on, local `curl` to 127.0.0.1:3000 from a normal user is refused too. A `systemctl restart nftables` (or anything else that flushes the whole ruleset) drops the guard until the next start of `cartoline`; `deploy/loopback-guard.sh --apply` restores it at once.
+### Local processes can spoof headers on the MCP listener
+Any local process (qBittorrent, Plex, the Java app, a compromised service) can connect to `127.0.0.1:3001` and choose its own `X-Forwarded-For` bucket. The opt-in `deploy/loopback-guard.sh` closes this: it adds one nftables rule in its own table `inet cartoline` (`oifname "lo" tcp dport 3001 meta skuid != 0 reject`), so only root (tailscaled, uid reported by `deploy/preflight.sh`) can connect, and reloads it at every start of `cartoline` through a systemd drop-in. It never touches other tables. A `systemctl restart nftables` (or anything else that flushes the whole ruleset) drops the guard until the next start of `cartoline`; `deploy/loopback-guard.sh --apply` restores it at once.
+
+The web app, which trusts `Tailscale-User-Login`, is closed to other local processes only with both of these (#59):
+
+- **The socket.** In production the web app listens only on `/run/cartoline/web.sock`, in a directory that only `cartoline` and root can enter, and refuses to start on a TCP port.
+- **The tag.** Any local process can open `https://<host>:8443` on the server itself. tailscaled then sees home-server as the caller and adds the login of its owner (Antonio), unless the node is tagged (Tailscale 1.106.5: `updateNodeByAddrLocked` in `ipn/ipnlocal/node_backend.go`, `addTailscaleIdentityHeaders` in `ipn/ipnlocal/serve.go`). home-server must have `tag:cartoline`: `deploy/tailscale.sh up` publishes nothing without it and `deploy/preflight.sh` reports a FAIL. Logging the server in again with a user account removes the tag while 8443 stays published, so run `deploy/preflight.sh` after any login. What tagging changes (ownership, access rules, SSH, key expiry) is in `deploy/tailscale-acl.example.hujson`: read it before assigning the tag.
+
+Check on the server, as a user other than root and `cartoline`: `curl https://<host>.<tailnet>.ts.net:8443/api/me` must answer 401.
+
+Who can still act as Antonio or Francesca: root; code running as `cartoline`; processes running as `antonio`, who owns `/opt/cartoline/releases` and so the code that the service runs; members of group `hdd-data`, who can write the database, including the logins it maps to users (see "Database on the exFAT HDD"). Outside those:
+
+- any device logged in to the tailnet as either user, and any process on it: Tailscale vouches for the device's owner, not for the person or program using it;
+- whoever controls either user's Tailscale login account (the identity provider behind it), or administers the tailnet: they can add a device as that user or remove the server's tag;
+- through MCP only, a local user of the server who cracks a password: the scrypt hashes are readable by every local user on the exFAT HDD.
+
+### Moving a server from TCP 3000 to the socket
+A server set up before #59 has `PORT=3000` in `/etc/cartoline/env` and `tailscale serve` on 8443 pointing to `http://127.0.0.1:3000`. Switch in this order: `deploy/tailscale.sh off --apply` (a target on a port that nothing holds could be taken by any local process); in `/etc/cartoline/env` remove `PORT=` and add `CARTOLINE_WEB_SOCKET=/run/cartoline/web.sock`; `deploy/setup-server.sh --apply` (new unit); `deploy/deploy.sh --apply`; `deploy/tailscale.sh up --apply`; `deploy/loopback-guard.sh --apply` if it was on. The web app and MCP are unreachable from `off` to `up`. With the old env file the new release stops at startup with an Italian error. `deploy/deploy.sh --rollback` refuses to go back to a release that listens on TCP 3000. No server is in this state today (#49).
 
 ### Rapid repeated check toggles
 Tapping a stop's check on, off and on again while the first request fails can still revert the wrong state (`revertCheck` in `src/web/lib/checks.ts`). Tracked in #29.

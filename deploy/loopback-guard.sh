@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # OPT-IN guard against local header spoofing: other local processes (any non-root
-# user) could connect to 127.0.0.1:3000/3001 and send forged Tailscale-* or
+# user) could connect to 127.0.0.1:3001 (MCP + OAuth) and send forged
 # X-Forwarded-For headers. This adds one nftables rule, in its own table
-# `inet cartoline`, that rejects loopback connections to 3000/3001 from any uid but
+# `inet cartoline`, that rejects loopback connections to 3001 from any uid but
 # root (tailscaled runs as root: deploy/preflight.sh reports its uid).
+# The web app does not need this rule: its unix socket can be opened only by root and cartoline
+# (#59). Local requests to https://<host>:8443 are a different path, and are safe only while
+# home-server has tag:cartoline (checked by deploy/tailscale.sh up and deploy/preflight.sh).
 # It never touches or flushes any other table.
 # The rule is reloaded at every start of cartoline through a systemd drop-in
 # (ExecStartPre=+<nft> -f, with the path found by command -v), so it survives
@@ -18,16 +21,18 @@ usage() {
   cat <<'EOF'
 Uso: deploy/loopback-guard.sh [--apply] [--remove]
 
-Facoltativo. Blocca le connessioni locali a 127.0.0.1:3000 e :3001 da qualunque
+Facoltativo. Blocca le connessioni locali a 127.0.0.1:3001 da qualunque
 utente tranne root (tailscaled), così altri programmi del server non possono
-fingersi Tailscale. Crea solo la tabella nftables `inet cartoline` (le altre
-tabelle non vengono toccate), il file /etc/cartoline/loopback-guard.nft e un
+fingersi Tailscale. La web app non è coperta da questa regola: la proteggono il
+socket unix e il tag tag:cartoline di home-server (deploy/preflight.sh li controlla).
+Crea solo la tabella nftables `inet cartoline` (le altre tabelle non vengono
+toccate), il file /etc/cartoline/loopback-guard.nft e un
 drop-in di cartoline.service che ricarica la regola a ogni avvio.
   (nessuna opzione)  mostra i comandi ([dry-run])
   --apply            applica (chiede conferma, poi usa sudo)
   --remove --apply   toglie tabella, file e drop-in
-Nota: dopo l'attivazione anche curl da antonio verso 127.0.0.1:3000 viene
-rifiutato; usa https://<host>:8443/health.
+Nota: dopo l'attivazione anche curl da antonio verso 127.0.0.1:3001 viene
+rifiutato; usa l'indirizzo pubblico.
 EOF
 }
 
@@ -81,7 +86,7 @@ delete table inet cartoline
 table inet cartoline {
   chain output {
     type filter hook output priority 0; policy accept;
-    oifname "lo" tcp dport { 3000, 3001 } meta skuid != 0 reject
+    oifname "lo" tcp dport 3001 meta skuid != 0 reject
   }
 }'
 DROPIN_TEXT="[Service]

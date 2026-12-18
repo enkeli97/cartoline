@@ -20,7 +20,7 @@ const HEADERS = { "Content-Type": "application/json", Accept: "application/json,
 const CFG: Config = {
   nodeEnv: "production",
   dbPath: "x",
-  port: 3000,
+  webListen: { path: "/run/cartoline/web.sock" },
   mcpPort: 3001,
   publicUrl: PUB,
   publicHost: "home-server.tail1234.ts.net",
@@ -284,7 +284,7 @@ describe("oauth routes on the public listener", () => {
   });
 });
 
-describe("web listener (3000)", () => {
+describe("web listener", () => {
   it("/oauth/* and /.well-known/* are 404 on the web app", async () => {
     const staticDir = mkdtempSync(join(tmpdir(), "cartoline-web-"));
     try {

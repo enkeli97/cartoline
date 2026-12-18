@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "../../src/server/config.js";
 
-const PROD = { NODE_ENV: "production", CARTOLINE_DB: "/data/v.db", CARTOLINE_PUBLIC_URL: "https://home-server.tail1234.ts.net" };
+const SOCK = "/run/cartoline/web.sock";
+const PROD = {
+  NODE_ENV: "production", CARTOLINE_DB: "/data/v.db", CARTOLINE_PUBLIC_URL: "https://home-server.tail1234.ts.net", CARTOLINE_WEB_SOCKET: SOCK,
+};
 
 describe("loadConfig", () => {
   it("applies defaults outside production", () => {
     const c = loadConfig({ CARTOLINE_DB: "x.db" });
     expect(c).toMatchObject({
-      nodeEnv: "development", dbPath: "x.db", port: 3000, mcpPort: 3001,
+      nodeEnv: "development", dbPath: "x.db", webListen: { port: 3000 }, mcpPort: 3001,
       publicUrl: null, publicHost: null, redirectUris: ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"],
     });
   });
@@ -18,7 +21,26 @@ describe("loadConfig", () => {
       expect(() => loadConfig({ CARTOLINE_DB: "x", PORT: bad }), bad).toThrow(ConfigError);
       expect(() => loadConfig({ CARTOLINE_DB: "x", MCP_PORT: bad }), bad).toThrow(ConfigError);
     }
-    expect(loadConfig({ CARTOLINE_DB: "x", PORT: "8080", MCP_PORT: "9090" })).toMatchObject({ port: 8080, mcpPort: 9090 });
+    expect(loadConfig({ CARTOLINE_DB: "x", PORT: "8080", MCP_PORT: "9090" })).toMatchObject({ webListen: { port: 8080 }, mcpPort: 9090 });
+  });
+
+  it("production listens on the unix socket and refuses TCP for the web app", () => {
+    expect(loadConfig(PROD)).toMatchObject({ webListen: { path: SOCK }, mcpPort: 3001 });
+    expect(() => loadConfig({ ...PROD, CARTOLINE_WEB_SOCKET: undefined })).toThrow(/in produzione CARTOLINE_WEB_SOCKET/);
+    expect(() => loadConfig({ ...PROD, CARTOLINE_WEB_SOCKET: "" })).toThrow(/in produzione CARTOLINE_WEB_SOCKET/);
+    expect(() => loadConfig({ ...PROD, CARTOLINE_WEB_SOCKET: undefined, PORT: "3000" })).toThrow(/in produzione CARTOLINE_WEB_SOCKET/);
+    expect(() => loadConfig({ ...PROD, PORT: "3000" })).toThrow(/PORT e CARTOLINE_WEB_SOCKET/);
+  });
+
+  it("outside production the socket is optional, and never mixed with PORT", () => {
+    expect(loadConfig({ CARTOLINE_DB: "x", CARTOLINE_WEB_SOCKET: "/tmp/w.sock" }).webListen).toEqual({ path: "/tmp/w.sock" });
+    expect(() => loadConfig({ CARTOLINE_DB: "x", CARTOLINE_WEB_SOCKET: "/tmp/w.sock", PORT: "3000" })).toThrow(/PORT e CARTOLINE_WEB_SOCKET/);
+  });
+
+  it("the socket must be an absolute path short enough for the system", () => {
+    for (const bad of ["web.sock", "./web.sock", "unix:/run/x.sock", "/run/cartoline/", `/${"a".repeat(103)}`, `/${"è".repeat(52)}`])
+      expect(() => loadConfig({ CARTOLINE_DB: "x", CARTOLINE_WEB_SOCKET: bad }), bad).toThrow(/CARTOLINE_WEB_SOCKET deve/);
+    expect(loadConfig({ CARTOLINE_DB: "x", CARTOLINE_WEB_SOCKET: `/${"a".repeat(102)}` }).webListen).toHaveProperty("path");
   });
 
   it("production refuses dev users", () => {
@@ -29,7 +51,7 @@ describe("loadConfig", () => {
   });
 
   it("production requires https public url without path", () => {
-    expect(() => loadConfig({ NODE_ENV: "production", CARTOLINE_DB: "x" })).toThrow(/CARTOLINE_PUBLIC_URL/);
+    expect(() => loadConfig({ ...PROD, CARTOLINE_PUBLIC_URL: undefined })).toThrow(/CARTOLINE_PUBLIC_URL/);
     for (const bad of ["http://h.ts.net", "https://h.ts.net/mcp", "https://h.ts.net/x/", "https://h.ts.net?a=1", "https://h.ts.net#f", "nope"])
       expect(() => loadConfig({ ...PROD, CARTOLINE_PUBLIC_URL: bad }), bad).toThrow(ConfigError);
     const c = loadConfig({ ...PROD, CARTOLINE_PUBLIC_URL: "https://Home-Server.tail1234.ts.net/" });

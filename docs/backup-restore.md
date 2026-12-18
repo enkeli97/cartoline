@@ -122,7 +122,7 @@ echo "Ripristino completato. Il database precedente è in $PWD/$OLD"
 
 Then check:
 
-1. `systemctl status cartoline` is active and `sudo curl -fsS http://127.0.0.1:3000/health` answers (with sudo it also works when the loopback guard is on).
+1. `systemctl status cartoline` is active and `sudo curl -fsS --unix-socket /run/cartoline/web.sock http://localhost/health` answers (only root and `cartoline` can open the socket).
 2. In the app, open a trip: days, notes, checks and `Modifiche` are there.
 3. Passwords and Claude's access are restored too, as they were at backup time. If a password was changed or an access revoked after the backup, do it again: `sudo cartoline-admin set-password --user <id>`, `sudo cartoline-admin oauth-revoke --user <id>`.
 
