@@ -123,7 +123,7 @@ describe("mac-backup.sh install", () => {
     expect(installed.status).toBe(0);
     expect(installed.ssh).toEqual([]);
     expect(installed.stdout).toMatch(/Tra qualche minuto[^\n]*mac-backup\.sh status/);
-    expect(installed.calls.filter((c) => c.startsWith("npm "))).toEqual(["npm ci --omit=dev --ignore-scripts --no-audit --no-fund", "npm rebuild better-sqlite3"]);
+    expect(installed.calls.filter((c) => c.startsWith("npm "))).toEqual(["npm ci --omit=dev --ignore-scripts --no-audit --no-fund"]);
     expect(readdirSync(app).sort()).toEqual(["deploy", "dist", "drizzle", "installed-at", "node-path", "node_modules", "package-lock.json", "package.json", "version"]);
     expect(readFileSync(join(app, "node-path"), "utf8")).toMatch(/^\/.*node\n$/);
     expect(installed.calls.some((c) => c.startsWith("launchctl bootstrap gui/"))).toBe(true);

@@ -322,7 +322,6 @@ cmd_install() {
     run cp -R drizzle package.json package-lock.json "$stage/"
     run cp deploy/mac-backup.sh "$stage/deploy/"
     run npm ci --omit=dev --ignore-scripts
-    run npm rebuild better-sqlite3
     run mv "$stage" "$APP"
     echo "[dry-run] scrive $PLIST (ogni giorno alle 12:30 e all'accesso, con $node)"
     run launchctl bootstrap "$domain" "$PLIST"
@@ -339,13 +338,12 @@ cmd_install() {
   run "$node" "$root/node_modules/typescript/bin/tsc" -p "$root/tsconfig.build.json" --outDir "$stage/dist/node"
   run cp -R "$root/drizzle" "$root/package.json" "$root/package-lock.json" "$stage/"
   run cp "$root/deploy/mac-backup.sh" "$stage/deploy/"
-  # As on the server: no install scripts, only better-sqlite3 is rebuilt. Own npm cache, so the
+  # As on the server: no install scripts (better-sqlite3 ships its binary). Own npm cache, so the
   # state of the user's does not matter.
   (
     cd "$stage"
     export PATH="${node%/*}:$PATH" npm_config_cache="$stage/.npm-cache"
     run npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-    run npm rebuild better-sqlite3
     "$node" -e 'new (require("better-sqlite3"))(":memory:").close()'
     rm -rf -- .npm-cache
   )
