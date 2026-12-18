@@ -62,7 +62,7 @@ button, a, input, label, select { -webkit-tap-highlight-color: transparent; }
 .btn-ghost, .btn-danger, .btn-primary {
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 10px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--c-primary-deep);
@@ -73,13 +73,21 @@ button, a, input, label, select { -webkit-tap-highlight-color: transparent; }
   touch-action: manipulation;
 }
 .btn-primary { background: var(--c-primary-deep); border-color: var(--c-primary-deep); color: #fff; }
-.btn-danger { background: var(--brick); border-color: var(--brick); color: #fff; }
+.btn-danger { background: var(--brick-soft); border-color: var(--brick); color: var(--brick); }
 .btn-ghost:disabled, .btn-danger:disabled, .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-ghost:active, .btn-primary:active { transform: scale(0.97); }
+.btn-ghost:active, .btn-danger:active, .btn-primary:active { transform: scale(0.97); }
 
 /* Short notices inside a page or a form. */
 .empty-note { color: var(--muted); padding: 24px 0; text-align: center; }
-.form-error { color: var(--brick); font-size: 0.85rem; margin: 0; }
+.form-error {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--brick);
+  border-radius: var(--r-sm);
+  background: var(--brick-soft);
+  color: var(--brick);
+  font-size: 0.85rem;
+}
 
 .toast {
   position: fixed;

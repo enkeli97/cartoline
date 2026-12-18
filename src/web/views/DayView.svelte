@@ -366,6 +366,7 @@
         index={i}
         done={doneIds.has(stop.id)}
         pulse={pulseId === stop.id}
+        open={desktop.current && openId === stop.id}
         mapsUrl={$offline && !wide.current ? mapsPointUrl(stop) : null}
         onopen={() => requestOpen(stop.id)}
         ontoggle={(d) => ontoggle(stop.id, d)}

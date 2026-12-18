@@ -277,6 +277,7 @@
       </form>
       <div class="sd-danger">
         <button type="button" class="btn-danger" disabled={busy || $offline} onclick={() => (confirmDelete = true)}>Elimina tappa</button>
+        <p class="sd-danger-hint">Chiede conferma. Potrai ripristinarla da Modifiche.</p>
         {#if draft.deleteError}<p class="form-error" role="alert">{draft.deleteError}</p>{/if}
       </div>
     {:else}
@@ -397,7 +398,7 @@
   .sd-icon {
     width: 44px;
     height: 44px;
-    border-radius: 50%;
+    border-radius: var(--r-md);
     border: 1px solid var(--border);
     background: var(--card);
     color: var(--c-primary-deep);
@@ -480,6 +481,8 @@
     gap: 18px;
   }
   .sd-panel .sd-body { padding: 16px 22px; }
+  /* Edit mode has no foot: the form itself stays clear of the home indicator. */
+  .sd-sheet .sd-body:last-child { padding-bottom: calc(16px + var(--safe-bottom)); }
 
   .place-block {
     display: flex;
@@ -538,12 +541,14 @@
   }
   .edit-row { display: flex; gap: 10px; }
   .edit-row > label { flex: 1; min-width: 0; }
-  .form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .form-actions { display: flex; gap: 10px; }
+  .form-actions button { flex: 1; }
 
   .notes-section h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 1.05rem; color: var(--c-primary-deep); }
   .sd-empty { margin: 0; color: var(--muted); font-size: 0.9rem; }
 
-  .sd-danger { border-top: 1px dashed var(--border); padding-top: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .sd-danger { border-top: 1px dashed var(--border); padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .sd-danger-hint { margin: 0; color: var(--muted); font-size: var(--fs-2xs); text-align: center; }
 
   .sd-foot {
     flex: none;

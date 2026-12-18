@@ -10,6 +10,7 @@
     index,
     done,
     pulse = false,
+    open = false,
     mapsUrl = null,
     onopen,
     ontoggle,
@@ -19,6 +20,8 @@
     index: number;
     done: boolean;
     pulse?: boolean;
+    /** Its detail is open beside the list. */
+    open?: boolean;
     /** Link to Google Maps, for when there is no map beside or above the list. */
     mapsUrl?: string | null;
     onopen: () => void;
@@ -49,6 +52,7 @@
   class="stop-card"
   class:done
   class:pulse
+  class:open
   data-stop-id={stop.id}
   onclick={onCardClick}
   onpointerenter={(e) => e.pointerType === "mouse" && onhover?.(true)}
@@ -97,7 +101,7 @@
   @media (min-width: 1024px) {
     .stop-card { scroll-margin-top: 16px; }
   }
-  .stop-card:hover {
+  .stop-card:hover, .stop-card.open {
     border-color: var(--c-accent);
     box-shadow: var(--shadow-md);
   }
