@@ -3,7 +3,7 @@ import { MOTIF_NAMES, type MotifName } from "../../shared/trip.js";
 /**
  * Curated place motifs, drawn on a 24×24 grid. "stroke" motifs are line
  * drawings (stroke = currentColor), "fill" motifs are solid shapes. Each one is
- * used as hero watermark, brand dot and trip-card icon.
+ * used as hero watermark, brand dot and postcard watermark.
  */
 export type Motif = { name: MotifName; label: string; mode: "fill" | "stroke"; paths: string[] };
 

@@ -1,0 +1,38 @@
+import { mount, unmount, type ComponentProps } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import Postcard from "../../../src/web/components/Postcard.svelte";
+
+const trip = {
+  id: "t1", slug: "t1", title: "Islanda", destination: "Reykjavík", startDate: "2027-01-01", endDate: "2027-01-03", status: "planned",
+  theme: { primary: "#224466", accent: "#cc8800", eyebrow: "Ghiaccio e fuoco" },
+} as ComponentProps<typeof Postcard>["trip"];
+
+let card: Record<string, unknown>;
+function show(props: Omit<ComponentProps<typeof Postcard>, "trip">) {
+  card = mount(Postcard, { target: document.body, props: { trip, ...props } });
+  return document.querySelector("a")!;
+}
+afterEach(() => unmount(card));
+
+it("only the large postcard of the trip under way opens on today", () => {
+  expect(show({ kind: "ongoing", large: true }).getAttribute("href")).toBe("#/trip/t1/today");
+});
+it.each([
+  { kind: "ongoing" },
+  { kind: "planned", large: true },
+  { kind: "done" },
+  { kind: "idea" },
+] as const)("%o opens on Info", (props) => {
+  expect(show(props).getAttribute("href")).toBe("#/trip/t1/info");
+});
+
+it("reads badge, eyebrow, dates, title and destination in this order", () => {
+  const a = show({ kind: "planned", large: true, badge: "Tra 5 giorni" });
+  expect(a.textContent!.replace(/\s+/g, " ").trim()).toBe("Tra 5 giorni Ghiaccio e fuoco 1 – 3 gen 2027 Islanda Reykjavík");
+});
+it("an idea has no dates yet, and a small postcard no eyebrow", () => {
+  const text = show({ kind: "idea" }).textContent!;
+  expect(text).toContain("Date da decidere");
+  expect(text).not.toContain("2027");
+  expect(text).not.toContain("Ghiaccio e fuoco");
+});
