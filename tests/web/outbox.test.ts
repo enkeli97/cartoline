@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TripDoc } from "../../src/shared/trip.js";
 import { ApiError } from "../../src/web/lib/api.js";
-import { applyEntries, checkKey, noteKey, pendingText, refusalText, sendFailure, waitingText, whoseText, type OutboxEntry } from "../../src/web/lib/outbox.js";
+import { applyEntries, checkKey, discardText, noteKey, pendingText, refusalText, sendFailure, waitingText, whoseText, type OutboxEntry } from "../../src/web/lib/outbox.js";
 
 const doc = { id: "t", checks: [{ stopId: "a", doneAt: "2026-05-01T10:00:00.000Z", doneBy: "francesca" }], notes: [] } as unknown as TripDoc;
 const check = (stopId: string, done: boolean, at: string): OutboxEntry => ({
@@ -37,6 +37,9 @@ describe("entries of another login", () => {
   it("asks whose an entry is", () => {
     expect(whoseText(note)).toBe("Nota per «Torre»: chi l'ha scritta?");
     expect(whoseText(check("a", true, "x"))).toBe("Spunta di «Torre»: chi l'ha cambiata?");
+  });
+  it("warns whose text is lost before removing it", () => {
+    expect(discardText(note)).toBe("Eliminare la nota di Antonio per «Torre»? Il testo andrà perso per sempre.");
   });
   it("says what waits for whom", () => {
     expect(waitingText([note])).toBe("1 modifica di Antonio: parte quando usa l'app con il suo accesso");

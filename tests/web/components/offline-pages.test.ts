@@ -191,13 +191,38 @@ describe("a refused note in the offline bar", () => {
     sync.entries.set([refused]);
     expect(await show()).toEqual(["Ho capito"]);
   });
-  it("is only shown to the other person, with the author's name", async () => {
-    sync.others.set([refused]);
-    sync.user.set({ id: "francesca", name: "Francesca" });
-    expect(await show()).toEqual([]);
-    expect($(".refused")!.textContent).toContain("Nota di Antonio non salvata");
-    expect($(".refused")!.textContent).toContain("Testo di Antonio");
-    sync.user.set({ id: "antonio", name: "Antonio" });
+  describe("seen by the other person", () => {
+    beforeEach(() => sync.user.set({ id: "francesca", name: "Francesca" }));
+    afterEach(() => sync.user.set({ id: "antonio", name: "Antonio" }));
+    it("is removed only after a confirmation that says whose text is lost", async () => {
+      const dismiss = vi.spyOn(sync, "dismiss").mockResolvedValue();
+      sync.others.set([refused]);
+      expect(await show()).toEqual(["Elimina"]);
+      expect($(".refused")!.textContent).toContain("Nota di Antonio non salvata");
+      expect($(".refused")!.textContent).toContain("Testo di Antonio");
+      $(".refused button")!.click();
+      await settle();
+      expect($("[role=alertdialog]")!.textContent).toContain("Eliminare la nota di Antonio per «Torre»? Il testo andrà perso per sempre.");
+      $("[role=alertdialog] .btn-ghost")!.click();
+      await settle();
+      expect($("[role=alertdialog]")).toBeNull();
+      expect(dismiss).not.toHaveBeenCalled();
+      $(".refused button")!.click();
+      await settle();
+      $("[role=alertdialog] .btn-danger")!.click();
+      await settle();
+      expect(dismiss).toHaveBeenCalledWith(refused);
+      expect($("[role=alertdialog]")).toBeNull();
+    });
+    it("a refused check has no text to lose: no question", async () => {
+      const dismiss = vi.spyOn(sync, "dismiss").mockResolvedValue();
+      const { body: _b, noteId: _n, ...base } = refused as Extract<OutboxEntry, { kind: "note" }>;
+      const check: OutboxEntry = { ...base, kind: "check", stopId: "a", done: true };
+      sync.others.set([check]);
+      expect(await show()).toEqual(["Ho capito"]);
+      $(".refused button")!.click();
+      expect(dismiss).toHaveBeenCalledWith(check);
+    });
   });
 });
 
@@ -317,6 +342,65 @@ describe("a read that fails while the server answers other requests", () => {
     await tick();
     expect(bar()).toBe("");
     expect($(".reorder-list")).toBeTruthy();
+  });
+});
+
+it("a refused login does not take the page, and the note being typed, away", async () => {
+  await open("#/trip/t1/day:d1", ".stop-card");
+  odd.set("/api/trips/t1", () => json({ error: "Errore interno" }, 500));
+  sync.reachable(false);
+  await settle();
+  sync.reachable(true);
+  await settle();
+  $('[data-stop-id="a"] .stop-open')!.click();
+  await settle();
+  const field = $(".notes-add textarea") as HTMLTextAreaElement;
+  field.value = "A metà";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  odd.set("*", () => json({ error: "Accesso negato" }, 401));
+  odd.delete("/api/trips/t1");
+  retryTick();
+  await settle();
+  expect($(".notes-add textarea")).toBe(field);
+  expect(sync.missed).toBe(true);
+  odd.clear();
+  retryTick();
+  await settle();
+  expect(sync.missed).toBe(false);
+  expect(bar()).toBe("");
+  expect(field.value).toBe("A metà");
+  expect($(".notes-add textarea")).toBe(field);
+});
+
+describe("overlapping reads of the trip list", () => {
+  const list = (title: string) => json([{ ...trip, title }]);
+  /** The first read hangs, a second one starts; returns how to answer the first. */
+  async function two(second: Answer) {
+    let first!: (r: Response) => void;
+    odd.set("/api/trips", () => new Promise((r) => (first = r)));
+    await open("#/", ".home");
+    odd.set("/api/trips", second);
+    sync.reachable(false);
+    await settle();
+    sync.reachable(true);
+    await settle();
+    return async (r: Response) => {
+      first(r);
+      await settle();
+    };
+  }
+  it("an older answer does not replace a newer one", async () => {
+    const answerFirst = await two(() => list("Nuovo"));
+    expect($(".home")!.textContent).toContain("Nuovo");
+    await answerFirst(list("Vecchio"));
+    expect($(".home")!.textContent).toContain("Nuovo");
+    expect($(".home")!.textContent).not.toContain("Vecchio");
+  });
+  it("good data takes the notice away, even if a later read had failed", async () => {
+    const answerFirst = await two(() => json({ error: "Errore interno" }, 500));
+    await answerFirst(list("Arrivato"));
+    expect($(".home")!.textContent).toContain("Arrivato");
+    expect(bar()).toBe("");
   });
 });
 

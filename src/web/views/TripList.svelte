@@ -18,19 +18,24 @@
   let failed = $state(false);
   let error = $state("");
 
-  let loads = 0;
+  // Reads can overlap: an older one never replaces a newer one.
+  let reads = 0;
+  let shown = 0;
   /** In the background an error already on the screen stays until there is something better. */
   async function load(background = false) {
-    const turn = ++loads;
+    const read = ++reads;
     if (!background) error = "";
     let fresh = false;
     try {
       await sync.trips((l) => {
         fresh = !l.cached;
-        if (l.cached && trips) return; // the list on the screen is at least as new as the saved copy
+        // The list on the screen is at least as new as the saved copy.
+        if (read < shown || (l.cached && trips)) return;
+        shown = read;
         trips = l.value;
         savedAt = l.savedAt;
         waiting = !!l.cached;
+        if (!l.cached) failed = false;
       });
       error = "";
     } catch (e) {
@@ -39,7 +44,7 @@
       if (trips && !(e instanceof ApiError && [401, 403].includes(e.status))) return;
       error = errorMessage(e);
     } finally {
-      if (turn === loads) failed = !fresh;
+      if (!fresh && read >= shown) failed = true;
     }
   }
   // At start, then whenever the server is back.

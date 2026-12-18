@@ -104,14 +104,17 @@ export class Sync {
   async wake(): Promise<void> {
     await this.#reload(); // another tab may have changed the queue
     const wasOffline = this.#offline;
+    let refused = false;
     try {
       await this.#confirm();
     } catch (e) {
       if (isUnreachable(e)) return;
+      refused = e instanceof ApiError && [401, 403].includes(e.status);
       console.error("me failed", e);
     }
     await this.flush();
-    if (this.missed && !wasOffline) this.#askAgain(); // else `#recover` does it
+    // With the login refused the views would get an error page: the retry waits for a good login.
+    if (this.missed && !wasOffline && !refused) this.#askAgain(); // offline, `#recover` does it
   }
 
   // ---- reading ----

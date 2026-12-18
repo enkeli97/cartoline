@@ -65,6 +65,9 @@ export function refusalText(e: OutboxEntry, named = false): string {
   return `${what} non salvata per «${e.title}»: ${e.refused}.`;
 }
 
+/** Asked before removing the refused note of somebody else, who has not seen the refusal. */
+export const discardText = (e: OutboxEntry) => `Eliminare la nota di ${e.userName} per «${e.title}»? Il testo andrà perso per sempre.`;
+
 /** Asked when an unconfirmed entry meets another login. */
 export function whoseText(e: OutboxEntry): string {
   return e.kind === "note" ? `Nota per «${e.title}»: chi l'ha scritta?` : `Spunta di «${e.title}»: chi l'ha cambiata?`;
