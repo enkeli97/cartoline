@@ -18,6 +18,11 @@ export function loadErrorKind(e: unknown): "missing" | "network" {
   return e instanceof ApiError && e.status === 404 ? "missing" : "network";
 }
 
+/** Italian text for a failed write: the server's own message, never the browser's (fetch() fails in English). */
+export function errorMessage(e: unknown): string {
+  return e instanceof ApiError ? e.message : "Errore di rete, riprova";
+}
+
 export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
 export type RevisionInfo = { id: number; createdAt: string; actor: string; summary: string };
 export type StopPatch = {
