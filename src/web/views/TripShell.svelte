@@ -3,6 +3,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import type { TripDoc } from "../../shared/trip.js";
   import { ApiError, errorMessage, isUnreachable, loadErrorKind } from "../lib/api.js";
+  import { holdReload } from "../lib/app-update.js";
   import { sync } from "../lib/offline.js";
   import { applyEntries } from "../lib/outbox.js";
   import type { Loaded } from "../lib/sync.js";
@@ -97,8 +98,13 @@
     sync.users((u) => (users = u.value)).catch((e) => console.error("users failed", e));
   }
 
+  let loads = 0;
+  // The last read ended and the page still shows the saved copy (offline the bar says so instead).
+  let staleCopy = $state(false);
   async function load() {
     if (!base) loadError = null;
+    const turn = ++loads;
+    staleCopy = false;
     try {
       const read = ++reads;
       await sync.trip(tripId, (l) => {
@@ -120,6 +126,8 @@
           ? "Non è ancora salvato su questo dispositivo: controlla la connessione e riprova."
           : "Controlla la connessione e riprova.";
       loadError = { kind, message };
+    } finally {
+      if (turn === loads) staleCopy = !!base?.cached;
     }
   }
 
@@ -228,10 +236,11 @@
     const stop = trip?.days.flatMap((d) => d.stops).find((s) => s.id === stopId);
     if (!trip || !stop) return;
     const seenAt = trip.checks.find((c) => c.stopId === stopId)?.doneAt;
+    const release = holdReload();
     sync.toggleCheck(tripId, stop, done, seenAt).catch((e) => {
       console.error("check not stored", e);
       showToast(errorMessage(e, "Impossibile salvare la spunta, riprova"));
-    });
+    }).finally(release);
   }
 
   // Delegated on the whole shell, not just <main>: the desktop stop panel lives in the aside.
@@ -287,7 +296,7 @@
 
     <main class="trip-content">
       {#if desktop.current}<TripHeader {trip} {today} diary={section === "diary"} />{/if}
-      <OfflineBar savedAt={base?.savedAt ?? ""} waiting={!!base?.cached} />
+      <OfflineBar savedAt={base?.savedAt ?? ""} waiting={!!base?.cached} failed={!!base?.cached && staleCopy} />
       {#if section === "today"}
         <p class="visually-hidden" role="status">Apertura del giorno di oggi…</p>
       {:else if day}

@@ -28,9 +28,11 @@ The app shell is served from the service worker's cache. `deploy.sh --rollback` 
 ```js
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) =>
-  e.waitUntil(self.registration.unregister().then(() => self.clients.matchAll({ type: "window" })).then((all) => all.forEach((c) => c.navigate(c.url)))),
+  e.waitUntil(self.registration.unregister().then(() => self.clients.matchAll({ type: "window" })).then((all) => all.forEach((c) => c.navigate(c.url.split("#")[0])))),
 );
 ```
+
+The address goes without its `#/…` part: navigating to the same address with a hash would not reload the page. Checks and notes still to be sent stay in the device's IndexedDB, and a release without the queue never sends them: they leave only when a newer release is installed again.
 
 Rolling back between two releases that both have a service worker is fine: the older one is a new version like any other.
 

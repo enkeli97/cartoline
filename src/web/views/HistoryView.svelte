@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, errorMessage, type RevisionInfo } from "../lib/api.js";
+  import { holdReload } from "../lib/app-update.js";
   import { offline } from "../lib/offline.js";
   import { actorLabel, formatWhen, isRestorable, restoreMessage, type UserInfo } from "../lib/editing.js";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
@@ -37,6 +38,7 @@
     if (!pending) return;
     const id = pending.id;
     busy = true;
+    const release = holdReload(); // the write goes on if the page goes away
     try {
       await api.restore(tripId, id);
       await onchanged();
@@ -45,6 +47,7 @@
       console.error("restore failed", e);
       restoreError = errorMessage(e);
     } finally {
+      release();
       busy = false;
       pending = null;
     }

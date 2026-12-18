@@ -59,9 +59,10 @@ export function sendFailure(e: unknown): "refused" | "skip" | "stop" {
   return e.status >= 400 && e.status < 500 ? "refused" : "skip";
 }
 
-export function refusalText(e: OutboxEntry): string {
-  const what = e.kind === "note" ? "Nota non salvata" : "Spunta non salvata";
-  return `${what} per «${e.title}»: ${e.refused}.`;
+/** With the author's name if somebody else is using the app. */
+export function refusalText(e: OutboxEntry, named = false): string {
+  const what = `${e.kind === "note" ? "Nota" : "Spunta"}${named ? ` di ${e.userName}` : ""}`;
+  return `${what} non salvata per «${e.title}»: ${e.refused}.`;
 }
 
 /** Asked when an unconfirmed entry meets another login. */

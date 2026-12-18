@@ -13,10 +13,14 @@
   let trips: TripSummary[] | null = $state(null);
   let savedAt = $state("");
   let waiting = $state(false);
+  let staleCopy = $state(false);
   let error = $state("");
 
+  let loads = 0;
   async function load() {
+    const turn = ++loads;
     error = "";
+    staleCopy = false;
     try {
       await sync.trips((l) => {
         if (l.cached && trips) return; // the list on the screen is at least as new as the saved copy
@@ -29,6 +33,8 @@
       // A reload in the background that fails for the moment leaves the list as it is.
       if (trips && !(e instanceof ApiError && [401, 403].includes(e.status))) return;
       error = errorMessage(e);
+    } finally {
+      if (turn === loads) staleCopy = waiting;
     }
   }
   // At start, then whenever the server is back.
@@ -57,7 +63,7 @@
 </header>
 
 <main class="home" aria-busy={trips === null && !error}>
-  {#if trips}<OfflineBar {savedAt} {waiting} />{/if}
+  {#if trips}<OfflineBar {savedAt} {waiting} failed={waiting && staleCopy} />{/if}
   {#if error}
     <div class="state-box" role="alert">
       <h2>Impossibile caricare i viaggi</h2>

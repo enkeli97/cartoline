@@ -48,13 +48,24 @@ export type StopPatch = {
 
 export const REQUEST_TIMEOUT_MS = 15_000;
 
+let started = 0;
+/** The latest started request that got an answer. */
+let lastAnswered = 0;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const turn = ++started;
+  const answered = () => {
+    lastAnswered = Math.max(lastAnswered, turn);
+    onReachability(true);
+  };
   try {
     const value = await send<T>(method, path, body);
-    onReachability(true);
+    answered();
     return value;
   } catch (err) {
-    onReachability(!isUnreachable(err));
+    if (!isUnreachable(err)) answered();
+    // A request stuck on a dead connection fails late: one started after it already got through.
+    else if (turn > lastAnswered) onReachability(false);
     throw err;
   }
 }

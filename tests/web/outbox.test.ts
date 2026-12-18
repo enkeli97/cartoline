@@ -31,6 +31,9 @@ describe("applyEntries", () => {
 });
 
 describe("entries of another login", () => {
+  it("names the author of a refused entry", () => {
+    expect(refusalText({ ...note, refused: "Tappa non trovata" }, true)).toBe("Nota di Antonio non salvata per «Torre»: Tappa non trovata.");
+  });
   it("asks whose an entry is", () => {
     expect(whoseText(note)).toBe("Nota per «Torre»: chi l'ha scritta?");
     expect(whoseText(check("a", true, "x"))).toBe("Spunta di «Torre»: chi l'ha cambiata?");

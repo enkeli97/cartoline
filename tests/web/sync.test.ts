@@ -466,6 +466,17 @@ describe("queue", () => {
     expect(get(sync.others)[0]!.unconfirmed).toBeUndefined();
   });
 
+  it("a refused entry of the other login is still shown", async () => {
+    const { sync } = open();
+    await sync.start();
+    await sync.addNote(T, { id: "cancellata", title: "Tappa sparita" }, "Testo di Antonio");
+    await settled(sync);
+    login = "francesca";
+    await sync.wake();
+    expect(get(sync.entries)).toEqual([]);
+    expect(get(sync.others)).toMatchObject([{ body: "Testo di Antonio", refused: "Tappa non trovata" }]);
+  });
+
   it("a toggle made while the previous one is being sent wins", async () => {
     const { sync } = open();
     await sync.start();
@@ -545,7 +556,7 @@ describe("queue", () => {
   });
 
   it("a failing cache does not touch the queue", async () => {
-    const disk = Object.assign(new MemoryStorage(), { reconnect() {}, putCache: () => Promise.reject(new Error("QuotaExceededError")) });
+    const disk = Object.assign(new MemoryStorage(), { reconnect() {}, async dropUpTo() {}, putCache: () => Promise.reject(new Error("QuotaExceededError")) });
     const { sync } = open(browserStorage({ idb: disk, onVolatile: () => {}, timeoutMs: 10 }));
     await sync.start();
     intercept = async (_p, method, go) => (method === "POST" ? new Response("{}", { status: 500 }) : go());

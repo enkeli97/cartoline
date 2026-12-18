@@ -37,7 +37,7 @@ export class Sync {
   readonly offline = writable(false);
   /** This user's entries still in the queue, refused ones included, oldest first. */
   readonly entries = writable<OutboxEntry[]>([]);
-  /** Entries of another login still to be sent: to ask about if `unconfirmed`, else waiting for that person. */
+  /** Entries of another login: refused, to ask about if `unconfirmed`, else waiting for that person. */
   readonly others = writable<OutboxEntry[]>([]);
   /** Who is using the app, as far as it knows. */
   readonly user = writable<UserInfo | null>(null);
@@ -297,7 +297,7 @@ export class Sync {
   #publish(): void {
     const own = (e: OutboxEntry) => e.userId === this.#user?.id || this.#deciding.has(e.rev);
     this.entries.set(this.#all.filter(own));
-    this.others.set(this.#user ? this.#all.filter((e) => !own(e) && e.refused === undefined) : []);
+    this.others.set(this.#user ? this.#all.filter((e) => !own(e)) : []);
   }
 
   /** Sends what can be sent. A call during a round adds another round after it. */

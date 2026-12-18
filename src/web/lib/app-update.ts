@@ -1,17 +1,32 @@
-import { writable } from "svelte/store";
+import { writable, type Readable } from "svelte/store";
 
 /** A new version of the app is downloaded and can be applied. */
 export const updateReady = writable(false);
 
 let holds = 0;
+/** At least one hold is open. */
+export const reloadHeld = writable(false);
 /** While at least one hold is open the page never reloads by itself: something being written would be lost. */
 export function holdReload(): () => void {
   let open = true;
   holds++;
+  reloadHeld.set(true);
   return () => {
     if (open) holds--;
     open = false;
+    reloadHeld.set(holds > 0);
   };
+}
+/** The same, for as long as `condition` is true. */
+export function holdReloadWhile(condition: Readable<boolean>): void {
+  let release: (() => void) | null = null;
+  condition.subscribe((on) => {
+    if (on) release ??= holdReload();
+    else {
+      release?.();
+      release = null;
+    }
+  });
 }
 
 const UPDATE_CHECK_MS = 3_600_000;

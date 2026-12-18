@@ -6,6 +6,10 @@ import type { OutboxEntry } from "../../src/web/lib/outbox.js";
 type Op = "getCache" | "putCache" | "updateCache" | "deleteCache" | "entries" | "putEntry" | "settleEntry";
 class Disk extends MemoryStorage {
   reconnect = vi.fn();
+  async dropUpTo(key: string, at: string) {
+    const entry = (await this.entries()).find((e) => e.key === key);
+    if (entry && entry.at <= at) await this.settleEntry(key, entry.rev, null);
+  }
 }
 let disk: Disk;
 let bad: Map<Op, "fail" | "hang" | "fail once">;
@@ -78,6 +82,20 @@ describe("browserStorage", () => {
       expect(await keys(disk)).toEqual(["before"]);
     });
   }
+
+  it("in memory, what was sent also clears an older version on the disk, not a newer one of another tab", async () => {
+    const at = (rev: string, time: string): OutboxEntry => ({ ...note("k"), rev, at: `2026-01-01T${time}:00.000Z` });
+    const s = open();
+    await s.putEntry(at("old", "10:00"));
+    bad.set("putEntry", "fail");
+    await s.putEntry(at("new", "11:00"));
+    await s.settleEntry("k", "new", null);
+    expect(await keys(disk)).toEqual([]);
+    await s.putEntry(at("next", "12:00"));
+    await disk.putEntry(at("other tab", "13:00"));
+    await s.settleEntry("k", "next", null);
+    expect(await keys(disk)).toEqual(["k"]);
+  });
 
   it("an entry can move to another key", async () => {
     const s = open();

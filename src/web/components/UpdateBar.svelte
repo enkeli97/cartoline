@@ -1,12 +1,17 @@
 <script lang="ts">
-  import { applyUpdate, updateReady } from "../lib/app-update.js";
+  import { applyUpdate, reloadHeld, updateReady } from "../lib/app-update.js";
+  import { reloadLosesEntries } from "../lib/offline.js";
 
   let blocked = $state(false);
+  const text = $derived.by(() => {
+    if (!blocked || !$reloadHeld) return "È pronta una nuova versione.";
+    return $reloadLosesEntries ? "Aggiornando ora perderesti modifiche non ancora inviate." : "Prima salva o chiudi quello che stai scrivendo.";
+  });
 </script>
 
 {#if $updateReady}
   <div class="update-bar" role="status">
-    <span>{blocked ? "Prima salva o chiudi quello che stai scrivendo." : "È pronta una nuova versione."}</span>
+    <span>{text}</span>
     <button type="button" onclick={() => (blocked = !applyUpdate())}>Aggiorna</button>
   </div>
 {/if}
