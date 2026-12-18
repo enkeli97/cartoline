@@ -35,7 +35,8 @@
     </span>
   {/if}
   <span class="stamp-spot"><Stamp motif={trip.theme?.motif} {large} empty={kind === "idea"} /></span>
-  {#if kind === "done"}<span class="postmark-spot"><Postmark {...postmarkLabel(trip)} /></span>{/if}
+  <!-- The postmark is a drawing, and the section title may also cover ideas: say it in words. -->
+  {#if kind === "done"}<span class="visually-hidden">Viaggio passato </span><span class="postmark-spot"><Postmark {...postmarkLabel(trip)} /></span>{/if}
   <span class="top">
     {#if badge}<span class="badge" class:live={kind === "ongoing"}>{badge}</span>{/if}
   </span>
@@ -89,12 +90,8 @@
     inset: 0;
     overflow: hidden;
     border-radius: inherit;
-    /* --c-on-primary is white on most themes, where the first layer changes nothing; on a pale primary
-       it is dark ink, and multiplying by it keeps the light text readable towards the pale end. */
-    background:
-      linear-gradient(color-mix(in srgb, var(--c-on-primary) 50%, #fff) 0 0),
-      linear-gradient(150deg, color-mix(in srgb, var(--c-primary-deep) 72%, #000) 0%, var(--c-primary-deep) 55%, var(--c-primary) 130%);
-    background-blend-mode: multiply;
+    /* Ends in the trip's own colour; applyTheme keeps --c-front dark enough for the light text. */
+    background: linear-gradient(150deg, color-mix(in srgb, var(--c-front) 85%, #000), var(--c-front));
   }
   .front :global(.watermark) {
     position: absolute;
@@ -150,7 +147,7 @@
     font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: color-mix(in srgb, var(--c-accent-bright) 60%, #fff);
+    color: var(--c-front-accent);
   }
   .title { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 600; line-height: 1.1; }
   .large .title { font-size: clamp(1.9rem, 7vw, 2.6rem); }
@@ -165,5 +162,9 @@
     box-shadow: none;
   }
   .idea .dates { color: inherit; }
+  /* Mostly empty: on the phone, where it takes the whole width, it is lower than the others. */
+  @media (max-width: 767.98px) {
+    .idea { aspect-ratio: 5 / 2; }
+  }
   .done { filter: saturate(0.85); }
 </style>

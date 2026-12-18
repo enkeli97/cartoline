@@ -164,3 +164,31 @@ describe("stamp ink", () => {
     log.mockRestore();
   });
 });
+
+describe("postcard front", () => {
+  const front = (primary: string, accent: string) => {
+    const el = document.createElement("div");
+    applyTheme(el, { primary, accent, eyebrow: "" });
+    return { front: v(el, "--c-front"), dates: v(el, "--c-front-accent"), watermark: v(el, "--c-accent-bright") };
+  };
+  /** The watermark lies on the front at 14% opacity (Postcard.svelte). */
+  const blend = (top: string, under: string) =>
+    "#" + [1, 3, 5].map((i) => {
+      const [a, b] = [top, under].map((h) => parseInt(h.slice(i, i + 2), 16)) as [number, number];
+      return Math.round(a * 0.14 + b * 0.86).toString(16).padStart(2, "0");
+    }).join("");
+  it("is the trip's own colour when light text reads on it", () => {
+    expect(front("#1C4532", "#B8860B").front).toBe("#1C4532");
+    expect(front("#1d4e89", "#f2b705").front).toBe("#1d4e89");
+  });
+  it.each(["#f3e9c8", "#ffffff", "#e8743b", "#7fb7be", "#ffd400", "#808080", "#000000", "#1C4532"])(
+    "keeps every text readable on %s, also where it crosses the watermark",
+    (primary) => {
+      for (const accent of ["#B8860B", "#000000", "#ffffff", "#d7263d", primary]) {
+        const c = front(primary, accent);
+        for (const text of ["#f8f5ee", c.dates])
+          for (const bg of [c.front, blend(c.watermark, c.front)]) expect(contrastRatio(text, bg)).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+});
