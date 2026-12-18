@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TripDoc } from "../../src/shared/trip.js";
 import { ApiError } from "../../src/web/lib/api.js";
-import { applyEntries, checkKey, noteKey, pendingText, refusalText, sendFailure, type OutboxEntry } from "../../src/web/lib/outbox.js";
+import { applyEntries, checkKey, noteKey, pendingText, refusalText, sendFailure, waitingText, whoseText, type OutboxEntry } from "../../src/web/lib/outbox.js";
 
 const doc = { id: "t", checks: [{ stopId: "a", doneAt: "2026-05-01T10:00:00.000Z", doneBy: "francesca" }], notes: [] } as unknown as TripDoc;
 const check = (stopId: string, done: boolean, at: string): OutboxEntry => ({
-  kind: "check", key: checkKey("antonio", "t", stopId), rev: `${stopId}${at}`, userId: "antonio", tripId: "t", stopId, title: "Torre", at, done,
+  kind: "check", key: checkKey("antonio", "t", stopId), rev: `${stopId}${at}`, userId: "antonio", userName: "Antonio", tripId: "t", stopId, title: "Torre", at, done,
 });
 const note: OutboxEntry = {
-  kind: "note", key: noteKey("n1"), rev: "n1", userId: "antonio", tripId: "t", stopId: "a", title: "Torre",
+  kind: "note", key: noteKey("n1"), rev: "n1", userId: "antonio", userName: "Antonio", tripId: "t", stopId: "a", title: "Torre",
   at: "2026-05-01T12:00:00.000Z", noteId: "n1", body: "Bella",
 };
 
@@ -27,6 +27,17 @@ describe("applyEntries", () => {
   });
   it("ignores other trips and refused entries, and then returns the same object", () => {
     expect(applyEntries(doc, [{ ...note, tripId: "other" }, { ...note, refused: "Tappa non trovata" }])).toBe(doc);
+  });
+});
+
+describe("entries of another login", () => {
+  it("asks whose an entry is", () => {
+    expect(whoseText(note)).toBe("Nota per «Torre»: chi l'ha scritta?");
+    expect(whoseText(check("a", true, "x"))).toBe("Spunta di «Torre»: chi l'ha cambiata?");
+  });
+  it("says what waits for whom", () => {
+    expect(waitingText([note])).toBe("1 modifica di Antonio: parte quando usa l'app con il suo accesso");
+    expect(waitingText([note, note])).toBe("2 modifiche di Antonio: partono quando usa l'app con il suo accesso");
   });
 });
 

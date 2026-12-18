@@ -37,6 +37,10 @@ export class Sync {
   readonly offline = writable(false);
   /** This user's entries still in the queue, refused ones included, oldest first. */
   readonly entries = writable<OutboxEntry[]>([]);
+  /** Entries of another login still to be sent: to ask about if `unconfirmed`, else waiting for that person. */
+  readonly others = writable<OutboxEntry[]>([]);
+  /** Who is using the app, as far as it knows. */
+  readonly user = writable<UserInfo | null>(null);
   /** A sending round ended with entries left over. */
   readonly stalled = writable(false);
   /** Grows when the server's data may differ from the screen (back online, entry refused): views reload. */
@@ -45,7 +49,10 @@ export class Sync {
   #deps: SyncDeps;
   #offline = false;
   #user: UserInfo | null = null;
-  #identity: Promise<void> | null = null;
+  #asked = 0;
+  #answered = 0;
+  /** Revs just written, whose author is being asked to the server: shown as the user's, not sent yet. */
+  #deciding = new Set<string>();
   #all: OutboxEntry[] = [];
   #sent: OutboxEntry[] = [];
   /** Revs this tab saw accepted by the server, until `#reload` finds them gone. */
@@ -77,21 +84,18 @@ export class Sync {
 
   /** Reads the stored queue and finds out who is using the app; call once at start. */
   async start(): Promise<void> {
-    await this.#reload();
-    await this.#identify();
-    await this.flush();
+    await this.#recall();
+    await this.wake();
   }
 
   /** The app came back to the foreground, the network changed, or it is time to retry. */
   async wake(): Promise<void> {
     await this.#reload(); // another tab may have changed the queue
-    if (this.#offline) {
-      try {
-        this.#setUser(await this.#deps.api.me());
-      } catch (e) {
-        if (!isUnreachable(e)) console.error("me failed", e);
-        return;
-      }
+    try {
+      await this.#confirm();
+    } catch (e) {
+      if (isUnreachable(e)) return;
+      console.error("me failed", e);
     }
     await this.flush();
   }
@@ -171,21 +175,25 @@ export class Sync {
 
   // ---- identity ----
 
-  #identify(): Promise<void> {
-    return (this.#identity ??= this.#load("me", async () => {
-      const me = await this.#deps.api.me();
-      this.#setUser(me);
-      return me;
-    }, (me) => {
-      if (!this.#user) this.#setUser(me.value);
-    }).catch((e) => {
-      console.error("me failed", e);
-      this.#identity = null;
-    }));
+  /** Asks the server who is using the app: the login can change while the page stays open. */
+  async #confirm(): Promise<UserInfo> {
+    const turn = ++this.#asked;
+    const me = await this.#deps.api.me();
+    if (turn < this.#answered) return me; // a later question was answered first
+    this.#answered = turn;
+    this.#setUser(me);
+    void this.#deps.storage.putCache("me", me);
+    return me;
+  }
+  /** The last login seen on this device, until the server says who it is now. */
+  async #recall(): Promise<void> {
+    const me = await this.#deps.storage.getCache<UserInfo>("me");
+    if (me && !this.#user) this.#setUser(me);
   }
   #setUser(me: UserInfo): void {
     if (this.#user?.id === me.id) return;
     this.#user = me;
+    this.user.set(me);
     this.#publish();
   }
 
@@ -195,23 +203,65 @@ export class Sync {
   toggleCheck(tripId: string, stop: { id: string; title: string }, done: boolean, seenAt?: string): Promise<void> {
     const now = this.#deps.now().toISOString();
     const at = seenAt && Date.parse(seenAt) > Date.parse(now) ? seenAt : now;
-    return this.#enqueue((userId, rev) => ({
-      kind: "check", key: checkKey(userId, tripId, stop.id), rev, userId, tripId, stopId: stop.id, title: stop.title, at, done,
+    return this.#enqueue((me, rev) => ({
+      kind: "check", key: checkKey(me.id, tripId, stop.id), rev, userId: me.id, userName: me.name, tripId, stopId: stop.id, title: stop.title, at, done,
     }));
   }
   addNote(tripId: string, stop: { id: string; title: string }, body: string): Promise<void> {
     const at = this.#deps.now().toISOString();
-    return this.#enqueue((userId, rev) => ({
-      kind: "note", key: noteKey(rev), rev, userId, tripId, stopId: stop.id, title: stop.title, at, noteId: rev, body,
+    return this.#enqueue((me, rev) => ({
+      kind: "note", key: noteKey(rev), rev, userId: me.id, userName: me.name, tripId, stopId: stop.id, title: stop.title, at, noteId: rev, body,
     }));
   }
-  /** Resolves once the entry is stored; sending goes on by itself. */
-  async #enqueue(make: (userId: string, rev: string) => OutboxEntry): Promise<void> {
-    await this.#identify();
+  /** Resolves once the entry is stored; finding out who wrote it and sending go on by themselves. */
+  async #enqueue(make: (me: UserInfo, rev: string) => OutboxEntry): Promise<void> {
+    const asked = this.#offline
+      ? null
+      : this.#confirm().catch((e) => {
+          if (!isUnreachable(e)) console.error("me failed", e);
+          return null;
+        });
+    if (!this.#user) await this.#recall();
+    if (!this.#user) await asked;
     if (!this.#user) throw new ApiError(0, UNKNOWN_USER);
-    await this.#deps.storage.putEntry(make(this.#user.id, this.#deps.uuid()));
+    const entry: OutboxEntry = { ...make(this.#user, this.#deps.uuid()), unconfirmed: true };
+    if (asked) this.#deciding.add(entry.rev);
+    await this.#deps.storage.putEntry(entry);
     await this.#reload();
-    void this.flush();
+    void this.#sendNew(entry, asked);
+  }
+  async #sendNew(entry: OutboxEntry, asked: Promise<UserInfo | null> | null): Promise<void> {
+    try {
+      const me = await asked;
+      if (me) await this.#attribute(entry.rev, me);
+    } catch (e) {
+      console.error("entry not attributed", e);
+    } finally {
+      this.#deciding.delete(entry.rev);
+      this.#publish();
+    }
+    await this.flush();
+  }
+  /** Writes down who an entry belongs to, for certain. */
+  async #attribute(rev: string, me: UserInfo): Promise<void> {
+    const { storage } = this.#deps;
+    const all = await storage.entries();
+    const entry = all.find((e) => e.rev === rev);
+    if (!entry) return; // replaced by a newer toggle
+    const { unconfirmed: _, ...rest } = entry;
+    const key = entry.kind === "check" ? checkKey(me.id, entry.tripId, entry.stopId) : entry.key;
+    const newer = all.some((e) => e.key === key && e.rev !== rev && bySendOrder(e, entry) > 0);
+    await storage.settleEntry(entry.key, rev, newer ? null : ({ ...rest, key, userId: me.id, userName: me.name } as OutboxEntry));
+    await this.#reload();
+  }
+  /** The person signed in says that an entry of `others` is theirs… */
+  async claim(entry: OutboxEntry): Promise<void> {
+    if (this.#user) await this.#attribute(entry.rev, this.#user);
+    await this.flush();
+  }
+  /** …or that it belongs to the other one: it waits for their login. */
+  leave(entry: OutboxEntry): Promise<void> {
+    return this.#attribute(entry.rev, { id: entry.userId, name: entry.userName });
   }
   /** Takes a refused entry off the screen. */
   async dismiss(entry: OutboxEntry): Promise<void> {
@@ -245,7 +295,9 @@ export class Sync {
     if (gone.length > sent.length) this.resynced.update((n) => n + 1);
   }
   #publish(): void {
-    this.entries.set(this.#all.filter((e) => e.userId === this.#user?.id));
+    const own = (e: OutboxEntry) => e.userId === this.#user?.id || this.#deciding.has(e.rev);
+    this.entries.set(this.#all.filter(own));
+    this.others.set(this.#user ? this.#all.filter((e) => !own(e) && e.refused === undefined) : []);
   }
 
   /** Sends what can be sent. A call during a round adds another round after it. */
@@ -271,19 +323,18 @@ export class Sync {
     const tried = new Set<string>();
     const pending = async (userId?: string) =>
       (await storage.entries())
-        .filter((e) => e.refused === undefined && (userId === undefined || e.userId === userId))
+        .filter((e) => e.refused === undefined && !this.#deciding.has(e.rev) && (userId === undefined || e.userId === userId))
         .sort(bySendOrder);
     if ((await pending()).length === 0) return this.stalled.set(false);
 
     let me: UserInfo;
     try {
       // Asked every time: the server signs an entry with the login of the moment, not with its author.
-      me = await api.me();
+      me = await this.#confirm();
     } catch (e) {
       if (!isUnreachable(e)) console.error("me failed, queue not sent", e);
       return this.stalled.set(true);
     }
-    this.#setUser(me);
 
     for (;;) {
       const next = (await pending(me.id)).find((e) => !tried.has(e.rev));

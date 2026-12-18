@@ -359,13 +359,111 @@ describe("queue", () => {
     expect(server().notes).toMatchObject([{ author: "antonio", body: "Di Antonio" }]);
   });
 
-  it("the login changes while the app is open: the entry stays in the queue", async () => {
+  it("the login changes while the app is open: what comes next belongs to the new person", async () => {
     const { sync } = open();
     await sync.start();
+    const [a, b] = stops();
+    login = "francesca"; // nothing told the app: it asks at every entry
+    await sync.addNote(T, a!, "Scritta da Francesca");
+    await settled(sync);
+    expect(server().notes).toMatchObject([{ author: "francesca", body: "Scritta da Francesca" }]);
+    expect(get(sync.user)).toEqual({ id: "francesca", name: "francesca" });
+    login = "antonio";
+    await sync.toggleCheck(T, b!, true);
+    await settled(sync);
+    expect(server().checks).toMatchObject([{ stopId: b!.id, doneBy: "antonio" }]);
+    expect(get(sync.entries)).toEqual([]);
     login = "francesca";
+    await sync.wake(); // with nothing to send
+    expect(get(sync.user)!.id).toBe("francesca");
+  });
+
+  it("shows an entry at once, before the server says who is using the app", async () => {
+    const { sync } = open();
+    await sync.start();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    intercept = async (path, _m, go) => {
+      if (path === "/api/me") await held;
+      return go();
+    };
+    login = "francesca";
+    await sync.addNote(T, stops()[0]!, "Subito");
+    expect(get(sync.entries)).toMatchObject([{ body: "Subito" }]);
+    expect(server().notes).toEqual([]);
+    release();
+    await settled(sync);
+    await settled(sync);
+    expect(server().notes).toMatchObject([{ author: "francesca" }]);
+    expect(get(sync.others)).toEqual([]);
+  });
+
+  describe("written offline, then the server answers to another login", () => {
+    async function ambiguous() {
+      const { sync, storage } = open();
+      await sync.start();
+      net = "down";
+      await sync.addNote(T, stops()[0]!, "Di chi?");
+      await sync.toggleCheck(T, stops()[0]!, true);
+      await settled(sync);
+      net = "up";
+      login = "francesca";
+      await sync.wake();
+      await settled(sync);
+      expect(server().notes).toEqual([]);
+      expect(server().checks).toEqual([]);
+      expect(get(sync.others)).toMatchObject([
+        { body: "Di chi?", unconfirmed: true, userName: "antonio" },
+        { kind: "check", unconfirmed: true },
+      ]);
+      expect(get(sync.stalled)).toBe(false);
+      return { sync, storage };
+    }
+    it("claimed by the person in front of the screen, it goes as theirs", async () => {
+      const { sync } = await ambiguous();
+      for (const e of get(sync.others)) await sync.claim(e);
+      await settled(sync);
+      expect(server().notes).toMatchObject([{ author: "francesca", body: "Di chi?" }]);
+      expect(server().checks).toMatchObject([{ doneBy: "francesca" }]);
+      expect(get(sync.others)).toEqual([]);
+    });
+    it("left to the other person, it waits for their login and asks no more", async () => {
+      const { sync, storage } = await ambiguous();
+      for (const e of get(sync.others)) await sync.leave(e);
+      await settled(sync);
+      expect(server().notes).toEqual([]);
+      expect(get(sync.others).map((e) => e.unconfirmed)).toEqual([undefined, undefined]);
+      login = "antonio";
+      const { sync: his } = open(storage);
+      await his.start();
+      await settled(his);
+      expect(server().notes).toMatchObject([{ author: "antonio", body: "Di chi?" }]);
+      expect(server().checks).toMatchObject([{ doneBy: "antonio" }]);
+    });
+  });
+
+  it("with the login refused the entry stays on the screen and is not sent", async () => {
+    const { sync } = open();
+    await sync.start();
+    login = "stranger";
+    await sync.addNote(T, stops()[0]!, "In attesa");
+    await settled(sync);
+    expect(calls.some((c) => c.startsWith("POST"))).toBe(false);
+    expect(get(sync.entries)).toMatchObject([{ body: "In attesa" }]);
+    expect(get(sync.stalled)).toBe(true);
+  });
+
+  it("an entry whose author was confirmed is not asked about later", async () => {
+    const { sync } = open();
+    await sync.start();
+    intercept = async (_p, method, go) => (method === "POST" ? new Response("{}", { status: 500 }) : go());
     await sync.addNote(T, stops()[0]!, "Di Antonio");
     await settled(sync);
-    expect(server().notes).toEqual([]);
+    login = "francesca";
+    await sync.wake();
+    await settled(sync);
+    expect(get(sync.others)).toMatchObject([{ body: "Di Antonio", userId: "antonio" }]);
+    expect(get(sync.others)[0]!.unconfirmed).toBeUndefined();
   });
 
   it("a toggle made while the previous one is being sent wins", async () => {

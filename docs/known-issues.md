@@ -19,7 +19,7 @@ Deleting a stop (web API `deleteStop` in `src/server/trips/edits.ts`, MCP `delet
 - Map tiles (OpenStreetMap, `src/web/lib/map-tiles.ts`; its policy forbids bulk prefetching) and Wikipedia photos are never cached. Offline the stops link to Google Maps instead.
 - A trip can be read offline only after it was opened once on that device. The plan cannot be changed offline.
 - Checks are last-write-wins by the time of the tap, but an unchecked stop leaves no row in the database. An offline check made before the other person unchecked the stop therefore comes back when it is sent. Closing this needs a tombstone column, so a migration (`setCheck` in `src/server/trips/diary.ts`).
-- Offline the app trusts the last login it saw. Entries wait for that person: if someone else signs in on the same browser profile, they stay in its queue and nobody is told.
+- Offline the app takes the last login it saw as the author of checks and notes. If the server then answers to another login, the offline bar asks whose each entry is; until somebody answers, or the author signs in again on that device, the entry stays there unsent (`src/web/lib/sync.ts`).
 
 ### English prefix on MCP validation errors
 When the MCP SDK rejects tool arguments, the message starts with "MCP error -32602: Input validation error:", in English; the detail after it is Italian (`z.config(z.locales.it())` in `src/server/mcp/server.ts`). Claude rephrases these errors, so users rarely see them. Tracked in #30.

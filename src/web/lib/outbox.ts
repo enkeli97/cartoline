@@ -9,6 +9,9 @@ type EntryBase = {
   rev: string;
   /** Who wrote it: it is only ever sent as this person. */
   userId: string;
+  userName: string;
+  /** `userId` is the last login seen before the tap, the server did not say who it was at that moment. */
+  unconfirmed?: true;
   tripId: string;
   /** When the user did it (ISO), not when it is sent. */
   at: string;
@@ -59,6 +62,17 @@ export function sendFailure(e: unknown): "refused" | "skip" | "stop" {
 export function refusalText(e: OutboxEntry): string {
   const what = e.kind === "note" ? "Nota non salvata" : "Spunta non salvata";
   return `${what} per «${e.title}»: ${e.refused}.`;
+}
+
+/** Asked when an unconfirmed entry meets another login. */
+export function whoseText(e: OutboxEntry): string {
+  return e.kind === "note" ? `Nota per «${e.title}»: chi l'ha scritta?` : `Spunta di «${e.title}»: chi l'ha cambiata?`;
+}
+
+/** Entries of one other person, kept until they sign in. */
+export function waitingText(entries: OutboxEntry[]): string {
+  const [what, go] = entries.length === 1 ? ["1 modifica", "parte"] : [`${entries.length} modifiche`, "partono"];
+  return `${what} di ${entries[0]!.userName}: ${go} quando usa l'app con il suo accesso`;
 }
 
 export const pendingText = (n: number) => (n === 1 ? "1 modifica da inviare" : `${n} modifiche da inviare`);

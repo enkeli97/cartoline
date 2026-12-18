@@ -33,7 +33,7 @@ function open() {
   return browserStorage({ idb, onVolatile, timeoutMs: 10 });
 }
 const note = (id: string): OutboxEntry => ({
-  kind: "note", key: id, rev: id, userId: "antonio", tripId: "t", stopId: "s", title: "S", at: "2026-01-01T00:00:00.000Z", noteId: id, body: id,
+  kind: "note", key: id, rev: id, userId: "antonio", userName: "Antonio", tripId: "t", stopId: "s", title: "S", at: "2026-01-01T00:00:00.000Z", noteId: id, body: id,
 });
 const keys = async (s: { entries(): Promise<OutboxEntry[]> }) => (await s.entries()).map((e) => e.key);
 

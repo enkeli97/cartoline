@@ -364,6 +364,7 @@ it("a check is sent for the trip of the tap, even if another trip is open by the
   location.hash = "#/trip/t2/day:z1";
   await vi.waitFor(() => expect($(".day-view h2")?.textContent).toBe("Giorno z1"));
   expect(puts).toEqual([]);
+  holdMe = false;
   releaseMe();
   await vi.waitFor(() => expect(puts.map((p) => p.url)).toEqual(["/api/trips/t1/checks/a"]));
 });
