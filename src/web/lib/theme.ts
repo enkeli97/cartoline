@@ -75,6 +75,7 @@ export function stripeGradient(colors: string[]): string {
 const VARS = [
   "--c-primary", "--c-accent", "--c-primary-deep", "--c-accent-soft", "--c-primary-soft", "--c-accent-bright",
   "--c-accent-ink", "--c-on-primary", "--c-on-accent", "--c-paper", "--bg", "--font-display", "--stripe",
+  "--c-stamp-ink",
 ] as const;
 /** Surfaces derived from `paper`; only set when the trip has one, else base.css keeps its warm defaults. */
 const PAPER_VARS = ["--card", "--card-alt", "--border"] as const;
@@ -102,6 +103,8 @@ export function applyTheme(el: HTMLElement, theme: Theme): ResolvedTheme {
     "--c-accent-ink": reach(mix(accent, 0, 0.6), accentSoft, 0),
     "--c-on-primary": onColor(primary),
     "--c-on-accent": onColor(accent),
+    // The motif on the stamp: 3:1 is the WCAG level for graphics.
+    "--c-stamp-ink": contrastRatio(accent, primary) >= 3 ? accent : onColor(primary),
     "--c-paper": paper,
     "--bg": paper,
     "--font-display": fontStack(theme.displayFont),

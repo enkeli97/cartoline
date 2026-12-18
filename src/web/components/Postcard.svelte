@@ -2,10 +2,12 @@
   import type { TripPlan } from "../../shared/trip.js";
   import type { TripSummary } from "../lib/api.js";
   import { formatDateRange } from "../lib/format.js";
-  import { tiltFor } from "../lib/postcard.js";
+  import { postmarkLabel, tiltFor } from "../lib/postcard.js";
   import { toHash } from "../lib/router.js";
   import { themed } from "../lib/theme.js";
   import MotifIcon from "./MotifIcon.svelte";
+  import Postmark from "./Postmark.svelte";
+  import Stamp from "./Stamp.svelte";
 
   // `kind` is the section the trip belongs to today, which may differ from its stored status.
   let {
@@ -32,6 +34,8 @@
       <span class="stripe"></span>
     </span>
   {/if}
+  <span class="stamp-spot"><Stamp motif={trip.theme?.motif} {large} empty={kind === "idea"} /></span>
+  {#if kind === "done"}<span class="postmark-spot"><Postmark {...postmarkLabel(trip)} /></span>{/if}
   <span class="top">
     {#if badge}<span class="badge" class:live={kind === "ongoing"}>{badge}</span>{/if}
   </span>
@@ -45,7 +49,7 @@
   .postcard {
     --tilt-max: 1deg;
     --pad: 16px;
-    /* Kept free in the top-right corner, for the stamp. */
+    /* Kept free in the top-right corner, for the stamp. The postmark is no taller, and wider only on past trips, which have no badge. */
     --corner: 64px;
     position: relative;
     display: flex;
@@ -100,6 +104,11 @@
     color: var(--c-accent-bright);
   }
   .stripe { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--stripe); }
+
+  .stamp-spot, .postmark-spot { position: absolute; top: 9px; right: 9px; }
+  .large .stamp-spot { top: 14px; right: 14px; }
+  /* The ring stays on the card, left of the stamp, and the waves cross the stamp. */
+  .postmark-spot { top: 0; right: 6px; }
 
   /* The text starts below the corner, and sits at the bottom when there is room. */
   .top {

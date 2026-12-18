@@ -36,3 +36,22 @@ it("an idea has no dates yet, and a small postcard no eyebrow", () => {
   expect(text).not.toContain("2027");
   expect(text).not.toContain("Ghiaccio e fuoco");
 });
+
+it("only a past postcard is postmarked, only an idea has an empty stamp, and neither is read aloud", () => {
+  /** What a screen reader gets: the text without the decorations. */
+  const spoken = (a: Element) => {
+    const copy = a.cloneNode(true) as Element;
+    for (const e of copy.querySelectorAll("[aria-hidden=true]")) e.remove();
+    return copy.textContent!.replace(/\s+/g, " ").trim();
+  };
+  const past = show({ kind: "done" });
+  expect(past.querySelector(".postmark")!.textContent).toContain("REYKJAVÍK");
+  expect(past.querySelector(".postmark")!.textContent).toContain("03·01·27");
+  expect(past.querySelector(".stamp.empty")).toBeNull();
+  expect(spoken(past)).toBe("1 – 3 gen 2027 Islanda Reykjavík");
+  unmount(card);
+  const idea = show({ kind: "idea" });
+  expect(idea.querySelector(".postmark")).toBeNull();
+  expect(idea.querySelector(".stamp.empty")).toBeTruthy();
+  expect(spoken(idea)).toBe("Date da decidere Islanda Reykjavík");
+});
