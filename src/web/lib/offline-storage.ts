@@ -146,7 +146,7 @@ export function browserStorage({ idb = new IdbStorage(), onVolatile, timeoutMs =
       work.then(resolve, reject).finally(() => clearTimeout(timer));
     });
   }
-  async function onDisk<T>(op: (s: OfflineStorage) => Promise<T>): Promise<T> {
+  async function onDisk<T>(op: (s: Disk) => Promise<T>): Promise<T> {
     try {
       return await inTime(op(idb));
     } catch (e) {
@@ -187,7 +187,7 @@ export function browserStorage({ idb = new IdbStorage(), onVolatile, timeoutMs =
    */
   async function clearDisk(queued: MemoryStorage, key: string, rev: string, next: OutboxEntry | null): Promise<void> {
     const entry = (await queued.entries()).find((e) => e.key === key && e.rev === rev);
-    await (entry && !next ? idb.dropUpTo(key, entry.at) : idb.settleEntry(key, rev, next));
+    await onDisk((s) => (entry && !next ? s.dropUpTo(key, entry.at) : s.settleEntry(key, rev, next)));
   }
 
   return {

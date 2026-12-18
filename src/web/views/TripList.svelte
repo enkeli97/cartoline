@@ -13,35 +13,39 @@
   let trips: TripSummary[] | null = $state(null);
   let savedAt = $state("");
   let waiting = $state(false);
-  let staleCopy = $state(false);
+  // The last read failed: the notice stays until one goes well.
+  let failed = $state(false);
   let error = $state("");
 
   let loads = 0;
-  async function load() {
+  /** In the background an error already on the screen stays until there is something better. */
+  async function load(background = false) {
     const turn = ++loads;
-    error = "";
-    staleCopy = false;
+    if (!background) error = "";
+    let fresh = false;
     try {
       await sync.trips((l) => {
+        fresh = !l.cached;
         if (l.cached && trips) return; // the list on the screen is at least as new as the saved copy
         trips = l.value;
         savedAt = l.savedAt;
         waiting = !!l.cached;
       });
+      error = "";
     } catch (e) {
       console.error("trips load failed", e);
       // A reload in the background that fails for the moment leaves the list as it is.
       if (trips && !(e instanceof ApiError && [401, 403].includes(e.status))) return;
       error = errorMessage(e);
     } finally {
-      if (turn === loads) staleCopy = waiting;
+      if (turn === loads) failed = !fresh;
     }
   }
   // At start, then whenever the server is back.
   const { resynced } = sync;
   $effect(() => {
     void $resynced;
-    untrack(() => void load());
+    untrack(() => void load(true));
   });
 
   // Recomputed when the tab becomes visible again, so a tab left open past midnight updates.
@@ -63,12 +67,12 @@
 </header>
 
 <main class="home" aria-busy={trips === null && !error}>
-  {#if trips}<OfflineBar {savedAt} {waiting} failed={waiting && staleCopy} />{/if}
+  {#if trips}<OfflineBar {savedAt} {waiting} {failed} />{/if}
   {#if error}
     <div class="state-box" role="alert">
       <h2>Impossibile caricare i viaggi</h2>
       <p>{error}</p>
-      <button type="button" class="btn-primary" onclick={load}>Riprova</button>
+      <button type="button" class="btn-primary" onclick={() => load()}>Riprova</button>
     </div>
   {:else if trips === null}
     <p class="visually-hidden" role="status">Caricamento dei viaggi…</p>

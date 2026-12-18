@@ -35,7 +35,7 @@ export function startOffline(): void {
     if (document.visibilityState === "visible") void sync.wake();
   });
   setInterval(() => {
-    if (document.visibilityState === "visible" && (get(offline) || get(sync.stalled))) void sync.wake();
+    if (document.visibilityState === "visible" && (get(offline) || get(sync.stalled) || sync.missed)) void sync.wake();
   }, RETRY_MS);
   // Asks the browser not to clear the saved trips and the queue when the disk fills up.
   navigator.storage?.persist?.().catch((e) => console.error("storage may be cleared by the browser", e));

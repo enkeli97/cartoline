@@ -3,8 +3,11 @@
   import { reloadLosesEntries } from "../lib/offline.js";
 
   let blocked = $state(false);
+  $effect(() => {
+    if (!$reloadHeld) blocked = false;
+  });
   const text = $derived.by(() => {
-    if (!blocked || !$reloadHeld) return "È pronta una nuova versione.";
+    if (!blocked) return "È pronta una nuova versione.";
     return $reloadLosesEntries ? "Aggiornando ora perderesti modifiche non ancora inviate." : "Prima salva o chiudi quello che stai scrivendo.";
   });
 </script>
