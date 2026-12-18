@@ -13,7 +13,9 @@ export function dayMapMode(wide: boolean, expanded: boolean): MapMode {
 /**
  * What a marker click does: next to the list it points at the card (scroll and pulse);
  * on the phone, where the list is not beside the map, it opens the stop detail.
+ * While the stops are being reordered it does nothing.
  */
-export function markerAction(mode: MapMode): "pulse" | "open" {
+export function markerAction(mode: MapMode, reordering = false): "pulse" | "open" | "none" {
+  if (reordering) return "none";
   return mode === "panel" ? "pulse" : "open";
 }

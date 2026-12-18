@@ -19,6 +19,7 @@ export const ICONS = {
   expand: ["M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"],
   route: ["M6 17a2 2 0 100 4 2 2 0 000-4zM18 3a2 2 0 100 4 2 2 0 000-4z", "M8 19h7a3 3 0 000-6H9a3 3 0 010-6h7"],
   sort: ["M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"],
+  grip: ["M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01"],
   check: ["M5 12.5l4.5 4.5L19 7.5"],
   bulb: ["M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"],
 } as const satisfies Record<string, readonly string[]>;
