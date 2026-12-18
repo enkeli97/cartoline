@@ -86,7 +86,7 @@ Who can still act as Antonio or Francesca: root; code running as `cartoline`; pr
 
 - any device logged in to the tailnet as either user, and any process on it: Tailscale vouches for the device's owner, not for the person or program using it;
 - whoever controls either user's Tailscale login account (the identity provider behind it), or administers the tailnet: they can add a device as that user or remove the server's tag;
-- through MCP only, a local user of the server who cracks a password: the scrypt hashes are readable by every local user on the exFAT HDD.
+- through MCP only, a local user of the server who cracks a password: the scrypt hashes are readable by every local user on the exFAT HDD, and the minimum length is 8 characters (Antonio's choice, #49), so a short password makes this realistic. Prefer a long one.
 
 ### Moving a server from TCP 3000 to the socket
 A server set up before #59 has `PORT=3000` in `/etc/cartoline/env` and `tailscale serve` on 8443 pointing to `http://127.0.0.1:3000`. Switch in this order: `deploy/tailscale.sh off --apply` (a target on a port that nothing holds could be taken by any local process); in `/etc/cartoline/env` remove `PORT=` and add `CARTOLINE_WEB_SOCKET=/run/cartoline/web.sock`; `deploy/setup-server.sh --apply` (new unit); `deploy/deploy.sh --apply`; `deploy/tailscale.sh up --apply`; `deploy/loopback-guard.sh --apply` if it was on. The web app and MCP are unreachable from `off` to `up`. With the old env file the new release stops at startup with an Italian error. `deploy/deploy.sh --rollback` refuses to go back to a release that listens on TCP 3000. No server is in this state today (#49).

@@ -47,9 +47,10 @@ describe("password hashing", () => {
     expect(await verifyPassword(PW, "scrypt$17$8$1$AAAA")).toBe(false);
   });
 
-  it("enforces 12-200 characters", async () => {
-    await expect(hashPassword("a".repeat(11))).rejects.toThrow(BadRequestError);
-    await expect(hashPassword("a".repeat(201))).rejects.toThrow("La password deve avere tra 12 e 200 caratteri");
+  it("enforces 8-200 characters", async () => {
+    await expect(hashPassword("a".repeat(7))).rejects.toThrow(BadRequestError);
+    await expect(hashPassword("a".repeat(201))).rejects.toThrow("La password deve avere tra 8 e 200 caratteri");
+    await expect(hashPassword("a".repeat(8))).resolves.toBeTypeOf("string");
     await expect(hashPassword("a".repeat(200))).resolves.toBeTypeOf("string");
   });
 

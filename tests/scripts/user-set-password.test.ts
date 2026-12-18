@@ -63,7 +63,7 @@ describe("user-set-password CLI", () => {
 
   it("errors on a short password, unknown user, or missing args", async () => {
     await expect(cli(["--user", "antonio", "--db", dbPath, "--stdin"], exit, Readable.from(["short\n"]))).rejects.toThrow("exit:1");
-    expect(err.join("\n")).toContain("La password deve avere tra 12 e 200 caratteri");
+    expect(err.join("\n")).toContain("La password deve avere tra 8 e 200 caratteri");
     await expect(cli(["--user", "nobody", "--db", dbPath, "--stdin"], exit, Readable.from([`${PW}\n`]))).rejects.toThrow("exit:1");
     expect(err.join("\n")).toContain("Utente non trovato");
     await expect(cli(["--db", dbPath, "--stdin"], exit)).rejects.toThrow("exit:1");

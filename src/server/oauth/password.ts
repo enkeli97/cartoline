@@ -42,8 +42,8 @@ async function enqueue<T>(job: () => Promise<T>): Promise<T> {
 
 /** Hashes a password as `scrypt$17$8$1$<salt b64>$<hash b64>`. */
 export async function hashPassword(plain: string): Promise<string> {
-  if (plain.length < 12 || plain.length > 200)
-    throw new BadRequestError("La password deve avere tra 12 e 200 caratteri");
+  if (plain.length < 8 || plain.length > 200)
+    throw new BadRequestError("La password deve avere tra 8 e 200 caratteri");
   const salt = randomBytes(SALT_LEN);
   const key = await enqueue(() => derive(plain, salt));
   return `scrypt$${LOG_N}$${R}$${P}$${salt.toString("base64")}$${key.toString("base64")}`;
