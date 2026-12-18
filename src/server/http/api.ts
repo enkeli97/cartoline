@@ -3,7 +3,7 @@ import { z } from "zod";
 import { HHMM } from "../../shared/trip.js";
 import type { Db } from "../db/index.js";
 import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from "../errors.js";
-import { addNote, loadTripDoc, setCheck } from "../trips/diary.js";
+import { addNote, findRepeatedNote, loadTripDoc, setCheck } from "../trips/diary.js";
 import { listUsers } from "../users.js";
 import { listTrips, loadPlan } from "../trips/plan-store.js";
 import { deleteStop, editStop, setDayStops } from "../trips/edits.js";
@@ -26,7 +26,13 @@ export const API_ROUTES: Array<{ method: string; path: string }> = [
 ];
 
 const CheckBody = z.object({ done: z.boolean(), doneAt: z.iso.datetime().optional() });
-const NoteBody = z.object({ stopId: z.string().min(1).nullable(), body: z.string().min(1).max(2000) });
+const NoteBody = z.object({
+  stopId: z.string().min(1).nullable(),
+  body: z.string().min(1).max(2000),
+  /** Set by the web app so that sending the same note twice stores it once. */
+  id: z.uuid().optional(),
+  createdAt: z.iso.datetime().optional(),
+});
 const PatchBody = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   startTime: HHMM.nullable().optional(),
@@ -94,9 +100,13 @@ export function apiRoutes(db: Db): Hono<AppEnv> {
     const tripId = c.req.param("tripId");
     const body = NoteBody.parse(await readJson(c));
     const plan = requirePlan(tripId);
+    const author = c.get("user").id;
+    // Before the stop check: the stop may have been deleted after the first, successful, attempt.
+    const repeated = body.id ? findRepeatedNote(db, tripId, author, body.id) : null;
+    if (repeated) return c.json(repeated, 200);
     // A note on an unknown stop would be stored but never shown anywhere.
     if (body.stopId !== null && !findStop(plan, body.stopId)) throw new BadRequestError("Tappa non trovata");
-    return c.json(addNote(db, tripId, { stopId: body.stopId, author: c.get("user").id, body: body.body }), 201);
+    return c.json(addNote(db, tripId, { ...body, author }), 201);
   });
 
   api.patch("/trips/:tripId/stops/:stopId", async (c) => {

@@ -51,6 +51,24 @@ describe("write api", () => {
     expect(listRevisions(db, T)).toHaveLength(1);
   });
 
+  it("a check older than the stored one changes nothing, whichever arrives last", async () => {
+    const stopId = plan().days[0]!.stops[0]!.id;
+    const put = (done: boolean, doneAt: string) => send("PUT", `/api/trips/${T}/checks/${stopId}`, { done, doneAt });
+    const stored = { stopId, doneAt: "2026-05-01T11:00:00.000Z", doneBy: "antonio" };
+    await put(true, stored.doneAt);
+    expect((await put(false, "2026-05-01T10:00:00Z")).status).toBe(204);
+    expect((await put(true, "2026-05-01T10:30:00Z")).status).toBe(204);
+    expect(loadTripDoc(db, T)!.checks).toEqual([stored]);
+    await put(false, "2026-05-01T11:00:01Z");
+    expect(loadTripDoc(db, T)!.checks).toEqual([]);
+  });
+
+  it("a check from a clock set ahead is stored with the server time", async () => {
+    const stopId = plan().days[0]!.stops[0]!.id;
+    await send("PUT", `/api/trips/${T}/checks/${stopId}`, { done: true, doneAt: "2999-01-01T00:00:00Z" });
+    expect(Date.parse(loadTripDoc(db, T)!.checks[0]!.doneAt)).toBeLessThanOrEqual(Date.now());
+  });
+
   it("check errors", async () => {
     let res = await send("PUT", `/api/trips/nope/checks/x`, { done: true });
     expect(res.status).toBe(404);
@@ -82,6 +100,35 @@ describe("write api", () => {
     expect(loadTripDoc(db, T)!.notes).toHaveLength(0);
     const stopId = plan().days[1]!.stops[0]!.id;
     expect((await send("POST", `/api/trips/${T}/notes`, { stopId, body: "ok" })).status).toBe(201);
+  });
+
+  it("a note sent twice with the same id is stored once, with the time it was written", async () => {
+    const stopId = plan().days[0]!.stops[0]!.id;
+    const note = { id: "3f0c7a52-9c1e-4b1f-8a52-0d1c2b3a4f5e", stopId, body: "Offline", createdAt: "2026-05-01T10:00:00.000Z" };
+    const first = await send("POST", `/api/trips/${T}/notes`, note);
+    expect(first.status).toBe(201);
+    const expected = { ...note, author: "antonio" };
+    expect(await first.json()).toEqual(expected);
+    // The answer was lost and meanwhile the stop was deleted: still the same note, no error.
+    await send("DELETE", `/api/trips/${T}/stops/${stopId}`);
+    const again = await send("POST", `/api/trips/${T}/notes`, note);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(expected);
+    expect(loadTripDoc(db, T)!.notes).toEqual([expected]);
+  });
+
+  it("refuses a note id used by someone else, and a malformed one", async () => {
+    upsertUser(db, { id: "francesca", name: "Francesca", tailscaleLogin: "francesca@example.com" });
+    const note = { id: "3f0c7a52-9c1e-4b1f-8a52-0d1c2b3a4f5e", stopId: null, body: "Mia" };
+    await send("POST", `/api/trips/${T}/notes`, note);
+    const res = await app.request(`/api/trips/${T}/notes`, {
+      method: "POST",
+      headers: { ...H, "Tailscale-User-Login": "francesca@example.com" },
+      body: JSON.stringify(note),
+    });
+    expect(res.status).toBe(409);
+    expect((await send("POST", `/api/trips/${T}/notes`, { ...note, id: "abc" })).status).toBe(400);
+    expect(loadTripDoc(db, T)!.notes).toHaveLength(1);
   });
 
   it("patch writes one revision with the exact summary", async () => {
