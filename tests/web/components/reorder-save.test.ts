@@ -35,19 +35,23 @@ function applyPut(url: string, stopIds: string[]) {
 
 async function fakeFetch(input: unknown, init?: RequestInit): Promise<Response> {
   const url = String(input);
-  if (init?.method === "PUT" || init?.method === "PATCH") {
+  if (init?.method && init.method !== "GET") {
     const method = init.method;
     const { stopIds = [] } = JSON.parse(String(init.body)) as { stopIds?: string[] };
     return new Promise((resolve, reject) => {
+      let settled = false;
       puts.push({
         method,
         url,
         stopIds,
         ok: () => {
+          if (settled) return;
+          settled = true;
           if (method === "PUT") applyPut(url, stopIds);
           resolve(json({}));
         },
         fail: (applied = false) => {
+          settled = true;
           if (applied) applyPut(url, stopIds);
           reject(new TypeError("Failed to fetch"));
         },
@@ -115,6 +119,11 @@ beforeEach(async () => {
   await vi.waitFor(() => expect($(".stop-card")).toBeTruthy());
 });
 afterEach(async () => {
+  // Queues outlive their view on purpose: finish them, or the next test would wait its turn.
+  for (let i = 0; i < puts.length; i++) {
+    puts[i]!.ok();
+    await settle();
+  }
   await unmount(app);
   await settle();
   process.off("unhandledRejection", onRejection);
@@ -150,6 +159,53 @@ describe("leaving the day while its order is being saved", () => {
       expect(toast()).toBe(NETWORK);
     });
   }
+});
+
+describe("a reorder queue that outlives its view", () => {
+  for (const [name, hash, gone] of [["another trip", "#/trip/t2/day:z1", "Giorno z1"], ["the home page", "#/", ""]] as const) {
+    const leaveTrip = async () => {
+      location.hash = hash;
+      await vi.waitFor(() => expect($(".day-view h2")?.textContent ?? "").toBe(gone));
+      await settle();
+    };
+    it(`finishes on its own trip after going to ${name}`, async () => {
+      await moveFirst(2);
+      await leaveTrip();
+      puts[0]!.ok();
+      await settle();
+      expect(puts.map((p) => p.url)).toEqual(["/api/trips/t1/days/d1/stops", "/api/trips/t1/days/d1/stops"]);
+      puts[1]!.ok();
+      await settle();
+      expect(server.days[0]!.stops.map((s) => s.id).join()).toBe("b,c,a");
+    });
+    it(`logs a failure, drops the rest and does not reject after going to ${name}`, async () => {
+      await moveFirst(2);
+      await leaveTrip();
+      puts[0]!.fail();
+      await settle();
+      expect(puts).toHaveLength(1);
+      expect(console.error).toHaveBeenCalledWith("reorder save failed", expect.any(TypeError));
+    });
+  }
+
+  it("goes before the moves made after coming back to the day", async () => {
+    await moveFirst(2); // b,a,c in flight; b,c,a waiting
+    await goTo("day:d3");
+    await goTo("day:d1");
+    await moveFirst(1); // the page still shows a,b,c: the new order is b,a,c
+    expect(puts).toHaveLength(1);
+    puts[0]!.ok();
+    await settle();
+    expect(puts.map((p) => p.stopIds.join())).toEqual(["b,a,c", "b,c,a"]);
+    puts[1]!.ok();
+    await settle();
+    expect(puts.map((p) => p.stopIds.join())).toEqual(["b,a,c", "b,c,a", "b,a,c"]);
+    puts[2]!.ok();
+    await settle();
+    await key(" ");
+    expect(ids(".reorder-item")).toBe("b,a,c");
+    expect(server.days[0]!.stops.map((s) => s.id).join()).toBe("b,a,c");
+  });
 });
 
 describe("after a failed save or refresh", () => {
@@ -239,6 +295,17 @@ describe("leaving while the open stop is being edited and moved to another day",
     await settle();
   }
 
+  it("shows the notice on the trip page when the move fails after leaving", async () => {
+    await saveEditAndMove();
+    await leaveTo("#/trip/t1/info");
+    puts[0]!.ok();
+    await settle();
+    expect(puts.map((p) => p.method)).toEqual(["PATCH", "PUT"]);
+    puts[1]!.fail();
+    await settle();
+    expect(toast()).toBe(NETWORK);
+  });
+
   for (const [name, hash] of [["a page with no day", "#/trip/t1/info"], ["another trip", "#/trip/t2/day:z1"], ["the home page", "#/"]] as const) {
     it(`moves the stop within its own trip after going to ${name}`, async () => {
       await saveEditAndMove();
@@ -250,4 +317,32 @@ describe("leaving while the open stop is being edited and moved to another day",
       await settle();
     });
   }
+});
+
+describe("a note that cannot be saved", () => {
+  async function sendNote() {
+    $('[data-stop-id="a"] .stop-open')!.click();
+    await settle();
+    const field = $(".notes-add textarea") as HTMLTextAreaElement;
+    field.value = "Bello";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    $(".notes-add")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    expect(puts.map((p) => p.method)).toEqual(["POST"]);
+  }
+  it("says so on the trip page after leaving the day", async () => {
+    await sendNote();
+    await goTo("info");
+    puts[0]!.fail();
+    await settle();
+    expect(toast()).toBe(NETWORK);
+  });
+  it("says so in Italian next to the form while the stop is open", async () => {
+    await sendNote();
+    puts[0]!.fail();
+    await settle();
+    expect($(".notes-add")!.parentElement!.textContent).toContain(NETWORK);
+    expect(toast()).toBe("");
+  });
 });

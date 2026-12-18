@@ -95,7 +95,7 @@
       // Back to the order on the server, unless a finger holds a row: letting it go saves again.
       if (!gone && held !== "pointer") order = serverOrder();
     },
-  });
+  }, `${ownTrip}/${ownDay}`);
 
   function onConsider(e: CustomEvent<DndEvent<Row>>) {
     const { source, trigger } = e.detail.info;
@@ -287,6 +287,7 @@
     {notes}
     {users}
     {onchanged}
+    {onerror}
     {presentation}
     index={openIndex}
     bind:draft

@@ -116,6 +116,30 @@ describe("createOrderSaver", () => {
     log.mockRestore();
   });
 
+  it("waits for an earlier saver of the same key, also when that one fails", async () => {
+    const first = deferred();
+    const log: string[] = [];
+    const deps = (name: string, hold?: Promise<void>) => ({
+      current: () => ["a", "b", "c"],
+      save: async (ids: string[]) => {
+        log.push(`${name} ${ids.join("")}`);
+        await hold;
+      },
+      refresh: async () => {},
+      failed: () => void log.push(`${name} failed`),
+    });
+    const old = createOrderSaver(deps("old", first.promise), "t/d")(["b", "a", "c"]);
+    const other = createOrderSaver(deps("other"), "t/e")(["c", "a", "b"]);
+    const late = createOrderSaver(deps("new"), "t/d");
+    void late(["c", "b", "a"]);
+    const done = late(["b", "c", "a"]);
+    await other;
+    expect(log).toEqual(["old bac", "other cab"]);
+    first.reject(new Error("offline"));
+    await Promise.all([old, done]);
+    expect(log).toEqual(["old bac", "other cab", "old failed", "new bca"]);
+  });
+
   it("reports a failed refresh and saves an order requested meanwhile", async () => {
     const reload = deferred();
     const save = vi.fn(async (_ids: string[]) => {});
