@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { ApiError, errorMessage, type TripSummary } from "../lib/api.js";
   import { sync } from "../lib/offline.js";
-  import { featuredTrip, localISODate, tripSections } from "../lib/home.js";
+  import { effectiveStatus, featuredTrip, localISODate, tripSections } from "../lib/home.js";
   import BrandMark from "../components/BrandMark.svelte";
   import OfflineBar from "../components/OfflineBar.svelte";
   import Postcard from "../components/Postcard.svelte";
@@ -107,11 +107,11 @@
         <Postcard large trip={featured.trip} kind={featured.kind === "ongoing" ? "ongoing" : "planned"} badge={featured.label} />
       </div>
     {/if}
-    {#each sections as sec (sec.status)}
-      <section class="trip-section" aria-labelledby={`sec-${sec.status}`}>
-        <h2 class="trip-section-title" id={`sec-${sec.status}`}>{sec.title}</h2>
+    {#each sections as sec (sec.id)}
+      <section class="trip-section" aria-labelledby={`sec-${sec.id}`}>
+        <h2 class="trip-section-title" id={`sec-${sec.id}`}>{sec.title}</h2>
         <div class="trip-grid">
-          {#each sec.trips as t (t.id)}<Postcard trip={t} kind={sec.status} />{/each}
+          {#each sec.trips as t (t.id)}<Postcard trip={t} kind={effectiveStatus(t, today)} />{/each}
         </div>
       </section>
     {/each}

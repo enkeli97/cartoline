@@ -69,9 +69,21 @@ describe("home helpers", () => {
     const s = tripSections(trips, "b");
     expect(s.map((x) => [x.title, x.trips.map((y) => y.id)])).toEqual([
       ["Prossimi", ["c"]],
-      ["Idee", ["d"]],
-      ["Passati", ["a"]],
+      ["Passati e idee", ["a", "d"]],
     ]);
+  });
+
+  it("past trips and ideas share one section: past ones first, newest first, then the ideas", () => {
+    const trips = [
+      t("i1", "2027-09-01", "2027-09-02", "idea"),
+      t("old", "2025-05-01", "2025-05-03", "done"),
+      t("i2", "2027-03-01", "2027-03-02", "idea"),
+      t("new", "2026-11-01", "2026-11-05", "planned"), // past by its dates
+    ];
+    const titles = (list: typeof trips) => tripSections(list, null, "2026-12-16").map((x) => [x.title, x.trips.map((y) => y.id)]);
+    expect(titles(trips)).toEqual([["Passati e idee", ["new", "old", "i1", "i2"]]]);
+    expect(titles(trips.filter((x) => x.status === "idea"))).toEqual([["Idee", ["i1", "i2"]]]);
+    expect(titles(trips.filter((x) => x.status !== "idea"))).toEqual([["Passati", ["new", "old"]]]);
   });
 
   it("a planned trip whose dates have passed is listed as past", () => {

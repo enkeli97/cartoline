@@ -57,23 +57,32 @@ export function featuredTrip<T extends Dated>(trips: T[], today: string): Featur
   return null;
 }
 
-const SECTIONS: { title: string; status: TripPlan["status"] }[] = [
-  { title: "In corso", status: "ongoing" },
-  { title: "Prossimi", status: "planned" },
-  { title: "Idee", status: "idea" },
-  { title: "Passati", status: "done" },
+/** Past trips and ideas share a section, so the table of postcards fills up even with a few trips. */
+const SECTIONS: { title: string; statuses: TripPlan["status"][] }[] = [
+  { title: "In corso", statuses: ["ongoing"] },
+  { title: "Prossimi", statuses: ["planned"] },
+  { title: "Passati e idee", statuses: ["done", "idea"] },
 ];
+/** Titles of the shared section when it holds only one kind. */
+const SINGLE: Partial<Record<TripPlan["status"], string>> = { done: "Passati", idea: "Idee" };
 
-/** Non-empty sections in a fixed order, without the featured trip; upcoming trips nearest first, past ones newest first. */
+/**
+ * Non-empty sections in a fixed order, without the featured trip; upcoming trips nearest first, past ones newest
+ * first, then the ideas. `id` is the section's first possible status.
+ */
 export function tripSections<T extends Dated>(
   trips: T[],
   featuredId: string | null,
   today: string = localISODate(),
-): { title: string; status: TripPlan["status"]; trips: T[] }[] {
-  return SECTIONS.map((s) => {
-    const list = trips.filter((t) => effectiveStatus(t, today) === s.status && t.id !== featuredId);
-    if (s.status === "planned" || s.status === "ongoing") list.sort((a, b) => a.startDate.localeCompare(b.startDate));
-    if (s.status === "done") list.sort((a, b) => b.startDate.localeCompare(a.startDate));
-    return { ...s, trips: list };
+): { id: TripPlan["status"]; title: string; trips: T[] }[] {
+  return SECTIONS.map(({ title, statuses }) => {
+    const groups = statuses.map((status) => {
+      const list = trips.filter((t) => effectiveStatus(t, today) === status && t.id !== featuredId);
+      if (status === "planned" || status === "ongoing") list.sort((a, b) => a.startDate.localeCompare(b.startDate));
+      if (status === "done") list.sort((a, b) => b.startDate.localeCompare(a.startDate));
+      return { status, list };
+    }).filter((g) => g.list.length > 0);
+    const only = groups.length === 1 ? SINGLE[groups[0]!.status] : undefined;
+    return { id: statuses[0]!, title: only ?? title, trips: groups.flatMap((g) => g.list) };
   }).filter((s) => s.trips.length > 0);
 }
