@@ -5,7 +5,7 @@
   import type { Day, TripDoc } from "../../shared/trip.js";
   import { TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from "../lib/map-tiles.js";
   import { markerState, routeLatLngs, stopMarkers } from "../lib/format.js";
-  import { reducedMotion } from "../lib/motion.js";
+  import { calmPans, reducedMotion } from "../lib/motion.js";
   import type { MapMode as Mode } from "../lib/day-map.js";
   import MapTools from "./MapTools.svelte";
 
@@ -132,7 +132,7 @@
     if (map || !el) return;
     try {
       // Quarter-level zoom steps: whole levels would halve the route on narrow maps.
-      map = L.map(el, { zoomControl: false, zoomSnap: 0.25, inertia: !reducedMotion() });
+      map = calmPans(L.map(el, { zoomControl: false, zoomSnap: 0.25, inertia: !reducedMotion() }));
       const tiles = L.tileLayer(TILE_URL, {
         attribution: TILE_ATTRIBUTION,
         maxZoom: TILE_MAX_ZOOM,

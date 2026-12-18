@@ -71,7 +71,7 @@
       {#if time}<Badge type="time">{time}</Badge>{/if}
       {#if stop.badge}<Badge type={stop.badgeType}>{stop.badge}</Badge>{/if}
     </div>
-    <h3 class="stop-title"><button type="button" class="stop-open" onclick={onTitleClick}>{stop.title}</button></h3>
+    <h3 class="stop-title"><button type="button" class="stop-open" aria-current={open ? "true" : undefined} onclick={onTitleClick}>{stop.title}</button></h3>
     {#if stop.summary}<p class="stop-summary">{@html renderRichText(stop.summary)}</p>{/if}
     {#if stop.places.length}
       <div class="subplace-tags">

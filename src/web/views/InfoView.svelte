@@ -154,7 +154,7 @@
   }
   .b-main p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); }
   .piano-b { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 0.83rem; }
-  .piano-b strong { color: var(--brick); }
+  .piano-b :global(strong) { color: var(--brick); }
   @media (min-width: 768px) {
     .booking {
       grid-template-columns: 76px minmax(0, 1fr) auto;
