@@ -190,6 +190,49 @@ describe("reading", () => {
     expect((await storage.getCache<Loaded<TripDoc>>(`trip:${T}`))!.value.days).toEqual(server().days);
   });
 
+  it("a failed read is asked for again at the next wake, once, until it goes well", async () => {
+    const { sync } = open();
+    await sync.start();
+    let broken = true;
+    intercept = async (path, _m, go) => (broken && path.endsWith(T) ? new Response("{}", { status: 500 }) : go());
+    // As the trip page does.
+    let seen = get(sync.resynced);
+    sync.resynced.subscribe((n) => {
+      if (n !== seen) void read(sync).catch(() => {});
+      seen = n;
+    });
+    await expect(read(sync)).rejects.toMatchObject({ status: 500 });
+    expect(sync.missed).toBe(true);
+    calls = [];
+    for (const times of [1, 2]) {
+      await sync.wake();
+      await settled(sync);
+      expect(calls.filter((c) => c.endsWith(T))).toHaveLength(times);
+    }
+    broken = false;
+    await sync.wake();
+    await settled(sync);
+    expect(sync.missed).toBe(false);
+    await sync.wake();
+    expect(calls.filter((c) => c.endsWith(T))).toHaveLength(3);
+  });
+
+  it("a missing trip is not asked for again, nor a failure older than a good answer", async () => {
+    const { sync } = open();
+    await sync.start();
+    await expect(read(sync, "gone")).rejects.toMatchObject({ status: 404 });
+    expect(sync.missed).toBe(false);
+    let fail!: () => void;
+    intercept = () => new Promise((_r, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
+    const slow = sync.freshTrip(T, () => {}).catch(() => {});
+    await pause(5);
+    intercept = null;
+    await read(sync);
+    fail();
+    await slow;
+    expect(sync.missed).toBe(false);
+  });
+
   it("fails when there is nothing cached", async () => {
     net = "down";
     const { sync } = open();

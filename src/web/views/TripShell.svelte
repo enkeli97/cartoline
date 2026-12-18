@@ -73,15 +73,23 @@
   /** Single source of truth: re-read the trip doc after any change to the plan. */
   async function refresh() {
     const read = ++reads;
-    await sync.freshTrip(tripId, (l) => show(read, l));
+    try {
+      await sync.freshTrip(tripId, (l) => show(read, l));
+    } catch (e) {
+      if (read > shown) failed = true;
+      throw e;
+    }
   }
   // Reads can overlap (back online while an edit is saved): an older one never replaces a newer one.
   let reads = 0;
   let shown = 0;
+  // A read newer than what is on the screen failed: the notice stays until one goes well.
+  let failed = $state(false);
   function show(read: number, loaded: Loaded<TripDoc>) {
     if (read < shown) return;
     shown = read;
     base = loaded;
+    if (!loaded.cached) failed = false;
     version++;
   }
   // Back online, or an entry was refused: the server may know more than the screen.
@@ -90,7 +98,7 @@
     if ($resynced === seenSync) return;
     seenSync = $resynced;
     untrack(() => {
-      void load();
+      void load(true);
       if (users.length === 0) loadUsers();
     });
   });
@@ -99,16 +107,14 @@
     sync.users((u) => (users = u.value)).catch((e) => console.error("users failed", e));
   }
 
-  let loads = 0;
-  // The last read ended and the page still shows the saved copy (offline the bar says so instead).
-  let staleCopy = $state(false);
-  async function load() {
-    if (!base) loadError = null;
-    const turn = ++loads;
-    staleCopy = false;
+  /** In the background an error already on the screen stays until there is something better. */
+  async function load(background = false) {
+    if (!base && !background) loadError = null;
+    const read = ++reads;
+    let fresh = false;
     try {
-      const read = ++reads;
       await sync.trip(tripId, (l) => {
+        fresh = !l.cached;
         // What is on the screen is at least as new as the saved copy.
         if (!l.cached || !base) show(read, l);
       });
@@ -128,7 +134,7 @@
           : "Controlla la connessione e riprova.";
       loadError = { kind, message };
     } finally {
-      if (turn === loads) staleCopy = !!base?.cached;
+      if (!fresh && read >= shown) failed = true;
     }
   }
 
@@ -270,7 +276,7 @@
         <StateBox title="Non riesco a caricare il viaggio" role="alert">
           <p>{loadError.message}</p>
           {#snippet actions()}
-            <button type="button" class="btn-primary" onclick={load}>Riprova</button>
+            <button type="button" class="btn-primary" onclick={() => load()}>Riprova</button>
             <button type="button" class="btn-ghost" onclick={home}>← Tutti i viaggi</button>
           {/snippet}
         </StateBox>
@@ -295,7 +301,7 @@
 
     <main class="trip-content">
       {#if desktop.current}<TripHeader {trip} {today} diary={section === "diary"} />{/if}
-      <OfflineBar savedAt={base?.savedAt ?? ""} waiting={!!base?.cached} failed={!!base?.cached && staleCopy} />
+      <OfflineBar savedAt={base?.savedAt ?? ""} waiting={!!base?.cached} {failed} />
       {#if section === "today"}
         <p class="visually-hidden" role="status">Apertura del giorno di oggi…</p>
       {:else if day}

@@ -3,7 +3,7 @@ import { browserStorage, MemoryStorage } from "../../src/web/lib/offline-storage
 import type { OutboxEntry } from "../../src/web/lib/outbox.js";
 
 // The disk is a MemoryStorage whose operations can be made to fail or hang.
-type Op = "getCache" | "putCache" | "updateCache" | "deleteCache" | "entries" | "putEntry" | "settleEntry";
+type Op = "getCache" | "putCache" | "updateCache" | "deleteCache" | "entries" | "putEntry" | "settleEntry" | "dropUpTo";
 class Disk extends MemoryStorage {
   reconnect = vi.fn();
   async dropUpTo(key: string, at: string) {
@@ -95,6 +95,18 @@ describe("browserStorage", () => {
     await disk.putEntry(at("other tab", "13:00"));
     await s.settleEntry("k", "next", null);
     expect(await keys(disk)).toEqual(["k"]);
+  });
+
+  it("in memory, clearing the disk is tried again on a new connection", async () => {
+    const s = open();
+    await s.putEntry(note("a"));
+    bad.set("putEntry", "fail");
+    await s.putEntry(note("b"));
+    disk.reconnect.mockClear();
+    bad.set("dropUpTo", "fail once");
+    await s.settleEntry("a", "a", null);
+    await vi.waitFor(async () => expect(await keys(disk)).toEqual([]));
+    expect(disk.reconnect).toHaveBeenCalledTimes(1);
   });
 
   it("an entry can move to another key", async () => {

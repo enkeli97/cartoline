@@ -1,13 +1,19 @@
 import { mount, unmount } from "svelte";
 import { get } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import OfflineBar from "../../../src/web/components/OfflineBar.svelte";
 import App from "../../../src/web/App.svelte";
-import { watchUpdates } from "../../../src/web/lib/app-update.js";
+import { holdReload, watchUpdates } from "../../../src/web/lib/app-update.js";
 import { startOffline, sync, volatile } from "../../../src/web/lib/offline.js";
+import type { OutboxEntry } from "../../../src/web/lib/outbox.js";
 
 // The whole app with its real offline layer. jsdom has no IndexedDB, so the queue is memory-only.
 
-const day = { id: "d1", date: "2026-01-01", title: "Giorno d1", kicker: "", intro: "", gmapsUrl: null, stops: [] };
+const stop = (id: string) => ({
+  id, title: `Tappa ${id}`, startTime: null, endTime: null, timeLabel: null, lat: null, lng: null,
+  badge: null, badgeType: null, summary: null, wiki: null, commons: null, places: [],
+});
+const day = { id: "d1", date: "2026-01-01", title: "Giorno d1", kicker: "", intro: "", gmapsUrl: null, stops: ["a", "b"].map(stop) };
 const trip = {
   id: "t1", slug: "t1", title: "Prova", destination: "Prova", startDate: "2026-01-01", endDate: "2026-01-03", status: "planned",
   homeBase: null, theme: { primary: "#224466", accent: "#cc8800" }, guide: [], bookings: [], checks: [], notes: [], days: [day],
@@ -18,6 +24,7 @@ const down: Answer = () => Promise.reject(new TypeError("Failed to fetch"));
 
 /** Answers that differ from the healthy server, by path. */
 let odd: Map<string, Answer>;
+let calls: string[];
 let app: Record<string, unknown>;
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
 const bar = () => $(".offline-bar")?.textContent ?? "";
@@ -30,14 +37,21 @@ async function open(hash: string, ready: string) {
   if (ready) expect($(ready)).toBeTruthy();
 }
 
+// The retry timer is started once for the page: its function is kept to be called by hand.
+const intervals = vi.spyOn(globalThis, "setInterval");
 startOffline();
+const [retryTick, retryMs] = intervals.mock.calls.at(-1)! as [() => void, number];
+intervals.mockRestore();
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.spyOn(console, "error").mockImplementation(() => {});
   odd = new Map();
+  calls = [];
+  Element.prototype.scrollIntoView = () => {};
   vi.stubGlobal("fetch", async (input: unknown) => {
     const path = String(input);
+    calls.push(path);
     const answer = odd.get(path) ?? odd.get("*");
     if (answer) return answer();
     if (path === "/api/me") return json({ id: "antonio", name: "Antonio" });
@@ -126,6 +140,183 @@ describe("an update with a queue that lives only in memory", () => {
     await settle();
     update.lockPhone();
     expect(update.applied()).toBe(true);
+  });
+});
+
+it("an update waits while a check is being stored", async () => {
+  await open("#/trip/t1/day:d1", ".stop-card");
+  const update = await waitingVersion();
+  let stored!: () => void;
+  vi.spyOn(sync, "toggleCheck").mockReturnValue(new Promise((r) => (stored = r)));
+  $('[data-stop-id="a"] .stop-check')!.click();
+  await settle();
+  update.lockPhone();
+  expect(update.applied()).toBe(false);
+  stored();
+  await settle();
+  update.lockPhone();
+  expect(update.applied()).toBe(true);
+});
+
+it("the update bar explains a refusal only while its reason lasts", async () => {
+  await open("#/trip/t1/info", ".trip-content");
+  await waitingVersion();
+  const release = holdReload();
+  $(".update-bar button")!.click();
+  await settle();
+  expect($(".update-bar")!.textContent).toContain("Prima salva o chiudi");
+  release();
+  await settle();
+  const again = holdReload(); // something else, with no tap on the button
+  await settle();
+  expect($(".update-bar")!.textContent).toContain("È pronta una nuova versione.");
+  again();
+});
+
+describe("a refused note in the offline bar", () => {
+  const refused: OutboxEntry = {
+    kind: "note", key: "n", rev: "n", userId: "antonio", userName: "Antonio", tripId: "t1", stopId: "a", title: "Torre",
+    at: "2026-01-01T10:00:00.000Z", noteId: "n", body: "Testo di Antonio", refused: "Tappa non trovata",
+  };
+  const show = async () => {
+    app = mount(OfflineBar, { target: document.body, props: { savedAt: "", waiting: false, failed: false } });
+    await settle();
+    return [...document.querySelectorAll(".refused button")].map((b) => b.textContent);
+  };
+  afterEach(() => {
+    sync.entries.set([]);
+    sync.others.set([]);
+  });
+  it("can be dismissed by its author", async () => {
+    sync.entries.set([refused]);
+    expect(await show()).toEqual(["Ho capito"]);
+  });
+  it("is only shown to the other person, with the author's name", async () => {
+    sync.others.set([refused]);
+    sync.user.set({ id: "francesca", name: "Francesca" });
+    expect(await show()).toEqual([]);
+    expect($(".refused")!.textContent).toContain("Nota di Antonio non salvata");
+    expect($(".refused")!.textContent).toContain("Testo di Antonio");
+    sync.user.set({ id: "antonio", name: "Antonio" });
+  });
+});
+
+describe("a read that fails while the server answers other requests", () => {
+  const FAILED = "aggiornamento non riuscito — dati del";
+  const error500: Answer = () => json({ error: "Errore interno" }, 500);
+  /** The request hangs; `fail` ends it after a later request was answered, as a timeout would. */
+  function hanging(path: string) {
+    let fail!: () => void;
+    odd.set(path, () => new Promise((_r, reject) => (fail = () => reject(new TypeError("Failed to fetch")))));
+    return async () => {
+      await sync.wake();
+      fail();
+      await settle();
+    };
+  }
+  const tick = async () => {
+    retryTick();
+    await settle();
+  };
+  const reads = (path: string) => calls.filter((c) => c === path).length;
+
+  for (const [name, hash, path, ready] of [
+    ["the trip", "#/trip/t1/info", "/api/trips/t1", ".trip-content"],
+    ["the home page", "#/", "/api/trips", ".home"],
+  ] as const) {
+    it(`${name}: keeps the saved copy with the notice, then refreshes by itself`, async () => {
+      await open(hash, ready);
+      await unmount(app);
+      const fail = hanging(path);
+      await open(hash, "");
+      await vi.advanceTimersByTimeAsync(4000);
+      await fail();
+      expect(get(sync.offline)).toBe(false);
+      expect(bar()).toContain(FAILED);
+
+      odd.set(path, error500);
+      calls = [];
+      expect(retryMs).toBe(30_000);
+      await tick();
+      expect(reads(path)).toBe(1);
+      expect(bar()).toContain(FAILED);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(reads(path)).toBe(1); // only the timer asks again
+
+      odd.clear();
+      await tick();
+      expect(reads(path)).toBe(2);
+      expect(bar()).toBe("");
+      await tick();
+      expect(reads(path)).toBe(2);
+    });
+  }
+
+  it("with nothing saved the error stays on screen while it is asked again, then the trip opens", async () => {
+    odd.set("/api/trips/t2", error500);
+    await open("#/trip/t2/info", ".trip-error");
+    const button = $(".trip-error .btn-primary");
+    odd.set("/api/trips/t2", () => new Promise((r) => setTimeout(() => r(json({ ...trip, id: "t2" })), 1000)));
+    await tick();
+    expect($(".trip-error .btn-primary")).toBe(button);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect($(".trip-error")).toBeNull();
+    expect($(".trip-content")).toBeTruthy();
+  });
+
+  it("old data after a reconnection carries the notice too", async () => {
+    await open("#/trip/t1/info", ".trip-content");
+    expect(bar()).toBe("");
+    odd.set("/api/trips/t1", error500);
+    sync.reachable(false);
+    await settle();
+    sync.reachable(true);
+    await settle();
+    expect(bar()).toContain(FAILED);
+    odd.clear();
+    document.dispatchEvent(new Event("visibilitychange")); // back to the foreground
+    await settle();
+    expect(bar()).toBe("");
+  });
+
+  it("the retry keeps the note being typed and the reorder under way", async () => {
+    await open("#/trip/t1/day:d1", ".stop-card");
+    odd.set("/api/trips/t1", error500);
+    sync.reachable(false);
+    await settle();
+    sync.reachable(true);
+    await settle();
+    expect(sync.missed).toBe(true);
+
+    $('[data-stop-id="a"] .stop-open')!.click();
+    await settle();
+    const field = $(".notes-add textarea") as HTMLTextAreaElement;
+    field.value = "A metà";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    expect(($(".notes-add textarea") as HTMLTextAreaElement).value).toBe("A metà");
+    odd.clear();
+    await tick();
+    expect(bar()).toBe("");
+    expect($(".notes-add textarea")).toBe(field);
+    expect(field.value).toBe("A metà");
+    field.value = "";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+
+    odd.set("/api/trips/t1", error500);
+    sync.reachable(false);
+    await settle();
+    sync.reachable(true);
+    await settle();
+    $(".day-btn[aria-pressed]")!.click();
+    await settle();
+    expect($(".reorder-list")).toBeTruthy();
+    await tick();
+    odd.clear();
+    await tick();
+    expect(bar()).toBe("");
+    expect($(".reorder-list")).toBeTruthy();
   });
 });
 

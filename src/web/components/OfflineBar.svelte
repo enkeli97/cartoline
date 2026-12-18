@@ -9,7 +9,7 @@
     savedAt: string;
     /** The page shows the saved copy and the server has not answered yet. */
     waiting: boolean;
-    /** The page shows the saved copy because the last read failed, with the server there. */
+    /** The last read failed: what the page shows may be old. */
     failed: boolean;
   } = $props();
   const why = $derived($offline ? "offline" : failed ? "aggiornamento non riuscito" : waiting ? "il server tarda a rispondere" : "");
@@ -51,7 +51,7 @@
       <p>{refusalText(e, e.userId !== $user?.id)}</p>
       {#if e.kind === "note"}<p class="refused-note">{e.body}</p>{/if}
     </div>
-    <button type="button" class="btn-ghost" onclick={() => sync.dismiss(e)}>Ho capito</button>
+    {#if e.userId === $user?.id}<button type="button" class="btn-ghost" onclick={() => sync.dismiss(e)}>Ho capito</button>{/if}
   </div>
 {/each}
 

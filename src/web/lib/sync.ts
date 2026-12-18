@@ -43,7 +43,7 @@ export class Sync {
   readonly user = writable<UserInfo | null>(null);
   /** A sending round ended with entries left over. */
   readonly stalled = writable(false);
-  /** Grows when the server's data may differ from the screen (back online, entry refused): views reload. */
+  /** Grows when the server's data may differ from the screen (back online, entry refused, a failed read to try again): views reload. */
   readonly resynced = writable(0);
 
   #deps: SyncDeps;
@@ -63,6 +63,8 @@ export class Sync {
   #reads = 0;
   /** Per cache key, the read whose answer is stored. */
   #cachedRead = new Map<string, number>();
+  /** Cache keys whose last read failed for the moment. */
+  #missed = new Set<string>();
 
   constructor(deps: SyncDeps) {
     this.#deps = deps;
@@ -77,9 +79,19 @@ export class Sync {
     if (ok) void this.#recover();
   }
 
+  /** A read failed and no view has its data yet: `wake` asks again. */
+  get missed(): boolean {
+    return this.#missed.size > 0;
+  }
+  /** Views read again; what they no longer show is forgotten, what fails again is marked again. */
+  #askAgain(): void {
+    this.#missed.clear();
+    this.resynced.update((n) => n + 1);
+  }
+
   async #recover(): Promise<void> {
     await this.flush();
-    if (!this.#offline) this.resynced.update((n) => n + 1);
+    if (!this.#offline) this.#askAgain();
   }
 
   /** Reads the stored queue and finds out who is using the app; call once at start. */
@@ -91,6 +103,7 @@ export class Sync {
   /** The app came back to the foreground, the network changed, or it is time to retry. */
   async wake(): Promise<void> {
     await this.#reload(); // another tab may have changed the queue
+    const wasOffline = this.#offline;
     try {
       await this.#confirm();
     } catch (e) {
@@ -98,6 +111,7 @@ export class Sync {
       console.error("me failed", e);
     }
     await this.flush();
+    if (this.missed && !wasOffline) this.#askAgain(); // else `#recover` does it
   }
 
   // ---- reading ----
@@ -140,11 +154,20 @@ export class Sync {
 
   async #fresh<T>(key: string, read: () => Promise<T>, show: Show<T>, finish: (value: T) => T = (v) => v): Promise<void> {
     const turn = ++this.#reads;
-    const value = finish(await read());
+    let answer: T;
+    try {
+      answer = await read();
+    } catch (e) {
+      const final = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      if (!final && turn > (this.#cachedRead.get(key) ?? 0)) this.#missed.add(key);
+      throw e;
+    }
+    const value = finish(answer);
     const loaded = { value, savedAt: this.#deps.now().toISOString() };
     show(loaded);
     if (turn < (this.#cachedRead.get(key) ?? 0)) return; // a later read is already stored
     this.#cachedRead.set(key, turn);
+    this.#missed.delete(key);
     void this.#deps.storage.putCache(key, loaded); // nobody waits for the disk
   }
 
@@ -292,7 +315,7 @@ export class Sync {
     this.#publish();
     for (const id of new Set(sent.map((e) => e.tripId)))
       void this.#deps.storage.updateCache<Loaded<TripDoc>>(`trip:${id}`, (c) => ({ ...c, value: applyEntries(c.value, sent) }));
-    if (gone.length > sent.length) this.resynced.update((n) => n + 1);
+    if (gone.length > sent.length) this.#askAgain();
   }
   #publish(): void {
     const own = (e: OutboxEntry) => e.userId === this.#user?.id || this.#deciding.has(e.rev);
@@ -349,7 +372,7 @@ export class Sync {
         if (what === "stop") break;
         if (what === "refused") {
           await storage.settleEntry(next.key, next.rev, { ...next, refused: (e as ApiError).message });
-          this.resynced.update((n) => n + 1);
+          this.#askAgain();
         }
       }
       await this.#reload();
