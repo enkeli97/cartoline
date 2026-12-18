@@ -14,7 +14,7 @@ Node.js 24, TypeScript (ESM, strict), Zod 4, Drizzle ORM + drizzle-kit, better-s
 - `npm start` runs the compiled server; it needs `npm run build:all` first.
 - `npm run db:backup -- --db <path> --out <file>` writes an online backup of the database (never overwrites).
 - `npm run db:check-backup -- --file <file>` proves a backup can be restored, on a temporary copy. Nightly backups and the restore procedure: `docs/backup-restore.md`.
-- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `sudo cartoline-admin` on the server (root-owned copy installed by `setup-server.sh`); `deploy.sh` (and `--rollback`) from the Mac.
+- Deploy entry points (in `deploy/`, dry run unless `--apply`, run by Antonio): `preflight.sh` (read-only), `install-node.sh`, `setup-server.sh`, `tailscale.sh`, `loopback-guard.sh` (opt-in), `sudo cartoline-admin` on the server (root-owned copy installed by `setup-server.sh`); `deploy.sh` (and `--rollback`) and `mac-backup.sh` (weekly offsite copy, launchd agent) from the Mac.
 
 ## Rules
 
