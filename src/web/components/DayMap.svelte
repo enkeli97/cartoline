@@ -5,6 +5,7 @@
   import type { Day, TripDoc } from "../../shared/trip.js";
   import { TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from "../lib/map-tiles.js";
   import { markerState, routeLatLngs, stopMarkers } from "../lib/format.js";
+  import { reducedMotion } from "../lib/motion.js";
   import type { MapMode as Mode } from "../lib/day-map.js";
   import MapTools from "./MapTools.svelte";
 
@@ -61,8 +62,9 @@
     if (!map) return;
     const pts = routeLatLngs(day, homeBase);
     if (pts.length === 0) return;
-    if (pts.length === 1) map.setView(pts[0]!, 15);
-    else map.fitBounds(L.latLngBounds(pts), { ...FIT_PADDING[mode], maxZoom: 16 });
+    const animate = reducedMotion() ? false : undefined; // undefined: Leaflet decides by distance
+    if (pts.length === 1) map.setView(pts[0]!, 15, { animate });
+    else map.fitBounds(L.latLngBounds(pts), { ...FIT_PADDING[mode], maxZoom: 16, animate });
   }
 
   function draw() {
@@ -130,7 +132,7 @@
     if (map || !el) return;
     try {
       // Quarter-level zoom steps: whole levels would halve the route on narrow maps.
-      map = L.map(el, { zoomControl: false, zoomSnap: 0.25 });
+      map = L.map(el, { zoomControl: false, zoomSnap: 0.25, inertia: !reducedMotion() });
       const tiles = L.tileLayer(TILE_URL, {
         attribution: TILE_ATTRIBUTION,
         maxZoom: TILE_MAX_ZOOM,
@@ -177,7 +179,7 @@
         here = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: hereColor(), fillOpacity: 1 }).addTo(map);
         // A day with nothing on the map has no view yet: give it one.
         const z = map.getZoom();
-        map.setView(ll, Number.isFinite(z) ? z : 15);
+        map.setView(ll, Number.isFinite(z) ? z : 15, { animate: reducedMotion() ? false : undefined });
         geoNotice = "";
       },
       (err) => {

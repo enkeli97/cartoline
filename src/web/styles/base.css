@@ -105,6 +105,7 @@ button, a, input, label, select { -webkit-tap-highlight-color: transparent; }
 .skeleton-card { height: 96px; }
 @keyframes shimmer { to { background-position: -150% 0; } }
 
+/* Stops every CSS animation and transition; motion started by a script asks lib/motion.ts. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

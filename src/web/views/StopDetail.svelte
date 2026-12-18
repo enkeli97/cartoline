@@ -15,6 +15,7 @@
     type StopDraft,
     type UserInfo,
   } from "../lib/editing.js";
+  import { scrollBehavior } from "../lib/motion.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dialogFocus } from "../lib/focus.js";
   import Badge from "../components/Badge.svelte";
@@ -211,8 +212,7 @@
     const el = body?.querySelector<HTMLElement>(`#place-${CSS.escape(placeId)}`);
     if (!body || !el) return;
     const top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8;
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    body.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+    body.scrollTo({ top, behavior: scrollBehavior() });
     el.focus({ preventScroll: true });
   }
 

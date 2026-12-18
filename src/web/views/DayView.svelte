@@ -10,6 +10,7 @@
   import { offline } from "../lib/offline.js";
   import { emptyDraft, LEAVE_CONFIRM, LEAVE_MESSAGE, leaveDecision, needsLeaveConfirm, withStopOrder, type UserInfo } from "../lib/editing.js";
   import { createOrderSaver, ORDER_LOST, orderErrorMessage } from "../lib/reorder.js";
+  import { scrollBehavior } from "../lib/motion.js";
   import { hydrateImages } from "../lib/wiki-images.js";
   import { dayMapMode, markerAction, type MapMode } from "../lib/day-map.js";
   import DayMap from "../components/DayMap.svelte";
@@ -219,7 +220,7 @@
   function pulseStop(id: string, block: ScrollLogicalPosition) {
     pulseId = null;
     tick().then(() => {
-      root?.querySelector(`[data-stop-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block });
+      root?.querySelector(`[data-stop-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block });
       pulseId = id;
       clearTimeout(pulseTimer);
       pulseTimer = setTimeout(() => (pulseId = null), 1800);
