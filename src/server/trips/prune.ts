@@ -1,7 +1,6 @@
 import { chmodSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import Database from "better-sqlite3";
-import { backupDatabase } from "../db/backup.js";
+import { backupDatabase, makeSelfContained, verifyBackup } from "../db/backup.js";
 import type { Db } from "../db/index.js";
 import { inTx } from "./plan-store.js";
 
@@ -61,26 +60,17 @@ export async function pruneDoneTrips(
   return { trips, deleted };
 }
 
-/** Opens `file` read-only and throws unless `PRAGMA integrity_check` answers "ok". */
-export function verifyBackup(file: string): void {
-  const b = new Database(file, { readonly: true, fileMustExist: true });
-  try {
-    const result = b.pragma("integrity_check", { simple: true });
-    if (result !== "ok") throw new Error(`Backup non valido (${file}): integrity_check = ${String(result)}`);
-  } finally {
-    b.close();
-  }
-}
-
 const KEEP_BACKUPS = 5;
 const BACKUP_NAME = /^pre-prune-.*\.db$/;
 
 /**
  * Backup callback for `pruneDoneTrips`. Every call takes a fresh online backup into `dir`
  * (created, mode 700): written to `<file>.tmp` (any leftover tmp is removed first), switched to
- * rollback-journal mode (one self-contained file), verified read-only with `PRAGMA integrity_check`, then renamed to `<file>` (mode 600). An existing file is
- * never trusted as a backup. On any failure the tmp is removed and the error is thrown, so the
- * caller deletes nothing. Afterwards only the newest 5 `pre-prune-*.db` files are kept.
+ * rollback-journal mode (one self-contained file), verified read-only (`PRAGMA integrity_check`
+ * and a trips table), then renamed to `<file>` (mode 600, where the file system allows it). An
+ * existing file is never trusted as a backup. On any failure the tmp is removed and the error is
+ * thrown, so the caller deletes nothing. Afterwards only the newest 5 `pre-prune-*.db` files are
+ * kept.
  */
 export function backupInto(
   db: Db,
@@ -98,20 +88,19 @@ export function backupInto(
     clean();
     try {
       await backupDatabase(db, tmp);
-      // A single self-contained file: the copy inherits WAL mode, which would leave -wal/-shm files.
-      const w = new Database(tmp, { fileMustExist: true });
-      try {
-        w.pragma("journal_mode = DELETE");
-      } finally {
-        w.close();
-      }
+      makeSelfContained(tmp);
       verify(tmp);
       renameSync(tmp, out);
     } catch (err) {
       clean();
       throw err;
     }
-    chmodSync(out, 0o600);
+    try {
+      chmodSync(out, 0o600);
+    } catch (err) {
+      // On the exFAT HDD every file is root's and modes come from the mount: not a failed backup.
+      if ((err as NodeJS.ErrnoException).code !== "EPERM") throw err;
+    }
     const old = readdirSync(dir)
       .filter((n) => BACKUP_NAME.test(n))
       .sort()
