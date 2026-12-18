@@ -39,7 +39,7 @@ An empty database is never copied and never makes old copies go away.
 
 ## The weekly copy on the Mac
 
-The Mac pulls the copy over Tailscale with the same ssh access as `deploy/deploy.sh`; the server has no access to the Mac. Every day at 12:30, or at the next wake-up, and at every login, a launchd agent runs `copy`. It does nothing until the newest copy on the Mac is 7 days old. Then it takes the newest `nightly-*.db`, proves it restorable with the check below, and only then gives it its final name and deletes all but the newest 12. A failed run never deletes a copy.
+The Mac pulls the copy over Tailscale with the same ssh access as `deploy/deploy.sh`; the server has no access to the Mac. Every day at 12:30, or at the next wake-up, and at every login, a launchd agent runs `copy`. It does nothing until the newest copy on the Mac is 7 days old. Then it takes the newest `nightly-*.db`, proves it restorable with the check below, and only then gives it its final name and deletes all but the newest 12. A file of 200 MB or more is refused (`MAX_MB` in the script; the database is a few MB). A failed run never deletes a copy.
 
 Antonio runs these from the repo (without `--apply` they only show the plan):
 
@@ -63,6 +63,13 @@ Install it after the first nightly backup exists on the server, with ssh already
 | `nessun backup notturno valido`, `… non si legge` | Same check; also that the HDD is mounted |
 | `… non supera la prova di ripristino` | The file was discarded. If the log says the database is damaged, look at the server's backups now. If a deploy has just changed the schema, run `install --apply` again |
 | `il controllo dei backup non parte` | Node was upgraded or removed: `install --apply` again |
+| `home-server rifiuta la chiave ssh` | At once, not after 14 days. Try `ssh antonio@home-server` from the Terminal; if the key has a passphrase, store it in the keychain (above) |
+| `la chiave di home-server è sconosciuta o cambiata` | At once. Expected only if the server was reinstalled. Check the fingerprint on the server itself before accepting it; otherwise something else may be answering in its place |
+| `non c'è più spazio sul Mac` | Free some space; the next run tries again |
+| `copia di … non riuscita (codice …)` | The server answered but could not send the file: the log has its error. The next run tries again |
+| `… è vuoto o supera 200 MB` | The newest nightly on the server is not a normal backup: look at it there |
+| `copia settimanale non installata` | The installed program is incomplete: `install --apply` again |
+| `la copia settimanale … si è interrotta per un errore` | Anything else, for example a directory that cannot be written: the last lines of the log say which command failed |
 
 Because the server is contacted about once a week, a stopped nightly backup can take up to about ten days to be noticed here.
 

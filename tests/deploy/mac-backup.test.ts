@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -73,12 +73,25 @@ beforeAll(() => {
   runImport({ dbPath: good, htmlPath: "legacy/dublino_26_antonio_francesca.html" });
 
   stub("uname", "echo Darwin");
-  // Runs the remote command on the scratch "server". SSH_RC: exit code instead of connecting.
+  // Runs the remote command on the scratch "server". SSH_RC: exit code instead of connecting, with
+  // SSH_ERR on stderr. HANG: a dead connection. Also records the mode of the file being written.
   stub("ssh", `echo "ssh $*" >> "$CALLS"
+if [ -n "$SSH_ERR" ]; then echo "$SSH_ERR" >&2; fi
 if [ -n "$SSH_RC" ]; then exit "$SSH_RC"; fi
+if [ -n "$HANG" ]; then exec /usr/bin/perl -e 'sleep 8'; fi
+for f in "$HOME/Library/Application Support/Cartoline/backups"/.in-arrivo.*/nightly-*; do
+  if [ -e "$f" ]; then echo "in-flight $(ls -l "$f" | cut -c1-10)" >> "$CALLS"; fi
+done
 cmd=\${!#}
-if [ -n "$CAT_RC" ] && [[ "$cmd" == cat* ]]; then echo half; exit "$CAT_RC"; fi
+if [ -n "$CAT_RC" ] && [[ "$cmd" == *-exec* ]]; then echo half; exit "$CAT_RC"; fi
 cd "$SERVER" && exec bash -c "\${cmd//\\/media\\/hdd-data\\/cartoline\\/backups/.}"`);
+  // Same wrapper, one second instead of minutes.
+  stub("perl", 'if [ -n "$HANG" ]; then exec /usr/bin/perl "$1" "$2" 1 "${@:4}"; fi; exec /usr/bin/perl "$@"');
+  // Real commands that log, or fail when FAIL matches "<command> <arguments>".
+  for (const c of ["mv", "rm", "sync", "sort", "mkdir", "chmod", "mktemp"])
+    stub(c, `echo "${c} $1" >> "$CALLS"; if [[ -n "$FAIL" && "${c} $*" == $FAIL ]]; then exit 1; fi; PATH=/usr/bin:/bin exec ${c} "$@"`);
+  // Without arguments it writes the incoming file: a full disk.
+  stub("cat", 'if [ $# = 0 ] && [ -n "$NOSPACE" ]; then echo "cat: stdout: No space left on device" >&2; exit 1; fi; exec /bin/cat "$@"');
   stub("osascript", 'echo "osascript ${!#}" >> "$CALLS"');
   stub("sleep", 'echo "sleep $*" >> "$CALLS"');
   stub("ssh-add", 'echo "ssh-add $*" >> "$CALLS"; exit 1');
@@ -109,6 +122,7 @@ describe("mac-backup.sh install", () => {
     expect(installed.stderr).toBe("");
     expect(installed.status).toBe(0);
     expect(installed.ssh).toEqual([]);
+    expect(installed.stdout).toMatch(/Tra qualche minuto[^\n]*mac-backup\.sh status/);
     expect(installed.calls.filter((c) => c.startsWith("npm "))).toEqual(["npm ci --omit=dev --ignore-scripts --no-audit --no-fund", "npm rebuild better-sqlite3"]);
     expect(readdirSync(app).sort()).toEqual(["deploy", "dist", "drizzle", "installed-at", "node-path", "node_modules", "package-lock.json", "package.json", "version"]);
     expect(readFileSync(join(app, "node-path"), "utf8")).toMatch(/^\/.*node\n$/);
@@ -224,7 +238,7 @@ describe("mac-backup.sh copy", () => {
     expect(r.status).toBe(0);
     expect(local()).toEqual([real]);
     expect(readdirSync(server)).not.toContain("pwned");
-    expect(r.ssh.at(-1)).toMatch(new RegExp(`cat /media/hdd-data/cartoline/backups/${real}$`));
+    expect(r.ssh.at(-1)).toContain(`find /media/hdd-data/cartoline/backups/${real} -maxdepth 0 -type f `);
   });
 
   it("rejects a corrupt copy, keeps every older one and notifies", () => {
@@ -295,6 +309,110 @@ describe("mac-backup.sh copy", () => {
   it("notifies when the server has no valid nightly or the directory cannot be read", () => {
     expect(copy().notes.join()).toContain("nessun backup notturno valido");
     expect(copy({ SSH_RC: "1" }).notes.join()).toContain("non si legge");
+  });
+
+  it.each([
+    ["mkdir *"],
+    ["chmod 700 *"],
+    ["mktemp *"],
+    ["sort *"], // inside a command substitution
+    ["mv *"],
+    ["sync*"],
+    ["rm -f *"], // inside the rotation pipeline
+  ])("any other failing command (%s) notifies once and loses no copy", (FAIL) => {
+    const old = Array.from({ length: 12 }, (_, i) => nightly(8 + i * 7));
+    onMac(...old);
+    onServer(nightly(1));
+    const r = copy({ FAIL });
+    expect(r.status).toBe(1);
+    expect(r.notes).toHaveLength(1);
+    expect(r.notes[0]).toContain("si è interrotta per un errore");
+    expect(local()).toEqual(expect.arrayContaining(old));
+    expect(local().filter((n) => n.startsWith("."))).toEqual([]);
+  });
+
+  it("notifies once when the destination cannot be used", () => {
+    rmSync(dest, { recursive: true });
+    writeFileSync(dest, "a file, not a directory");
+    const r = copy();
+    rmSync(dest);
+    expect(r.status).toBe(1);
+    expect(r.notes).toHaveLength(1);
+    expect(r.notes[0]).toContain("si è interrotta per un errore");
+  });
+
+  it("a script error that bash 3.2 reports as success still notifies and exits 1", () => {
+    // `set -u` with an EXIT trap: bash 3.2 gives the trap status 0.
+    const broken = join(app, "deploy/broken.sh");
+    writeFileSync(broken, readFileSync(join(app, "deploy/mac-backup.sh"), "utf8").replace("  umask 077\n", '  umask 077\n  echo "$not_set"\n'));
+    const r = run(broken, ["copy", "--apply"]);
+    rmSync(broken);
+    expect(r.status).not.toBe(0);
+    expect(r.notes).toHaveLength(1);
+  });
+
+  it.each([
+    ["antonio@home-server: Permission denied (publickey).", "rifiuta la chiave ssh"],
+    ["Host key verification failed.", "chiave di home-server"],
+  ])("a refused connection notifies at once, without waiting 14 days (%s)", (SSH_ERR, text) => {
+    onMac(nightly(8));
+    const r = copy({ SSH_RC: "255", SSH_ERR });
+    expect(r.status).toBe(1);
+    expect(r.notes).toHaveLength(1);
+    expect(r.notes[0]).toContain(text);
+    expect(r.stderr).toContain(SSH_ERR); // still in the log
+    expect(r.calls).not.toContain("sleep 60");
+  });
+
+  it("a Mac without space notifies at once, whoever reports it", () => {
+    onMac(nightly(8));
+    onServer(nightly(1));
+    for (const env of [{ NOSPACE: "1" }, { SSH_RC: "255", SSH_ERR: "write: No space left on device" }] as Record<string, string>[]) {
+      const r = copy(env);
+      expect(r.status).toBe(1);
+      expect(r.notes).toHaveLength(1);
+      expect(r.notes[0]).toContain("spazio sul Mac");
+      expect(local()).toEqual([nightly(8)]);
+    }
+  });
+
+  it("an ordinary ssh error stays quiet but goes to the log", () => {
+    const r = copy({ SSH_RC: "255", SSH_ERR: "ssh: connect to host home-server port 22: Operation timed out" });
+    expect(r.status).toBe(0);
+    expect(r.notes).toEqual([]);
+    expect(r.stderr).toContain("Operation timed out");
+  });
+
+  it("gives up on a connection that hangs", () => {
+    onServer(nightly(1));
+    const r = copy({ HANG: "1" });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("non raggiungibile");
+    expect(r.notes).toEqual([]);
+  });
+
+  it("the file is private while it arrives too", () => {
+    onServer(nightly(1));
+    expect(copy().calls.filter((c) => c.startsWith("in-flight"))).toEqual(["in-flight -rw-------"]);
+  });
+
+  it("flushes to disk before the final name and before the rotation", () => {
+    onMac(...Array.from({ length: 12 }, (_, i) => nightly(8 + i * 7)));
+    onServer(nightly(1));
+    const order = copy().calls.map((c) => c.trim()).filter((c) => /^(mv|sync|rm -f)/.test(c)).map((c) => c.split(" ")[0]);
+    expect(order).toEqual(["sync", "mv", "sync", "rm"]);
+  });
+
+  it("a newest file of 200 MB or more is not downloaded, and notifies", () => {
+    onMac(nightly(8));
+    onServer(nightly(2));
+    onServer(nightly(1), "x");
+    truncateSync(join(server, nightly(1)), 200 * 1024 * 1024);
+    const r = copy();
+    expect(r.status).toBe(1);
+    expect(r.notes).toHaveLength(1);
+    expect(r.notes[0]).toMatch(/vuoto o supera 200 MB/);
+    expect(local()).toEqual([nightly(8)]);
   });
 
   it("a broken Node is not mistaken for a broken backup", () => {
