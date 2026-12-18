@@ -42,3 +42,31 @@ The logo is the back of a postcard tilted by -7° on a 64x64 grid. The source of
 - Don't recolour the logo with a trip theme.
 - Don't put the airmail stripe on a postcard or a trip page.
 - Don't use frame tokens inside themed trip pages.
+
+## Icon files
+
+All in `src/web/public/`. The SVG master is `brand/app-icon.svg` (paper square with the logo, airmail stripe on all four sides); `favicon.svg` is a copy of the logo alone, kept identical by `tests/web/brand.test.ts`.
+
+| File | Size | Use |
+|---|---|---|
+| `apple-touch-icon.png` | 180 | iPhone home screen |
+| `icon-192.png`, `icon-512.png` | 192, 512 | manifest, purpose any |
+| `icon-maskable-512.png` | 512 | manifest, purpose maskable (the logo sits inside the 80 % safe zone) |
+| `favicon.svg` | vector | browser tab, transparent background |
+| `favicon-32.png` | 32 | browser tab fallback, transparent background |
+| `manifest.webmanifest` | | name, colours, icons |
+
+PNGs are rendered once on the Mac, never at build time. To regenerate them after changing the logo (needs Google Chrome and `sips`, both on macOS):
+
+```bash
+cd src/web/public && T=$(mktemp -d)
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+shot() { "$CHROME" --headless --disable-gpu --hide-scrollbars --user-data-dir="$T/profile" \
+  --default-background-color=00000000 --window-size=1024,1024 --screenshot="$T/$2.png" "file://$PWD/$1"; }
+shot brand/app-icon.svg icon; shot favicon.svg favicon
+size() { sips -z "$2" "$2" "$T/$1.png" --out "$3"; }
+size icon 180 apple-touch-icon.png; size icon 192 icon-192.png; size icon 512 icon-512.png
+size icon 512 icon-maskable-512.png; size favicon 32 favicon-32.png
+```
+
+Then open the PNGs: the stripe must show on all four sides, nothing clipped, and the favicon background must be transparent.
