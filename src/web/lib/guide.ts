@@ -5,9 +5,9 @@ export function groupGuide(guide: GuideEntry[], kind: GuideEntry["kind"]): Guide
 }
 
 export function categories(entries: GuideEntry[]): string[] {
-  const seen: string[] = [];
+  const seen = ["Tutti"];
   for (const e of entries) if (e.category && !seen.includes(e.category)) seen.push(e.category);
-  return ["Tutti", ...seen];
+  return seen;
 }
 
 /** Filter chips are worth showing only with more than one real category (`cats` includes «Tutti»). */

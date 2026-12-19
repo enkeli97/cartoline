@@ -33,7 +33,7 @@
         <h3>{h.title}</h3>
         <p>{@html renderRichText(h.body)}</p>
         <div class="tl-tags">
-          {#each linksOf(h).filter(exists) as l (l.view + l.id)}
+          {#each linksOf(h).filter(exists) as l, i (i)}
             <button type="button" class="jump-tag" onclick={() => onjump(l.view, l.id)}>{l.label} →</button>
           {/each}
         </div>

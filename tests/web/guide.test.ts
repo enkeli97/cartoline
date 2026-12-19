@@ -27,6 +27,9 @@ describe("guide", () => {
     expect(categories(groupGuide(guide, "food"))).toEqual(["Tutti", "Dolci", "Piatti"]);
     expect(categories([])).toEqual(["Tutti"]);
   });
+  it("an entry whose category is «Tutti» does not repeat the chip", () => {
+    expect(categories([e("f1", "food", "Tutti"), e("f2", "food", "Dolci")])).toEqual(["Tutti", "Dolci"]);
+  });
 });
 
 describe("validFilter", () => {
