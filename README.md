@@ -104,7 +104,7 @@ In produzione `CARTOLINE_DEV_USER` e `CARTOLINE_MCP_DEV_USER` non si impostano m
 | `deploy/mac-backup.sh install --apply` | attiva sul Mac la copia settimanale del database del server ([docs/backup-restore.md](docs/backup-restore.md)) |
 | `npm run db:generate` | genera una migration dopo una modifica allo schema |
 
-Su ogni pull request GitHub Actions lancia controllo dei tipi, test e build.
+Non c'è una CI: prima di unire una pull request si lanciano in locale `npm run typecheck`, `npm run check:web`, `npm test` e `npm run build:all`.
 
 ## Sicurezza
 
