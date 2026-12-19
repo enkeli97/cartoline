@@ -4,6 +4,7 @@ import { logError } from "../log.js";
 import { bookings, days, guideEntries, places, stops, trips } from "../db/schema.js";
 import { Theme, TripPlan } from "../../shared/trip.js";
 import { ConflictError } from "../errors.js";
+import { upgradeSnapshot, upgradeTheme } from "./snapshot.js";
 
 /** Run fn inside the current transaction if one is open, else in a new one. Synchronous. */
 export function inTx<T>(db: Db, fn: () => T): T {
@@ -149,7 +150,7 @@ export function loadPlan(db: Db, tripId: string): TripPlan | null {
   const guideRows = db.select().from(guideEntries).where(eq(guideEntries.tripId, tripId)).orderBy(asc(guideEntries.position)).all();
   const bookingRows = db.select().from(bookings).where(eq(bookings.tripId, tripId)).orderBy(asc(bookings.position)).all();
 
-  return TripPlan.parse({
+  return TripPlan.parse(upgradeSnapshot({
     id: t.id, slug: t.slug, title: t.title, destination: t.destination,
     startDate: t.startDate, endDate: t.endDate, status: t.status, intro: t.intro, timezone: t.timezone,
     theme: JSON.parse(t.themeJson),
@@ -166,7 +167,7 @@ export function loadPlan(db: Db, tripId: string): TripPlan | null {
       id: b.id, kind: b.kind, title: b.title, startsAt: b.startsAt, endsAt: b.endsAt,
       status: b.status ?? "todo", details: b.details ?? "", planB: b.planB,
     })),
-  });
+  }));
 }
 
 export type TripSummary = Pick<TripPlan, "id" | "slug" | "title" | "destination" | "startDate" | "endDate" | "status" | "theme">;
@@ -192,7 +193,7 @@ const NEUTRAL_THEME: Theme = { primary: "#2f4f5f", accent: "#a8741a", eyebrow: "
 function storedTheme(tripId: string, json: string): Theme {
   let raw: unknown;
   try {
-    raw = JSON.parse(json);
+    raw = upgradeTheme(JSON.parse(json));
   } catch {
     raw = null;
   }

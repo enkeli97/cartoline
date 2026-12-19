@@ -200,11 +200,6 @@ export const Timezone = z
   }, "Fuso orario IANA non valido")
   .describe("IANA timezone, e.g. Europe/Lisbon");
 
-export const HttpUrl = z
-  .string()
-  .max(2000)
-  .regex(/^https?:\/\/\S+$/i, "Sono ammessi solo indirizzi http(s)://");
-
 /** Wikipedia/Commons page title, never a URL (stored values are rendered as links). */
 export const PageTitle = z
   .string()

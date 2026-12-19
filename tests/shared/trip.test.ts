@@ -125,6 +125,31 @@ describe("TripPlan", () => {
     }
   });
 
+  test("gmapsUrl is null or an http(s) URL", () => {
+    const withUrl = (gmapsUrl: unknown) => {
+      const p = plan();
+      p.days[0].gmapsUrl = gmapsUrl;
+      return TripPlan.safeParse(p);
+    };
+    for (const ok of [null, "https://maps.app.goo.gl/x", "http://example.com/a?b=c", "HTTPS://example.com"]) {
+      expect(withUrl(ok).success, String(ok)).toBe(true);
+    }
+    for (const bad of ["", "javascript:alert(1)", " https://example.com", "https://", "data:text/html,x", "//example.com", "javascript:x\nhttps://example.com"]) {
+      const r = withUrl(bad);
+      expect(r.success, bad).toBe(false);
+      expect(r.error!.issues[0]!.message).toBe("Sono ammessi solo indirizzi http(s)://");
+    }
+    expect(withUrl(`https://example.com/${"a".repeat(2000)}`).success).toBe(false);
+  });
+
+  test("theme.eyebrow is at most 200 characters", () => {
+    const p = plan();
+    p.theme.eyebrow = "a".repeat(200);
+    expect(TripPlan.safeParse(p).success).toBe(true);
+    p.theme.eyebrow += "a";
+    expect(TripPlan.safeParse(p).success).toBe(false);
+  });
+
   test("rejects bookingId that matches no booking", () => {
     const p = plan();
     stop(p).bookingId = "nope";

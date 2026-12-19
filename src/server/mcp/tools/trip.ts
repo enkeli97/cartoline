@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { Stop, TripPlanBase, type Day, type TripPlan } from "../../../shared/trip.js";
+import { HttpUrl, Stop, TripPlanBase, type Day, type TripPlan } from "../../../shared/trip.js";
 import { BadRequestError } from "../../errors.js";
 import { listTrips } from "../../trips/plan-store.js";
 import { changePlan, createTrip } from "../../trips/revisions.js";
 import { idGen, tripSlug } from "../ids.js";
 import {
-  CalendarDate, DESTRUCTIVE, HHMMInput, HttpUrl, Id, Lat, Lng, LongText, Position, Summary, Timezone, Title, TripId,
+  CalendarDate, DESTRUCTIVE, HHMMInput, Id, Lat, Lng, LongText, Position, Summary, Timezone, Title, TripId,
   WRITE, checkDates, checkTimes, defineTool, findDay, insertAt, llmActor, planIds, type ToolContext,
 } from "./common.js";
 
