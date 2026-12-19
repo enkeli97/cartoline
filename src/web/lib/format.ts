@@ -1,4 +1,4 @@
-import type { Day, Stop, TripDoc } from "../../shared/trip.js";
+import type { Booking, Day, Stop, TripDoc } from "../../shared/trip.js";
 
 const WEEKDAYS = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
 
@@ -37,11 +37,17 @@ export function progress(doc: Pick<TripDoc, "days" | "checks">): { done: number;
   return { done: done.size, total: ids.size };
 }
 
-/** "Gio 10 · 10:00" from a local datetime; "" when null. */
+/** "Gio 10 · 10:00" from a local datetime, "Gio 10" from a date without a time; "" when null. */
 export function formatBookingWhen(startsAt: string | null): string {
   if (!startsAt) return "";
   const { weekday, day } = parts(startsAt.slice(0, 10));
-  return `${weekday} ${day} · ${startsAt.slice(11, 16)}`;
+  const time = startsAt.slice(11, 16);
+  return time ? `${weekday} ${day} · ${time}` : `${weekday} ${day}`;
+}
+
+/** By start: a date without a time comes before the timed bookings of that day, no date comes last. */
+export function compareBookings(a: Pick<Booking, "startsAt">, b: Pick<Booking, "startsAt">): number {
+  return (a.startsAt ?? "9999").localeCompare(b.startsAt ?? "9999");
 }
 
 export type MapMarker = { lat: number; lng: number; label: string; kind: "home" | "stop" };

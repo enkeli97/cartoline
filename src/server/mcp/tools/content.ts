@@ -5,7 +5,7 @@ import { addNote } from "../../trips/diary.js";
 import { deleteStop, editStop, setDayStops, type StopPatch } from "../../trips/edits.js";
 import { changePlan } from "../../trips/revisions.js";
 import {
-  DESTRUCTIVE, Extra, HHMMInput, Id, Lat, Lng, LocalDateTimeInput, LongText, PageTitle, Position, Summary, Title, TripId,
+  DESTRUCTIVE, Extra, HHMMInput, Id, Lat, Lng, LocalDateOrDateTimeInput, LongText, PageTitle, Position, Summary, Title, TripId,
   WRITE, checkTimes, defineTool, findDay, findStop, insertAt, llmActor, planIds, requirePlan, type ToolContext,
 } from "./common.js";
 import { idGen } from "../ids.js";
@@ -251,8 +251,8 @@ export function registerContentTools(ctx: ToolContext): void {
         bookingId: Id.optional(),
         kind: Booking.shape.kind,
         title: Title,
-        startsAt: LocalDateTimeInput.nullable().optional(),
-        endsAt: LocalDateTimeInput.nullable().optional(),
+        startsAt: LocalDateOrDateTimeInput.nullable().optional(),
+        endsAt: LocalDateOrDateTimeInput.nullable().optional(),
         status: Booking.shape.status,
         details: LongText.optional(),
         planB: z.string().max(2000).nullable().optional(),

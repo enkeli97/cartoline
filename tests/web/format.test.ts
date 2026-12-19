@@ -61,6 +61,22 @@ describe("formatBookingWhen", () => {
     expect(formatBookingWhen("2026-12-10T10:00")).toBe("Gio 10 · 10:00");
     expect(formatBookingWhen(null)).toBe("");
   });
+  it("shows only the day for a date without a time, and keeps a real midnight", async () => {
+    const { formatBookingWhen } = await import("../../src/web/lib/format.js");
+    expect(formatBookingWhen("2026-12-10")).toBe("Gio 10");
+    expect(formatBookingWhen("2026-12-10T00:00")).toBe("Gio 10 · 00:00");
+  });
+});
+
+describe("compareBookings", () => {
+  it("puts a date-only booking before the timed ones of its day, and undated ones last", async () => {
+    const { compareBookings } = await import("../../src/web/lib/format.js");
+    const sorted = [null, "2026-12-11", "2026-12-10T00:00", "2026-12-10", "2026-12-09T21:00"]
+      .map((startsAt) => ({ startsAt }))
+      .sort(compareBookings)
+      .map((b) => b.startsAt);
+    expect(sorted).toEqual(["2026-12-09T21:00", "2026-12-10", "2026-12-10T00:00", "2026-12-11", null]);
+  });
 });
 
 describe("formatDateRange", () => {

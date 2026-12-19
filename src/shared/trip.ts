@@ -2,9 +2,13 @@ import { z } from "zod";
 
 export const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "expected HH:MM (24h, zero-padded)");
 export const ISODate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "expected YYYY-MM-DD");
-export const LocalDateTime = z
+/** A day, with a time only when one is known. As text, a bare day sorts before every time of that day. */
+export const LocalDateOrDateTime = z
   .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/, "expected YYYY-MM-DDTHH:MM");
+  .regex(
+    /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(T([01]\d|2[0-3]):[0-5]\d)?$/,
+    "expected YYYY-MM-DD or YYYY-MM-DDTHH:MM",
+  );
 export const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
 
 export const Place = z.object({
@@ -64,8 +68,8 @@ export const Booking = z.object({
   id: z.string().min(1),
   kind: z.enum(["flight", "lodging", "transport", "ticket", "restaurant", "other"]),
   title: z.string(),
-  startsAt: LocalDateTime.nullable(),
-  endsAt: LocalDateTime.nullable(),
+  startsAt: LocalDateOrDateTime.nullable(),
+  endsAt: LocalDateOrDateTime.nullable(),
   status: z.enum(["booked", "walkin", "todo"]),
   details: z.string(),
   planB: z.string().nullable(),

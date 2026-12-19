@@ -25,6 +25,8 @@ describe("dublin conversion", () => {
     const count = (k: string) => plan.guide.filter((g) => g.kind === k).length;
     expect([count("food"), count("art"), count("history"), count("glossary"), count("tip")]).toEqual([8, 6, 6, 6, 12]);
     expect(plan.bookings).toHaveLength(8);
+    // The hotel has no check-in time: a day only, not a made-up midnight.
+    expect(plan.bookings.find((b) => b.id === "hotel")!.startsAt).toBe("2026-12-10");
     const d14 = plan.days[0]!.stops.find((s) => s.id === "d1-4")!;
     expect(d14.places.map((p) => p.id)).toEqual(["d1-4-p1", "d1-4-p2", "d1-4-p3", "d1-4-p4"]);
     const d17 = plan.days[0]!.stops.find((s) => s.id === "d1-7")!;
