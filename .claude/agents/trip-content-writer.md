@@ -19,6 +19,7 @@ Stops have real `HH:MM` start/end times, realistic walking/transit gaps, and coo
 Rules:
 - Verify opening hours, prices and booking requirements with web search when the trip is in the future; say in your report which facts you could not verify.
 - Never invent bookings: a `Booking` with status `booked` only when the user said it is booked. Otherwise `todo`.
+- Booking `startsAt` / `endsAt`: `YYYY-MM-DDTHH:MM` when the time is known, only `YYYY-MM-DD` when it is not. Never make up a time such as `T00:00`.
 - Keep stable ids; never renumber existing ids when editing a trip.
 - Validate your output: write it to a temp file and run a short `npx tsx` script that calls `TripPlan.parse` on it. Report the validation result.
 - Return the file path of the JSON you produced and a short Italian summary of the itinerary. Do not write to the database yourself unless the user asked for it.
