@@ -200,7 +200,7 @@ export const Timezone = z
   }, "Fuso orario IANA non valido")
   .describe("IANA timezone, e.g. Europe/Lisbon");
 
-/** Wikipedia/Commons page title, never a URL (stored values are rendered as links). */
+/** Wikipedia/Commons page title, never a URL: the web app only looks it up in the Wikimedia APIs. */
 export const PageTitle = z
   .string()
   .trim()
