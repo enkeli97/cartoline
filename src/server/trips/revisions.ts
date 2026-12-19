@@ -4,6 +4,7 @@ import { revisions, trips } from "../db/schema.js";
 import { TripPlan } from "../../shared/trip.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../errors.js";
 import { inTx, loadPlan, savePlan } from "./plan-store.js";
+import { snapshotJson, upgradeSnapshot } from "./snapshot.js";
 
 /** A user id, or `llm:<userId>` for MCP writes. */
 export type Actor = string;
@@ -36,7 +37,7 @@ export function changePlan(
   return inTx(db, () => {
     const current = loadPlan(db, tripId);
     if (!current) throw new NotFoundError("Viaggio non trovato");
-    insertRevision(db, tripId, actor, summary, JSON.stringify(current));
+    insertRevision(db, tripId, actor, summary, snapshotJson(current));
     const next = TripPlan.parse(change(current));
     if (next.id !== tripId) throw new BadRequestError("La modifica non può cambiare l'id del viaggio");
     savePlan(db, next);
@@ -79,7 +80,7 @@ export function revertToRevision(db: Db, tripId: string, revisionId: number, act
     if (!rev) throw new NotFoundError("Revisione non trovata");
     if (rev.tripId !== tripId) throw new BadRequestError("La revisione appartiene a un altro viaggio");
     if (rev.snapshotJson === CREATION_SNAPSHOT) throw new BadRequestError("Non si può ripristinare la revisione di creazione");
-    const snapshot = TripPlan.parse(JSON.parse(rev.snapshotJson));
+    const snapshot = TripPlan.parse(upgradeSnapshot(JSON.parse(rev.snapshotJson)));
     return changePlan(db, tripId, actor, `Annullata la modifica #${rev.id}: ${rev.summary}`.slice(0, 200), () => snapshot);
   });
 }

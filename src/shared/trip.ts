@@ -10,6 +10,11 @@ export const LocalDateOrDateTime = z
     "expected YYYY-MM-DD or YYYY-MM-DDTHH:MM",
   );
 export const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
+/** Stored values are rendered as links. */
+export const HttpUrl = z
+  .string()
+  .max(2000)
+  .regex(/^https?:\/\/\S+$/i, "Sono ammessi solo indirizzi http(s)://");
 
 export const Place = z.object({
   id: z.string().min(1),
@@ -47,7 +52,7 @@ export const Day = z.object({
   title: z.string(),
   kicker: z.string(),
   intro: z.string(),
-  gmapsUrl: z.string().nullable(),
+  gmapsUrl: HttpUrl.nullable(),
   stops: z.array(Stop),
 });
 export type Day = z.infer<typeof Day>;
@@ -111,6 +116,8 @@ export const DISPLAY_FONTS = ["fraunces", "playfair", "cormorant", "dm-serif", "
 export const DisplayFont = z.enum(DISPLAY_FONTS);
 export type DisplayFont = z.infer<typeof DisplayFont>;
 
+export const EYEBROW_MAX = 200;
+
 /**
  * Per-trip look. Only primary/accent/eyebrow are required: the place-specific
  * fields are optional so revision snapshots written before they existed still parse.
@@ -118,7 +125,7 @@ export type DisplayFont = z.infer<typeof DisplayFont>;
 export const Theme = z.object({
   primary: HexColor,
   accent: HexColor,
-  eyebrow: z.string(),
+  eyebrow: z.string().max(EYEBROW_MAX),
   /** 2–5 colours (a flag or local palette) for the thin bar under the navbar and on the trip card. */
   stripe: z.array(HexColor).min(2).max(5).optional(),
   motif: MotifName.optional(),
