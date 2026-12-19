@@ -176,11 +176,11 @@ export const CalendarDate = z
   .refine(isCalendarDate, "Data inesistente")
   .describe("YYYY-MM-DD");
 
-export const LocalDateTimeInput = z
+export const LocalDateOrDateTimeInput = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, "Data e ora attese nel formato AAAA-MM-GGTHH:MM")
+  .regex(/^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/, "Data attesa nel formato AAAA-MM-GG, oppure AAAA-MM-GGTHH:MM con l'orario")
   .refine((s) => isCalendarDate(s.slice(0, 10)), "Data inesistente")
-  .describe("YYYY-MM-DDTHH:MM, local time");
+  .describe("YYYY-MM-DDTHH:MM local time, or YYYY-MM-DD when the time is unknown (never a made-up 00:00)");
 
 export const HHMMInput = z
   .string()

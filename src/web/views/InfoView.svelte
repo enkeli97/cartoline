@@ -1,7 +1,7 @@
 <script lang="ts">
   import { renderRichText } from "../lib/richtext.js";
   import type { Booking, Stop, TripDoc } from "../../shared/trip.js";
-  import { formatBookingWhen } from "../lib/format.js";
+  import { compareBookings, formatBookingWhen } from "../lib/format.js";
   import Badge from "../components/Badge.svelte";
   import SectionHead from "../components/SectionHead.svelte";
 
@@ -21,9 +21,8 @@
     walkin: { label: "Walk-in", badge: "walkin" },
     todo: { label: "Da prenotare", badge: "tag" },
   };
-  const byTime = (a: Booking, b: Booking) => (a.startsAt ?? "9999").localeCompare(b.startsAt ?? "9999");
-  const logistics = $derived(trip.bookings.filter((b) => LOGISTICS.includes(b.kind)).sort(byTime));
-  const agenda = $derived(trip.bookings.filter((b) => !LOGISTICS.includes(b.kind)).sort(byTime));
+  const logistics = $derived(trip.bookings.filter((b) => LOGISTICS.includes(b.kind)).sort(compareBookings));
+  const agenda = $derived(trip.bookings.filter((b) => !LOGISTICS.includes(b.kind)).sort(compareBookings));
 </script>
 
 {#snippet row(b: Booking)}

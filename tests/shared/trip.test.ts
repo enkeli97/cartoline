@@ -110,6 +110,21 @@ describe("TripPlan", () => {
     }
   });
 
+  test("booking dates are a day, a day with a time, or null", () => {
+    const withDates = (startsAt: unknown, endsAt: unknown) => {
+      const p = plan();
+      p.bookings.push({ id: "b", kind: "lodging", title: "b", startsAt, endsAt, status: "todo", details: "", planB: null });
+      return TripPlan.safeParse(p);
+    };
+    for (const ok of ["2026-12-10", "2026-12-10T00:00", "2026-12-10T15:00", null]) {
+      expect(withDates(ok, ok).data?.bookings[0], String(ok)).toMatchObject({ startsAt: ok, endsAt: ok });
+    }
+    for (const bad of ["", "2026-13-10", "2026-12-10T", "2026-12-10T24:00", "2026-12-10 15:00", "2026-12-10T15:00:00"]) {
+      expect(withDates(bad, null).success, bad).toBe(false);
+      expect(withDates(null, bad).success, bad).toBe(false);
+    }
+  });
+
   test("rejects bookingId that matches no booking", () => {
     const p = plan();
     stop(p).bookingId = "nope";

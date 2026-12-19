@@ -39,6 +39,9 @@ The address goes without its `#/…` part: navigating to the same address with a
 
 Rolling back between two releases that both have a service worker is fine: the older one is a new version like any other.
 
+### Rolling back past date-only bookings
+Since #73 a booking's `startsAt` / `endsAt` can be a day without a time (`LocalDateOrDateTime` in `src/shared/trip.ts`). An older release refuses that value when it loads a plan (`loadPlan` in `src/server/trips/plan-store.ts`), so after `deploy.sh --rollback` to a release before #73 a trip with such a booking does not open (400 "Richiesta non valida") and cannot be changed or restored to an earlier revision from the app or MCP. Other trips keep working. The data is intact: deploy a release with #73 again, or give those bookings a time before rolling back. Restoring the pre-deploy backup also works, but loses every change made after the deploy.
+
 ### English prefix on MCP validation errors
 When the MCP SDK rejects tool arguments, the message starts with "MCP error -32602: Input validation error:", in English; the detail after it is Italian (`z.config(z.locales.it())` in `src/server/mcp/server.ts`). Claude rephrases these errors, so users rarely see them. Tracked in #30.
 

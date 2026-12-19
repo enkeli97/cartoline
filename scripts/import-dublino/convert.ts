@@ -75,7 +75,7 @@ const BOOKINGS: Booking[] = [
     id: "hotel",
     kind: "lodging",
     title: "Drury Court Hotel",
-    startsAt: "2026-12-10T00:00",
+    startsAt: "2026-12-10",
     endsAt: "2026-12-12T18:15",
     status: "booked",
     details:

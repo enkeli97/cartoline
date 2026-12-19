@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listNotes } from "../../../src/server/trips/diary.js";
 import { loadPlan } from "../../../src/server/trips/plan-store.js";
-import { listRevisions } from "../../../src/server/trips/revisions.js";
+import { listRevisions, revertToRevision } from "../../../src/server/trips/revisions.js";
 import { LISBON, call, ok, revisionCount, setup, type Ctx } from "./helpers.js";
 
 let ctx: Ctx;
@@ -142,6 +142,21 @@ describe("content tools", () => {
     expect(listNotes(ctx.db, tripId)).toHaveLength(0);
   });
 
+  it("a booking can drop its time, and reverting brings the time back", async () => {
+    const booking = { tripId, kind: "lodging", title: "Hotel", status: "booked" };
+    const { bookingId } = await ok(ctx.client, "upsert_booking", {
+      ...booking, summary: "Hotel", startsAt: "2027-04-10T00:00", endsAt: "2027-04-12T11:00",
+    });
+    await ok(ctx.client, "upsert_booking", {
+      ...booking, summary: "Hotel senza orario", bookingId, startsAt: "2027-04-10", endsAt: "2027-04-12",
+    });
+    expect(plan().bookings[0]).toMatchObject({ startsAt: "2027-04-10", endsAt: "2027-04-12" });
+
+    const latest = listRevisions(ctx.db, tripId).find((r) => r.summary === "Hotel senza orario")!;
+    revertToRevision(ctx.db, tripId, latest.id, "antonio");
+    expect(plan().bookings[0]).toMatchObject({ startsAt: "2027-04-10T00:00", endsAt: "2027-04-12T11:00" });
+  });
+
   it("delete_booking clears links on stops", async () => {
     const { bookingId } = await ok(ctx.client, "upsert_booking", {
       summary: "Biglietti", tripId, kind: "ticket", title: "Castello", status: "booked",
@@ -161,6 +176,8 @@ describe("content tools", () => {
       ["upsert_stop", { summary: "x", tripId, dayId: day1, title: "X", lat: 1, lng: 1, commons: "https://evil.example/x.jpg" }],
       ["set_places", { summary: "x", tripId, stopId: castle, places: [{ name: "a", wiki: "http://x", history: "", observe: "", curiosity: "", tips: "" }] }],
       ["upsert_booking", { summary: "x", tripId, kind: "ticket", title: "X", status: "todo", startsAt: "2027-02-29T10:00" }],
+      ["upsert_booking", { summary: "x", tripId, kind: "ticket", title: "X", status: "todo", startsAt: "2027-02-29" }],
+      ["upsert_booking", { summary: "x", tripId, kind: "ticket", title: "X", status: "todo", startsAt: "2027-04-10T" }],
       ["upsert_stop", { summary: "", tripId, dayId: day1, title: "X", lat: 1, lng: 1 }],
     ];
     for (const [name, args] of bad) expect((await call(ctx.client, name, args)).isError, JSON.stringify(args)).toBe(true);
